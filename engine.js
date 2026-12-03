@@ -29,7 +29,7 @@
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
     const fog = new THREE.Fog(0x5785a8, 8, 48);
-    scene.fog = frame.fogEnabled === false ? null : fog;
+    scene.fog = fog;
     const atlas = new THREE.CanvasTexture(atlasCanvas);
     atlas.colorSpace = THREE.SRGBColorSpace;
     atlas.magFilter = THREE.NearestFilter;
@@ -38,7 +38,7 @@
     atlas.needsUpdate = true;
     // PicoCraft's vertex colours already contain face shading and AO.
     const solidMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, side: THREE.FrontSide, fog: true });
-    const waterMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, fog: true });
+    const waterMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: true });
     const chunkGroup = new THREE.Group();
     const entityGroup = new THREE.Group();
     const dropGroup = new THREE.Group();
@@ -59,15 +59,17 @@
         shader.uniforms.uPcSaturation = { value: 1 };
         shader.uniforms.uPcContrast = { value: 1 };
         shader.uniforms.uPcWarmth = { value: 0 };
+        shader.uniforms.uPcDither = { value: 0 };
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <common>',
-          '#include <common>\nuniform float uPcSaturation;\nuniform float uPcContrast;\nuniform float uPcWarmth;' +
-            (isWater ? '\nuniform float uPcShimmer;\nuniform float uPcTime;\nvarying vec3 vPcWorldPosition;' : '')
+          '#include <common>\nuniform float uPcSaturation;\nuniform float uPcContrast;\nuniform float uPcWarmth;\nuniform float uPcDither;' +
+            (isWater ? '\nuniform float uPcShimmer;\nuniform float uPcWaterTint;\nuniform float uPcTime;\nvarying vec3 vPcWorldPosition;' : '')
         );
         if (isWater) {
           shader.uniforms.uPcTime = { value: 0 };
           shader.uniforms.uPcWaveStrength = { value: 0 };
           shader.uniforms.uPcShimmer = { value: 0 };
+          shader.uniforms.uPcWaterTint = { value: 0 };
           shader.vertexShader = shader.vertexShader.replace(
             '#include <common>',
             '#include <common>\nuniform float uPcTime;\nuniform float uPcWaveStrength;\nvarying vec3 vPcWorldPosition;'
@@ -84,7 +86,10 @@
           'diffuseColor.rgb = (diffuseColor.rgb - 0.5) * uPcContrast + 0.5;',
           'diffuseColor.rgb += vec3(uPcWarmth * 0.55, uPcWarmth * 0.12, -uPcWarmth * 0.45);',
           isWater ? 'float pcRipple = sin(vPcWorldPosition.x * 2.8 + vPcWorldPosition.z * 2.3 + uPcTime * 2.1);' : '',
-          isWater ? 'diffuseColor.rgb *= 1.0 + pcRipple * uPcShimmer * 0.035;' : ''
+          isWater ? 'diffuseColor.rgb *= 1.0 + pcRipple * uPcShimmer * 0.035;' : '',
+          isWater ? 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 1.04, 1.14), uPcWaterTint * 0.28);' : '',
+          'float pcDither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
+          'diffuseColor.rgb += pcDither * uPcDither / 255.0;'
         ].filter(Boolean).join('\n');
         shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', grading);
         if (isWater) waterShaderUniforms = shader.uniforms;
@@ -191,6 +196,7 @@
       fog.color.setRGB(sky[0], sky[1], sky[2]);
       fog.near = Math.max(0, Number(frame.fogStart) || 0);
       fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
+      scene.fog = frame.fogEnabled === false ? null : fog;
       scene.fog = frame.fogEnabled === false ? null : fog;
       const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
       const brightness = frame.brightnessMode === 'darker' ? 0.88 : frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
