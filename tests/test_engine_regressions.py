@@ -65,6 +65,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("createThreeBridge", ENGINE)
         self.assertIn("threeBridge.syncChunkMesh(", ENGINE)
         self.assertIn("threeBridge.renderFrame(", ENGINE)
+        self.assertIn("threeBridge.setTextureFilter(nextFilter)", ENGINE)
         self.assertIn("context: gl", ENGINE)
         self.assertIn("renderer.resetState()", (ROOT / "three-bridge.js").read_text(encoding="utf-8"))
 

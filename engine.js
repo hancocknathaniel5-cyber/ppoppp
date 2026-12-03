@@ -1240,6 +1240,7 @@
         if (anisotropyExtension) gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, 1);
       }
       gl.bindTexture(gl.TEXTURE_2D, null);
+      if (threeBridge) threeBridge.setTextureFilter(nextFilter);
     }
     applyBlockTextureFilter(textureFilter);
     const itemIconCache = new Map();

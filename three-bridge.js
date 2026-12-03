@@ -42,7 +42,7 @@ export function createThreeBridge(options = {}) {
     : options.textureFilter === 'smooth'
       ? THREE.LinearFilter
       : THREE.LinearMipmapLinearFilter;
-  atlas.generateMipmaps = options.textureFilter !== 'pixel';
+  atlas.generateMipmaps = options.textureFilter === 'enhanced';
   atlas.needsUpdate = true;
 
   const blockMaterial = new THREE.MeshStandardMaterial({
@@ -71,6 +71,8 @@ export function createThreeBridge(options = {}) {
 
   const chunks = new Map();
   let disposed = false;
+  let lastWidth = 0;
+  let lastHeight = 0;
 
   function makeGeometry(positions, colors, uvs) {
     if (!positions || positions.length < 9) return null;
@@ -121,11 +123,28 @@ export function createThreeBridge(options = {}) {
     chunks.set(key, entry);
   }
 
+  function setTextureFilter(mode) {
+    atlas.magFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
+    atlas.minFilter = mode === 'pixel'
+      ? THREE.NearestFilter
+      : mode === 'smooth'
+        ? THREE.LinearFilter
+        : THREE.LinearMipmapLinearFilter;
+    atlas.generateMipmaps = mode === 'enhanced';
+    atlas.needsUpdate = true;
+  }
+
   function renderFrame(frame = {}) {
     if (disposed) return;
     const width = Math.max(1, Math.floor(frame.width || canvas.width || 1));
     const height = Math.max(1, Math.floor(frame.height || canvas.height || 1));
-    renderer.setSize(width, height, false);
+    if (width !== lastWidth || height !== lastHeight) {
+      renderer.setSize(width, height, false);
+      lastWidth = width;
+      lastHeight = height;
+    } else {
+      renderer.setViewport(0, 0, width, height);
+    }
     camera.aspect = width / height;
     camera.fov = Number(frame.fov) || 70;
     camera.updateProjectionMatrix();
@@ -183,6 +202,7 @@ export function createThreeBridge(options = {}) {
   return {
     revision: version,
     syncChunkMesh,
+    setTextureFilter,
     renderFrame,
     removeChunk,
     dispose
