@@ -2574,7 +2574,7 @@
 
     function raycast(maxDistance) {
       const dir = getDirection();
-      const epsilon = 1e-8;
+      const epsilon = 1e-7;
       const startCell = (value, direction) => {
         const floor = Math.floor(value);
         return direction < 0 && Math.abs(value - floor) < epsilon ? floor - 1 : floor;
@@ -2597,7 +2597,7 @@
 
       for (let step = 0; step < maxSteps && distance <= maxDistance + epsilon; step++) {
         const id = getLoadedBlock(x, y, z);
-        if (id && id !== 12 && !isWaterBlock(id)) {
+        if (id && !isWaterBlock(id)) {
           let hitNormal = normal;
           if (id === 57) {
             const bedHit = rayAabbHit(camera, dir,
