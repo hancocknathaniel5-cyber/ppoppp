@@ -44,6 +44,82 @@
     const dropGroup = new THREE.Group();
     scene.add(chunkGroup, entityGroup, dropGroup);
     const chunkMeshes = new Map();
+    const shaderEffects = {
+      waterWaves: options.waterWaves !== false,
+      waterShimmer: options.waterShimmer !== false,
+      colorGrading: options.colorGrading !== false,
+      warmLighting: options.warmLighting !== false
+    };
+    let solidShaderUniforms = null;
+    let waterShaderUniforms = null;
+    function installPicoCraftShader(material, isWater) {
+      material.onBeforeCompile = shader => {
+        shader.uniforms.uPcSaturation = { value: 1 };
+        shader.uniforms.uPcContrast = { value: 1 };
+        shader.uniforms.uPcWarmth = { value: 0 };
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          '#include <common>\nuniform float uPcSaturation;\nuniform float uPcContrast;\nuniform float uPcWarmth;' +
+            (isWater ? '\nuniform float uPcShimmer;\nuniform float uPcTime;\nvarying vec3 vPcWorldPosition;' : '')
+        );
+        if (isWater) {
+          shader.uniforms.uPcTime = { value: 0 };
+          shader.uniforms.uPcWaveStrength = { value: 0 };
+          shader.uniforms.uPcShimmer = { value: 0 };
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <common>',
+            '#include <common>\nuniform float uPcTime;\nuniform float uPcWaveStrength;\nvarying vec3 vPcWorldPosition;'
+          );
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvPcWorldPosition = position;\ntransformed.y += sin(position.x * 0.83 + position.z * 0.61 + uPcTime * 1.6) * uPcWaveStrength;'
+          );
+        }
+        const grading = [
+          '#include <color_fragment>',
+          'float pcLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
+          'diffuseColor.rgb = mix(vec3(pcLuma), diffuseColor.rgb, uPcSaturation);',
+          'diffuseColor.rgb = (diffuseColor.rgb - 0.5) * uPcContrast + 0.5;',
+          'diffuseColor.rgb += vec3(uPcWarmth * 0.55, uPcWarmth * 0.12, -uPcWarmth * 0.45);',
+          isWater ? 'float pcRipple = sin(vPcWorldPosition.x * 2.8 + vPcWorldPosition.z * 2.3 + uPcTime * 2.1);' : '',
+          isWater ? 'diffuseColor.rgb *= 1.0 + pcRipple * uPcShimmer * 0.035;' : ''
+        ].filter(Boolean).join('\n');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', grading);
+        if (isWater) waterShaderUniforms = shader.uniforms;
+        else solidShaderUniforms = shader.uniforms;
+      };
+      material.customProgramCacheKey = () => isWater ? 'picocraft-water-shader-v2' : 'picocraft-terrain-shader-v2';
+    }
+    installPicoCraftShader(solidMaterial, false);
+    installPicoCraftShader(waterMaterial, true);
+
+    function setEffects(nextEffects = {}) {
+      for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting']) {
+        if (typeof nextEffects[key] === 'boolean') shaderEffects[key] = nextEffects[key];
+      }
+      return { ...shaderEffects };
+    }
+
+    function updateShaderUniforms(frame = {}) {
+      const profile = frame.colorProfile || 'natural';
+      const profileSaturation = profile === 'muted' ? 0.78 : profile === 'vibrant' ? 1.12 : 0.94;
+      const saturation = shaderEffects.colorGrading ? profileSaturation : 1;
+      const contrast = shaderEffects.colorGrading ? 1.035 : 1;
+      const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
+      const warmth = shaderEffects.warmLighting ? daylight * 0.055 : 0;
+      for (const uniforms of [solidShaderUniforms, waterShaderUniforms]) {
+        if (!uniforms) continue;
+        uniforms.uPcSaturation.value = saturation;
+        uniforms.uPcContrast.value = contrast;
+        uniforms.uPcWarmth.value = warmth;
+      }
+      if (waterShaderUniforms) {
+        waterShaderUniforms.uPcTime.value = Number(frame.shaderTime) || 0;
+        waterShaderUniforms.uPcWaveStrength.value = shaderEffects.waterWaves ? 0.022 : 0;
+        waterShaderUniforms.uPcShimmer.value = shaderEffects.waterShimmer ? 1 : 0;
+      }
+    }
+
     let disposed = false, lastWidth = 0, lastHeight = 0;
     function makeGeometry(positions, colors, uvs) {
       if (!positions || positions.length < 9) return null;
@@ -95,11 +171,16 @@
       fog.color.setRGB(sky[0], sky[1], sky[2]);
       fog.near = Math.max(0, Number(frame.fogStart) || 0);
       fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
+      scene.fog = frame.fogEnabled === false ? null : fog;
       const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
       const brightness = frame.brightnessMode === 'darker' ? 0.88 : frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
       solidMaterial.color.setRGB((0.28 + daylight * 0.72) * brightness, (0.30 + daylight * 0.70) * brightness, (0.38 + daylight * 0.62) * brightness);
+      updateShaderUniforms(frame);
+      // The legacy WebGL passes also use this context, so invalidate cached
+      // state before and after each Three.js pass.
       renderer.resetState();
       renderer.render(scene, camera);
+      renderer.resetState();
     }
     function dispose() {
       if (disposed) return;
@@ -107,7 +188,7 @@
       for (const key of Array.from(chunkMeshes.keys())) { const p = key.split(','); removeChunk(Number(p[0]), Number(p[1])); }
       atlas.dispose(); solidMaterial.dispose(); waterMaterial.dispose(); renderer.dispose();
     }
-    return { syncChunkMesh, setTextureFilter, renderFrame, removeChunk, dispose };
+    return { syncChunkMesh, setTextureFilter, setEffects, renderFrame, removeChunk, dispose };
   }
 
   const BLOCKS = {
@@ -1135,6 +1216,12 @@
     let brightnessMode = ['adaptive', 'balanced', 'darker'].includes(options.brightnessMode) ? options.brightnessMode : 'adaptive';
     let colorProfile = ['natural', 'muted', 'vibrant'].includes(options.colorProfile) ? options.colorProfile : 'natural';
     let renderScale = clamp(Number(options.renderScale) || 100, 65, 115) / 100;
+    let shaderEffectsState = {
+      waterWaves: options.waterWaves !== false,
+      waterShimmer: options.waterShimmer !== false,
+      colorGrading: options.colorGrading !== false,
+      warmLighting: options.warmLighting !== false
+    };
     let activeFogStart = 0;
     let activeFogEnd = 1;
     let activeFogColor = [0.40, 0.66, 0.88];
@@ -1195,6 +1282,7 @@
     const PLACE_DELAY = 0.11;
     const PLACE_REPEAT_DELAY = 0.22;
     let pointerLocked = false;
+    const activeActionPointers = new Map();
     const deviceHasTouch = () => ('ontouchstart' in global) || Number(navigator.maxTouchPoints || 0) > 0;
     let inputMode = ['auto', 'pc', 'touchscreen'].includes(options.inputMode) ? options.inputMode : 'auto';
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
@@ -1314,7 +1402,7 @@
       import('./three/three.module.js').then(THREE => {
         if (threeRendererDisposed) return;
         try {
-          threeRenderer = createThreeRenderer(THREE, { canvas, context: gl, atlasCanvas: blockAtlasCanvas, textureFilter });
+          threeRenderer = createThreeRenderer(THREE, { canvas, context: gl, atlasCanvas: blockAtlasCanvas, textureFilter, ...shaderEffectsState });
           for (const chunk of chunks.values()) {
             if (chunk.vertexCount || chunk.waterVertexCount) {
               chunk.meshBuild = null;
@@ -2417,67 +2505,119 @@
       return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
     }
 
-    function rayAabbDistance(origin, dir, min, max) {
+    function rayAabbHit(origin, dir, min, max) {
       let near = -Infinity, far = Infinity;
-      for (const axis of ['x','y','z']) {
-        if (Math.abs(dir[axis === 'x' ? 0 : axis === 'y' ? 1 : 2]) < 1e-8) {
+      let hitNormal = { x: 0, y: 0, z: 0 };
+      for (const axis of ['x', 'y', 'z']) {
+        const index = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+        const direction = dir[index];
+        if (Math.abs(direction) < 1e-9) {
           if (origin[axis] < min[axis] || origin[axis] > max[axis]) return null;
           continue;
         }
-        const di = dir[axis === 'x' ? 0 : axis === 'y' ? 1 : 2];
-        let a = (min[axis] - origin[axis]) / di;
-        let b = (max[axis] - origin[axis]) / di;
-        if (a > b) { const t = a; a = b; b = t; }
-        near = Math.max(near, a);
-        far = Math.min(far, b);
+        let entry, exit, entryNormal;
+        if (direction > 0) {
+          entry = (min[axis] - origin[axis]) / direction;
+          exit = (max[axis] - origin[axis]) / direction;
+          entryNormal = -1;
+        } else {
+          entry = (max[axis] - origin[axis]) / direction;
+          exit = (min[axis] - origin[axis]) / direction;
+          entryNormal = 1;
+        }
+        if (entry > near) {
+          near = entry;
+          hitNormal = { x: 0, y: 0, z: 0 };
+          hitNormal[axis] = entryNormal;
+        }
+        far = Math.min(far, exit);
         if (near > far) return null;
       }
       if (far < 0) return null;
-      return Math.max(0, near);
+      if (near < 0) {
+        const dominant = Math.abs(dir[0]) >= Math.abs(dir[1]) && Math.abs(dir[0]) >= Math.abs(dir[2])
+          ? 0 : Math.abs(dir[1]) >= Math.abs(dir[2]) ? 1 : 2;
+        hitNormal = { x: 0, y: 0, z: 0 };
+        hitNormal[dominant] = dir[dominant] > 0 ? -1 : 1;
+      }
+      return { distance: Math.max(0, near), normal: hitNormal };
     }
 
     function raycast(maxDistance) {
       const dir = getDirection();
-      let x = Math.floor(camera.x), y = Math.floor(camera.y), z = Math.floor(camera.z);
-      const stepX = dir[0] > 0 ? 1 : -1;
-      const stepY = dir[1] > 0 ? 1 : -1;
-      const stepZ = dir[2] > 0 ? 1 : -1;
-      const deltaX = dir[0] === 0 ? Infinity : Math.abs(1 / dir[0]);
-      const deltaY = dir[1] === 0 ? Infinity : Math.abs(1 / dir[1]);
-      const deltaZ = dir[2] === 0 ? Infinity : Math.abs(1 / dir[2]);
-      let maxX = dir[0] === 0 ? Infinity : ((dir[0] > 0 ? x + 1 - camera.x : camera.x - x) * deltaX);
-      let maxY = dir[1] === 0 ? Infinity : ((dir[1] > 0 ? y + 1 - camera.y : camera.y - y) * deltaY);
-      let maxZ = dir[2] === 0 ? Infinity : ((dir[2] > 0 ? z + 1 - camera.z : camera.z - z) * deltaZ);
-      let previous = { x, y, z };
-      let normal = { x: 0, y: 0, z: 1 };
-      for (let distance = 0; distance <= maxDistance;) {
+      const epsilon = 1e-8;
+      const startCell = (value, direction) => {
+        const floor = Math.floor(value);
+        return direction < 0 && Math.abs(value - floor) < epsilon ? floor - 1 : floor;
+      };
+      let x = startCell(camera.x, dir[0]);
+      let y = startCell(camera.y, dir[1]);
+      let z = startCell(camera.z, dir[2]);
+      const stepX = dir[0] >= 0 ? 1 : -1;
+      const stepY = dir[1] >= 0 ? 1 : -1;
+      const stepZ = dir[2] >= 0 ? 1 : -1;
+      const deltaX = Math.abs(dir[0]) < epsilon ? Infinity : Math.abs(1 / dir[0]);
+      const deltaY = Math.abs(dir[1]) < epsilon ? Infinity : Math.abs(1 / dir[1]);
+      const deltaZ = Math.abs(dir[2]) < epsilon ? Infinity : Math.abs(1 / dir[2]);
+      let maxX = dir[0] > epsilon ? (x + 1 - camera.x) * deltaX : dir[0] < -epsilon ? (camera.x - x) * deltaX : Infinity;
+      let maxY = dir[1] > epsilon ? (y + 1 - camera.y) * deltaY : dir[1] < -epsilon ? (camera.y - y) * deltaY : Infinity;
+      let maxZ = dir[2] > epsilon ? (z + 1 - camera.z) * deltaZ : dir[2] < -epsilon ? (camera.z - z) * deltaZ : Infinity;
+      let distance = 0;
+      let normal = { x: 0, y: 0, z: 0 };
+      const maxSteps = Math.ceil(maxDistance * (Math.abs(dir[0]) + Math.abs(dir[1]) + Math.abs(dir[2]))) + 8;
+
+      for (let step = 0; step < maxSteps && distance <= maxDistance + epsilon; step++) {
         const id = getLoadedBlock(x, y, z);
         if (id && id !== 12 && !isWaterBlock(id)) {
+          let hitNormal = normal;
           if (id === 57) {
-            const bedDistance = rayAabbDistance(camera, dir,
-              {x:x+.04,y:y+.00,z:z+.04}, {x:x+.96,y:y+.62,z:z+.96});
-            if (bedDistance !== null && bedDistance <= maxDistance) {
-              return { x, y, z, px: previous.x, py: previous.y, pz: previous.z,
-                nx: normal.x, ny: normal.y, nz: normal.z, id, distance:bedDistance };
+            const bedHit = rayAabbHit(camera, dir,
+              { x: x + 0.04, y, z: z + 0.04 },
+              { x: x + 0.96, y: y + 0.62, z: z + 0.96 });
+            if (bedHit && bedHit.distance <= maxDistance) {
+              hitNormal = bedHit.normal;
+              return {
+                x, y, z,
+                px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z,
+                nx: hitNormal.x, ny: hitNormal.y, nz: hitNormal.z,
+                id, distance: bedHit.distance
+              };
             }
+            // Continue if the ray passed through the empty space above a bed.
           } else {
+            if (!hitNormal.x && !hitNormal.y && !hitNormal.z) {
+              const dominant = Math.abs(dir[0]) >= Math.abs(dir[1]) && Math.abs(dir[0]) >= Math.abs(dir[2])
+                ? 0 : Math.abs(dir[1]) >= Math.abs(dir[2]) ? 1 : 2;
+              hitNormal = { x: 0, y: 0, z: 0 };
+              hitNormal[dominant] = dir[dominant] > 0 ? -1 : 1;
+            }
             return {
-              x, y, z, px: previous.x, py: previous.y, pz: previous.z,
-              nx: normal.x, ny: normal.y, nz: normal.z, id, distance
+              x, y, z,
+              px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z,
+              nx: hitNormal.x, ny: hitNormal.y, nz: hitNormal.z,
+              id, distance
             };
           }
         }
-        previous = { x, y, z };
-        if (maxX < maxY && maxX < maxZ) {
-          x += stepX; distance = maxX; maxX += deltaX;
-          normal = { x: -stepX, y: 0, z: 0 };
-        } else if (maxY < maxZ) {
-          y += stepY; distance = maxY; maxY += deltaY;
-          normal = { x: 0, y: -stepY, z: 0 };
-        } else {
-          z += stepZ; distance = maxZ; maxZ += deltaZ;
-          normal = { x: 0, y: 0, z: -stepZ };
-        }
+        const nextDistance = Math.min(maxX, maxY, maxZ);
+        if (!Number.isFinite(nextDistance) || nextDistance > maxDistance + epsilon) break;
+        // Step tied axes together to avoid selecting blocks touched only at a corner.
+        const crossX = Math.abs(maxX - nextDistance) <= epsilon;
+        const crossY = Math.abs(maxY - nextDistance) <= epsilon;
+        const crossZ = Math.abs(maxZ - nextDistance) <= epsilon;
+        const axes = [];
+        if (crossX) axes.push(0);
+        if (crossY) axes.push(1);
+        if (crossZ) axes.push(2);
+        let faceAxis = axes[0];
+        for (const axis of axes) if (Math.abs(dir[axis]) > Math.abs(dir[faceAxis])) faceAxis = axis;
+        if (crossX) { x += stepX; maxX += deltaX; }
+        if (crossY) { y += stepY; maxY += deltaY; }
+        if (crossZ) { z += stepZ; maxZ += deltaZ; }
+        normal = { x: 0, y: 0, z: 0 };
+        normal[faceAxis === 0 ? 'x' : faceAxis === 1 ? 'y' : 'z'] =
+          faceAxis === 0 ? -stepX : faceAxis === 1 ? -stepY : -stepZ;
+        distance = nextDistance;
       }
       return null;
     }
@@ -3965,6 +4105,7 @@
           if (button.setPointerCapture && event.pointerId != null) {
             try { button.setPointerCapture(event.pointerId); } catch (_) {}
           }
+          if (event.pointerId != null) activeActionPointers.set(event.pointerId, up);
           if (action === 'jump') keys.add(' ');
           if (action === 'sprint') keys.add('q');
           if (action === 'sneak') keys.add('shift');
@@ -3975,7 +4116,11 @@
           if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
         };
         const up = event => {
-          event.preventDefault();
+          if (event.pointerId != null) {
+            if (!activeActionPointers.has(event.pointerId)) return;
+            activeActionPointers.delete(event.pointerId);
+          }
+          if (event.cancelable) event.preventDefault();
           if (action === 'jump') keys.delete(' ');
           if (action === 'sprint') keys.delete('q');
           if (action === 'sneak') keys.delete('shift');
@@ -3985,7 +4130,7 @@
         button.addEventListener('pointerdown', down);
         button.addEventListener('pointerup', up);
         button.addEventListener('pointercancel', up);
-        button.addEventListener('pointerleave', up);
+        button.addEventListener('lostpointercapture', up);
       });
       setupJoystick();
       applyInputMode(inputMode);
@@ -5222,6 +5367,7 @@
           camPos: renderCamera, targetPos: targetPoint, playerPos: player,
           skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
           fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
+          colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
           renderDistance, chunkSize: CHUNK_SIZE,
           breakTarget: breakHeld ? breakTarget : null
         });
@@ -5543,7 +5689,13 @@
       listen(canvas, 'touchstart', onTouchLookStart, { passive: true });
       listen(canvas, 'touchmove', onTouchLookMove, { passive: false });
       listen(canvas, 'touchend', onTouchLookEnd, { passive: true });
-      listen(global, 'blur', () => { keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; });
+      listen(canvas, 'touchcancel', onTouchLookEnd, { passive: true });
+      listen(global, 'pointerup', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
+      listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
+      listen(global, 'blur', () => { activeActionPointers.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; });
+      listen(document, 'visibilitychange', () => {
+        if (document.hidden) { activeActionPointers.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; }
+      });
       listen(global, 'resize', () => { canvas.width = 0; });
     }
 
@@ -5886,6 +6038,7 @@
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
+        shaderEffects: { ...shaderEffectsState },
         extensions: { ...extensionInfo }, gpuTimeMs
       }),
       setInputMode(nextMode) {
@@ -5904,6 +6057,12 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
+        const shaderUpdate = {};
+        for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting']) {
+          if (typeof nextSettings[key] === 'boolean') shaderUpdate[key] = nextSettings[key];
+        }
+        Object.assign(shaderEffectsState, shaderUpdate);
+        if (threeRenderer && Object.keys(shaderUpdate).length) threeRenderer.setEffects(shaderUpdate);
         prepareVisibleChunks();
         return true;
       },
