@@ -6,13 +6,109 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.6.0-three-renderer';
+  const VERSION = '4.6.0-integrated-three-engine';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
   const WORLD_HEIGHT = WORLD_MAX_Y - WORLD_MIN_Y + 1;
   const MAX_RAY_DISTANCE = 6;
   const AIR = 0;
+
+  // Integrated Three.js terrain renderer. It shares PicoCraft's WebGL2 context.
+  function createThreeRenderer(THREE, options = {}) {
+    const { canvas, context, atlasCanvas } = options;
+    if (!canvas || !context || !atlasCanvas) throw new Error('Three.js renderer requires the game canvas, WebGL2 context and block atlas.');
+    if (!String(context.getParameter(context.VERSION) || '').includes('WebGL 2')) throw new Error('Three.js renderer requires WebGL2.');
+    const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false, alpha: false, powerPreference: 'high-performance' });
+    renderer.autoClear = false;
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.enabled = false;
+    renderer.sortObjects = true;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
+    const fog = new THREE.Fog(0x5785a8, 8, 48);
+    scene.fog = fog;
+    const atlas = new THREE.CanvasTexture(atlasCanvas);
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    atlas.magFilter = THREE.NearestFilter;
+    atlas.minFilter = options.textureFilter === 'pixel' ? THREE.NearestFilter : options.textureFilter === 'smooth' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+    atlas.generateMipmaps = options.textureFilter === 'enhanced';
+    atlas.needsUpdate = true;
+    // PicoCraft's vertex colours already contain face shading and AO.
+    const solidMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, side: THREE.FrontSide, fog: true });
+    const waterMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, fog: true });
+    const chunkGroup = new THREE.Group();
+    const entityGroup = new THREE.Group();
+    const dropGroup = new THREE.Group();
+    scene.add(chunkGroup, entityGroup, dropGroup);
+    const chunkMeshes = new Map();
+    let disposed = false, lastWidth = 0, lastHeight = 0;
+    function makeGeometry(positions, colors, uvs) {
+      if (!positions || positions.length < 9) return null;
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geometry.computeBoundingSphere();
+      return geometry;
+    }
+    function removeChunk(cx, cz) {
+      const entry = chunkMeshes.get(cx + ',' + cz);
+      if (!entry) return;
+      if (entry.solid) { chunkGroup.remove(entry.solid); entry.solid.geometry.dispose(); }
+      if (entry.water) { chunkGroup.remove(entry.water); entry.water.geometry.dispose(); }
+      chunkMeshes.delete(cx + ',' + cz);
+    }
+    function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs) {
+      if (disposed) return;
+      removeChunk(chunk.cx, chunk.cz);
+      const solidGeometry = makeGeometry(positions, colors, uvs);
+      const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
+      if (!solidGeometry && !waterGeometry) return;
+      const entry = { solid: null, water: null };
+      if (solidGeometry) { entry.solid = new THREE.Mesh(solidGeometry, solidMaterial); chunkGroup.add(entry.solid); }
+      if (waterGeometry) { entry.water = new THREE.Mesh(waterGeometry, waterMaterial); entry.water.renderOrder = 10; chunkGroup.add(entry.water); }
+      chunkMeshes.set(chunk.cx + ',' + chunk.cz, entry);
+    }
+    function setTextureFilter(mode) {
+      atlas.magFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
+      atlas.minFilter = mode === 'pixel' ? THREE.NearestFilter : mode === 'smooth' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+      atlas.generateMipmaps = mode === 'enhanced';
+      atlas.needsUpdate = true;
+    }
+    function renderFrame(frame = {}) {
+      if (disposed) return;
+      const width = Math.max(1, Math.floor(frame.width || canvas.width || 1));
+      const height = Math.max(1, Math.floor(frame.height || canvas.height || 1));
+      if (width !== lastWidth || height !== lastHeight) { renderer.setSize(width, height, false); lastWidth = width; lastHeight = height; }
+      else renderer.setViewport(0, 0, width, height);
+      camera.aspect = width / height;
+      camera.fov = Number(frame.fov) || 70;
+      camera.updateProjectionMatrix();
+      const cam = frame.camPos || { x: 0, y: 0, z: 0 };
+      const target = frame.targetPos || [cam.x, cam.y, cam.z - 1];
+      camera.position.set(cam.x, cam.y, cam.z);
+      camera.lookAt(target[0], target[1], target[2]);
+      const sky = frame.fogColor || frame.skyMix || [0.34, 0.52, 0.66];
+      fog.color.setRGB(sky[0], sky[1], sky[2]);
+      fog.near = Math.max(0, Number(frame.fogStart) || 0);
+      fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
+      const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
+      const brightness = frame.brightnessMode === 'darker' ? 0.88 : frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
+      solidMaterial.color.setRGB((0.28 + daylight * 0.72) * brightness, (0.30 + daylight * 0.70) * brightness, (0.38 + daylight * 0.62) * brightness);
+      renderer.resetState();
+      renderer.render(scene, camera);
+    }
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (const key of Array.from(chunkMeshes.keys())) { const p = key.split(','); removeChunk(Number(p[0]), Number(p[1])); }
+      atlas.dispose(); solidMaterial.dispose(); waterMaterial.dispose(); renderer.dispose();
+    }
+    return { syncChunkMesh, setTextureFilter, renderFrame, removeChunk, dispose };
+  }
 
   const BLOCKS = {
     0: { name: 'Air', solid: false, color: [0, 0, 0] },
@@ -1208,19 +1304,31 @@
     const blockAtlasAssets = createBlockAtlas(gl);
     const blockAtlas = blockAtlasAssets.texture;
     const blockAtlasCanvas = blockAtlasAssets.canvas;
-    // Three.js is an optional renderer backend. It shares the engine's WebGL2
-    // context, so the existing canvas and input/UI layers remain unchanged.
-    let threeBridge = null;
-    if (isWebGL2 && global.PicoCraftThree && typeof global.PicoCraftThree.createThreeBridge === 'function') {
-      try {
-        threeBridge = global.PicoCraftThree.createThreeBridge({
-          canvas, context: gl, atlasCanvas: blockAtlasCanvas,
-          textureFilter, renderScale
-        });
-      } catch (error) {
-        console.warn('[PicoCraft] Three.js renderer unavailable; using built-in WebGL renderer.', error);
-        threeBridge = null;
-      }
+    // Load Three.js from the local vendor folder. Dynamic import keeps this
+    // classic engine script compatible with file://; the WebGL renderer remains
+    // active automatically if modules are unavailable or the device lacks WebGL2.
+    let threeRenderer = null;
+    let threeRendererActive = false;
+    let threeRendererDisposed = false;
+    if (isWebGL2) {
+      import('./three/three.module.js').then(THREE => {
+        if (threeRendererDisposed) return;
+        try {
+          threeRenderer = createThreeRenderer(THREE, { canvas, context: gl, atlasCanvas: blockAtlasCanvas, textureFilter });
+          for (const chunk of chunks.values()) {
+            if (chunk.vertexCount || chunk.waterVertexCount) {
+              chunk.meshBuild = null;
+              chunk.needsMesh = true;
+              chunk.threeSynced = false;
+            }
+          }
+          applyBlockTextureFilter(textureFilter);
+        } catch (error) {
+          console.warn('[PicoCraft] Three.js renderer unavailable; using built-in WebGL renderer.', error);
+          threeRenderer = null;
+          threeRendererActive = false;
+        }
+      }).catch(error => console.warn('[PicoCraft] Three.js module did not load; using built-in WebGL renderer.', error));
     }
     function applyBlockTextureFilter(nextFilter) {
       gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
@@ -1240,7 +1348,7 @@
         if (anisotropyExtension) gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, 1);
       }
       gl.bindTexture(gl.TEXTURE_2D, null);
-      if (threeBridge) threeBridge.setTextureFilter(nextFilter);
+      if (threeRenderer) threeRenderer.setTextureFilter(nextFilter);
     }
     applyBlockTextureFilter(textureFilter);
     const itemIconCache = new Map();
@@ -2221,13 +2329,16 @@
         return false;
       }
 
-      if (threeBridge) {
-        threeBridge.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+      if (threeRenderer) {
+        threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+        chunk.threeSynced = true;
         chunk.vertexCount = positions.length / 3;
         chunk.waterVertexCount = waterPositions.length / 3;
-        chunk.meshBuild = null;
-        chunk.needsMesh = false;
-        return true;
+        if (threeRendererActive) {
+          chunk.meshBuild = null;
+          chunk.needsMesh = false;
+          return true;
+        }
       }
 
       if (!chunk.buffer) chunk.buffer = gl.createBuffer();
@@ -5091,22 +5202,26 @@
       const mvp = mat4Multiply(projection, view);
       currentMVP = mvp;
 
-      if (threeBridge) {
-        threeBridge.renderFrame({
-          width: canvas.width,
-          height: canvas.height,
-          fov: fieldOfView,
-          camPos: renderCamera,
-          targetPos: targetPoint,
-          playerPos: player,
-          skyMix,
-          fogColor: activeFogColor,
-          fogStart: activeFogStart,
-          fogEnd: activeFogEnd,
-          worldTime,
-          daylight,
-          renderDistance,
-          chunkSize: CHUNK_SIZE,
+      if (threeRenderer && !threeRendererActive) {
+        let pendingChunkUploads = false;
+        for (const chunk of chunks.values()) {
+          if ((chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced) { pendingChunkUploads = true; break; }
+        }
+        if (!pendingChunkUploads) {
+          threeRendererActive = true;
+          for (const chunk of chunks.values()) {
+            if (chunk.buffer) { gl.deleteBuffer(chunk.buffer); chunk.buffer = null; }
+            if (chunk.waterBuffer) { gl.deleteBuffer(chunk.waterBuffer); chunk.waterBuffer = null; }
+          }
+        }
+      }
+      if (threeRendererActive && threeRenderer) {
+        threeRenderer.renderFrame({
+          width: canvas.width, height: canvas.height, fov: fieldOfView,
+          camPos: renderCamera, targetPos: targetPoint, playerPos: player,
+          skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
+          fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
+          renderDistance, chunkSize: CHUNK_SIZE,
           breakTarget: breakHeld ? breakTarget : null
         });
       }
@@ -5134,7 +5249,7 @@
       for (const chunk of chunks.values()) {
         const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
         if (dx * dx + dz * dz <= renderDistance * renderDistance + 2 &&
-            ((threeBridge && (chunk.vertexCount || chunk.waterVertexCount)) ||
+            ((threeRendererActive && (chunk.vertexCount || chunk.waterVertexCount)) ||
              (chunk.buffer && chunk.vertexCount) || (chunk.waterBuffer && chunk.waterVertexCount))) visible.push(chunk);
       }
       visible.sort((a, b) => {
@@ -5142,7 +5257,7 @@
         const db = (b.cx - pcx) ** 2 + (b.cz - pcz) ** 2;
         return da - db;
       });
-      if (!threeBridge) {
+      if (!threeRendererActive) {
       gl.uniform1f(uniformMaterialAlpha, 1.0);
       gl.disable(gl.BLEND);
       for (const chunk of visible) {
@@ -5684,7 +5799,7 @@
       return {
         version: VERSION,
         ready: true,
-        renderingBackend,
+        renderingBackend: threeRendererActive ? 'Three.js WebGL2' : renderingBackend,
         worldTime,
         mode,
         paused,
@@ -5733,9 +5848,10 @@
       if (uiRoot && uiRoot.parentNode) uiRoot.parentNode.removeChild(uiRoot);
       const defaultStyle = document.getElementById('pc-engine-default-style');
       if (defaultStyle) defaultStyle.remove();
-      if (threeBridge) {
-        try { threeBridge.dispose(); } catch (_) {}
-        threeBridge = null;
+      threeRendererDisposed = true;
+      if (threeRenderer) {
+        try { threeRenderer.dispose(); } catch (_) {}
+        threeRenderer = null;
       }
       if (program) gl.deleteProgram(program);
     }
@@ -5765,7 +5881,7 @@
       applyRemoteBlock,
       getStats: () => ({
         fps, health, hunger, mode, renderingBackend,
-        renderer: threeBridge ? 'Three.js r187' : renderingBackend, worldTime,
+        renderer: threeRenderer ? 'Three.js r187' : renderingBackend, worldTime,
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
