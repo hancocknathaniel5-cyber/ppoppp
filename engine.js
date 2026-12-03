@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.5.0-stability-hotfix1';
+  const VERSION = '4.5.1-physics-performance';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1065,6 +1065,8 @@
     let animationFrame = 0;
     let lastFrame = 0;
     let frameCounter = 0;
+    // Scale background chunk work down when the previous frame was expensive.
+    let chunkWorkScale = 1;
     let fps = 0;
     let fpsFrames = 0;
     let fpsTime = 0;
@@ -2055,7 +2057,7 @@
       }
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 12;
+    const MESH_Y_LAYERS_PER_FRAME = 10;
 
     function rebuildChunkMesh(chunk) {
       if (!chunk.meshBuild) {
@@ -2089,7 +2091,8 @@
         }
       }
 
-      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + MESH_Y_LAYERS_PER_FRAME - 1);
+      const layerBudget = chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME;
+      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
           for (let x = 0; x < CHUNK_SIZE; x++) {
@@ -2241,10 +2244,10 @@
       }
       candidates.sort((a, b) => a.distanceSq - b.distanceSq);
 
-      // Higher view distances prepare a few chunks per frame rather than
-      // generating and meshing the entire horizon in one blocking operation.
-      let generationBudget = 1;
-      let meshBudget = 2;
+      // Chunk generation is synchronous terrain work; pause it briefly when
+      // frame time is already high. Mesh work is sliced more finely instead.
+      let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;
+      let meshBudget = 1;
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
@@ -5135,8 +5138,12 @@
 
     function frame(time) {
       if (!running) return;
-      const dt = Math.min(0.05, lastFrame ? (time - lastFrame) / 1000 : 0.016);
+      const rawFrameMs = lastFrame ? Math.max(0, time - lastFrame) : 16;
+      const dt = Math.min(0.05, rawFrameMs / 1000);
       lastFrame = time;
+      // Use recent frame time as a simple CPU budget signal. This avoids
+      // stacking chunk generation on top of a frame that is already late.
+      chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;
       frameCounter++;
       fpsFrames++;
       fpsTime += dt;
