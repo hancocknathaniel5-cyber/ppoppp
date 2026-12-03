@@ -175,5 +175,42 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
 
 
+    def test_animation_loop_recovers_from_update_and_render_errors(self):
+        start = ENGINE.index("function frame(time)")
+        end = ENGINE.index("\n    function tradeWithNearbyVillager()", start)
+        body = ENGINE[start:end]
+        self.assertIn("try { update(dt); } catch (error) { reportEngineError('update', error); }", body)
+        self.assertIn("try { render(); } catch (error) { reportEngineError('render', error); }", body)
+        self.assertIn("finally {", body)
+        self.assertIn("global.requestAnimationFrame(frame)", body)
+
+    def test_water_biome_height_limits_match_their_water_surfaces(self):
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });", ENGINE)
+        self.assertIn("elevation <= WATER_BIOME_LEVELS.river", ENGINE)
+        self.assertIn("elevation <= WATER_BIOME_LEVELS.lake", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
+
+    def test_water_frontier_prioritises_nearby_cells_and_rescans_loaded_chunks(self):
+        self.assertIn("function queueWaterCell(", ENGINE)
+        self.assertIn("farthestDistance", ENGINE)
+        self.assertIn("function updateNearbyWaterSeedScan(", ENGINE)
+        self.assertIn("updateNearbyWaterSeedScan();", ENGINE)
+        self.assertIn(".sort((a, b) => waterQueueDistance(a) - waterQueueDistance(b))", ENGINE)
+        self.assertNotIn("if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, waterLevel, z));", ENGINE)
+
+    def test_camera_toggle_has_in_game_controls_and_non_reserved_shortcut(self):
+        self.assertIn("function cycleCameraView()", ENGINE)
+        self.assertIn("key === 'c')) cycleCameraView()", ENGINE)
+        self.assertIn('id="cameraButton"', PAGE)
+        self.assertIn('$("cameraButton").addEventListener("click"', PAGE)
+
+    def test_f3_diagnostics_and_water_queue_stress_check_are_available(self):
+        self.assertIn('id="pc-debug-overlay"', ENGINE)
+        self.assertIn("function runLocalDiagnostics()", ENGINE)
+        self.assertIn("Water queue prioritises nearby sources under load", ENGINE)
+        self.assertIn("function reportEngineError(", ENGINE)
+        self.assertIn('id="debugButton"', PAGE)
+        self.assertIn('$("debugButton").addEventListener("click"', PAGE)
+
 if __name__ == "__main__":
     unittest.main()
