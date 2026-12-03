@@ -45,11 +45,11 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.6.0-three-renderer-test.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py PicoCraft-4.5.0-README.txt PicoCraft-4.6.0-README.txt
+          zip -r dist/PicoCraft-4.6.1-touch-shader-stability-test.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py PicoCraft-4.5.0-README.txt PicoCraft-4.6.1-README.txt
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: PicoCraft-4.6.0-three-renderer-test
-          path: dist/PicoCraft-4.6.0-three-renderer-test.zip
+          name: PicoCraft-4.6.1-touch-shader-stability-test
+          path: dist/PicoCraft-4.6.1-touch-shader-stability-test.zip
           if-no-files-found: error
