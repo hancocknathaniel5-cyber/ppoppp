@@ -59,20 +59,23 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("let meshBudget = 1;", ENGINE)
 
     def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.6.0-three-renderer", ENGINE)
+        self.assertIn("4.6.0-integrated-three-engine", ENGINE)
 
-    def test_three_bridge_uses_shared_webgl2_context_and_chunk_meshes(self):
-        self.assertIn("createThreeBridge", ENGINE)
-        self.assertIn("threeBridge.syncChunkMesh(", ENGINE)
-        self.assertIn("threeBridge.renderFrame(", ENGINE)
-        self.assertIn("threeBridge.setTextureFilter(nextFilter)", ENGINE)
-        self.assertIn("context: gl", ENGINE)
-        self.assertIn("renderer.resetState()", (ROOT / "three-bridge.js").read_text(encoding="utf-8"))
+    def test_three_renderer_is_integrated_directly_into_engine(self):
+        self.assertIn("function createThreeRenderer(THREE", ENGINE)
+        self.assertIn("import('./three/three.module.js')", ENGINE)
+        self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
+        self.assertIn("threeRenderer.renderFrame(", ENGINE)
+        self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
+        self.assertIn("renderer.resetState()", ENGINE)
+        self.assertIn("if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);", ENGINE)
+        self.assertNotIn("threeBridge", ENGINE)
 
-    def test_three_renderer_is_local_and_keeps_fallback_loader(self):
-        self.assertIn("import('./three-bridge.js')", (ROOT / "index.html").read_text(encoding="utf-8"))
-        self.assertIn("using built-in renderer", (ROOT / "index.html").read_text(encoding="utf-8"))
-        self.assertIn("three.module.js", (ROOT / "three-bridge.js").read_text(encoding="utf-8"))
+    def test_separate_bridge_script_is_removed_from_page(self):
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("three-bridge.js", page)
+        self.assertNotIn("PicoCraftThreeReady", page)
+        self.assertIn('<script src="engine.js"></script>', page)
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
