@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.6.0-integrated-three-engine';
+  const VERSION = '4.6.1-touch-shader-stability';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -29,7 +29,7 @@
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
     const fog = new THREE.Fog(0x5785a8, 8, 48);
-    scene.fog = fog;
+    scene.fog = frame.fogEnabled === false ? null : fog;
     const atlas = new THREE.CanvasTexture(atlasCanvas);
     atlas.colorSpace = THREE.SRGBColorSpace;
     atlas.magFilter = THREE.NearestFilter;
@@ -48,7 +48,9 @@
       waterWaves: options.waterWaves !== false,
       waterShimmer: options.waterShimmer !== false,
       colorGrading: options.colorGrading !== false,
-      warmLighting: options.warmLighting !== false
+      warmLighting: options.warmLighting !== false,
+      terrainDither: options.terrainDither !== false,
+      waterTint: options.waterTint !== false
     };
     let solidShaderUniforms = null;
     let waterShaderUniforms = null;
@@ -94,7 +96,7 @@
     installPicoCraftShader(waterMaterial, true);
 
     function setEffects(nextEffects = {}) {
-      for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting']) {
+      for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
         if (typeof nextEffects[key] === 'boolean') shaderEffects[key] = nextEffects[key];
       }
       return { ...shaderEffects };
@@ -107,16 +109,19 @@
       const contrast = shaderEffects.colorGrading ? 1.035 : 1;
       const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
       const warmth = shaderEffects.warmLighting ? daylight * 0.055 : 0;
+      const dither = shaderEffects.terrainDither ? 0.72 : 0;
       for (const uniforms of [solidShaderUniforms, waterShaderUniforms]) {
         if (!uniforms) continue;
         uniforms.uPcSaturation.value = saturation;
         uniforms.uPcContrast.value = contrast;
         uniforms.uPcWarmth.value = warmth;
+        uniforms.uPcDither.value = dither;
       }
       if (waterShaderUniforms) {
         waterShaderUniforms.uPcTime.value = Number(frame.shaderTime) || 0;
         waterShaderUniforms.uPcWaveStrength.value = shaderEffects.waterWaves ? 0.022 : 0;
         waterShaderUniforms.uPcShimmer.value = shaderEffects.waterShimmer ? 1 : 0;
+        waterShaderUniforms.uPcWaterTint.value = shaderEffects.waterTint ? 1 : 0;
       }
     }
 
@@ -1292,12 +1297,14 @@
     let lastPlayerAttack = 0;
     let placeHeld = false;
     let placeQueued = false;
+    let placeRequestHit = null;
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     const PLACE_DELAY = 0.11;
     const PLACE_REPEAT_DELAY = 0.22;
     let pointerLocked = false;
     const activeActionPointers = new Map();
+    const activeActionCounts = new Map();
     const deviceHasTouch = () => ('ontouchstart' in global) || Number(navigator.maxTouchPoints || 0) > 0;
     let inputMode = ['auto', 'pc', 'touchscreen'].includes(options.inputMode) ? options.inputMode : 'auto';
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
@@ -3660,8 +3667,8 @@
       showMessage(fly ? 'Flight enabled' : 'Flight disabled');
     }
 
-    function placeBlockNow() {
-      const hit = raycast(MAX_RAY_DISTANCE);
+    function placeBlockNow(hitOverride = null) {
+      const hit = hitOverride || raycast(MAX_RAY_DISTANCE);
       if (!hit) return;
       if (canPlaceBlock && !canPlaceBlock({ x: hit.px, y: hit.py, z: hit.pz, hit })) {
         showMessage('Block placing is disabled in this challenge');
@@ -3672,7 +3679,9 @@
       if (!blockId || !BLOCKS[blockId] || (!BLOCKS[blockId].solid && !BLOCKS[blockId].placeable)) return;
       const x = hit.px, y = hit.py, z = hit.pz;
       if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y) return;
-      const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
+      let targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
+      // A face on a chunk edge can point into the neighbouring, not-yet-loaded chunk.
+      if (!targetChunk) targetChunk = getChunk(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE));
       if (!targetChunk || getLoadedBlock(x, y, z) !== 0) return;
       if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
           y + 1 > player.y && y < player.y + player.height &&
@@ -3686,18 +3695,27 @@
     function requestPlaceBlock() {
       if (paused || inventoryOpen || dead || placeQueued) return;
       if (eatSelectedFood()) return;
+      placeRequestHit = raycast(MAX_RAY_DISTANCE);
+      if (!placeRequestHit) return;
       placeQueued = true;
       placeDelayRemaining = PLACE_DELAY;
     }
 
     function updatePlacement(dt) {
-      if (paused || inventoryOpen || dead) return;
+      if (paused || inventoryOpen || dead) {
+        placeQueued = false;
+        placeRequestHit = null;
+        placeDelayRemaining = 0;
+        return;
+      }
 
       if (placeQueued) {
         placeDelayRemaining -= dt;
         if (placeDelayRemaining <= 0) {
+          const queuedHit = placeRequestHit;
           placeQueued = false;
-          placeBlockNow();
+          placeRequestHit = null;
+          placeBlockNow(queuedHit);
           placeRepeatTimer = PLACE_REPEAT_DELAY;
         }
         return;
@@ -4120,7 +4138,12 @@
           if (button.setPointerCapture && event.pointerId != null) {
             try { button.setPointerCapture(event.pointerId); } catch (_) {}
           }
-          if (event.pointerId != null) activeActionPointers.set(event.pointerId, up);
+          if (event.pointerId != null) {
+            activeActionPointers.set(event.pointerId, up);
+            if (['jump', 'sprint', 'sneak', 'break', 'place'].includes(action)) {
+              activeActionCounts.set(action, (activeActionCounts.get(action) || 0) + 1);
+            }
+          }
           if (action === 'jump') keys.add(' ');
           if (action === 'sprint') keys.add('q');
           if (action === 'sneak') keys.add('shift');
@@ -4134,6 +4157,9 @@
           if (event.pointerId != null) {
             if (!activeActionPointers.has(event.pointerId)) return;
             activeActionPointers.delete(event.pointerId);
+            const remaining = activeActionCounts.get(action) || 1;
+            if (remaining > 1) { activeActionCounts.set(action, remaining - 1); return; }
+            activeActionCounts.delete(action);
           }
           if (event.cancelable) event.preventDefault();
           if (action === 'jump') keys.delete(' ');
@@ -5707,7 +5733,7 @@
       listen(canvas, 'touchcancel', onTouchLookEnd, { passive: true });
       listen(global, 'pointerup', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
       listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
-      listen(global, 'blur', () => { activeActionPointers.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; });
+      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
       listen(document, 'visibilitychange', () => {
         if (document.hidden) { activeActionPointers.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; }
       });
@@ -5996,6 +6022,7 @@
       if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
       eventHandlers.forEach(remove => { try { remove(); } catch (_) {} });
       for (const chunk of chunks.values()) {
+        if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
         if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
         if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
       }
@@ -6073,7 +6100,7 @@
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
         const shaderUpdate = {};
-        for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting']) {
+        for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
           if (typeof nextSettings[key] === 'boolean') shaderUpdate[key] = nextSettings[key];
         }
         Object.assign(shaderEffectsState, shaderUpdate);
