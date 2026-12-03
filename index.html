@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft 4.6.0 – Three.js Renderer</title>
+<title>PicoCraft 4.6.0 – Integrated Three.js</title>
 
 <style>
 :root {
@@ -2314,22 +2314,8 @@ body[data-theme="sunset"] {
 
 <div id="appToast"></div>
 
-<!-- Keep the engine separate. -->
+<!-- Engine loads Three.js directly; there is no separate renderer bridge. -->
 <script src="engine.js"></script>
-<!-- Load Three.js as a local ES module. If modules are unavailable (for
-     example when opened with file://), the built-in renderer remains usable. -->
-<script>
-window.PicoCraftThreeReady = import('./three-bridge.js')
-  .then(module => {
-    window.PicoCraftThree = module;
-    return true;
-  })
-  .catch(error => {
-    console.warn('[PicoCraft] Three.js module did not load; using built-in renderer.', error);
-    window.PicoCraftThree = null;
-    return false;
-  });
-</script>
 
 <script>
 "use strict";
@@ -2584,7 +2570,6 @@ function startGame(gameOptions = null) {
   paused = false;
 
   requestAnimationFrame(async () => {
-    await (window.PicoCraftThreeReady || Promise.resolve(false));
     try {
       let savedGameSettings = {};
       try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
