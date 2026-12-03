@@ -3677,6 +3677,8 @@
     function placeBlockNow(hitOverride = null) {
       const hit = hitOverride || raycast(MAX_RAY_DISTANCE);
       if (!hit) return;
+      // Do not complete a delayed tap if the block that was aimed at has gone.
+      if (getLoadedBlock(hit.x, hit.y, hit.z) !== hit.id) return;
       if (canPlaceBlock && !canPlaceBlock({ x: hit.px, y: hit.py, z: hit.pz, hit })) {
         showMessage('Block placing is disabled in this challenge');
         return;
