@@ -1666,9 +1666,9 @@
       // Water sub-biomes are evaluated before climate regions, so rivers can
       // naturally pass through forests, plains and mountain foothills.
       if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (riverStrength > 0.69 && elevation <= WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+      if (riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
-      if (lakeStrength > 0.70 && elevation <= WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
+      if (lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
       if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
 
