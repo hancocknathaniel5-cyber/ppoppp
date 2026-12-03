@@ -5403,8 +5403,15 @@
 
       if (threeRenderer && !threeRendererActive) {
         let pendingChunkUploads = false;
+        const handoverCX = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+        const handoverCZ = floorDiv(Math.floor(player.z), CHUNK_SIZE);
         for (const chunk of chunks.values()) {
-          if ((chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced) { pendingChunkUploads = true; break; }
+          const dx = chunk.cx - handoverCX, dz = chunk.cz - handoverCZ;
+          const inActiveView = dx * dx + dz * dz <= renderDistance * renderDistance + 2;
+          if (inActiveView && (chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced) {
+            pendingChunkUploads = true;
+            break;
+          }
         }
         if (!pendingChunkUploads) {
           threeRendererActive = true;
