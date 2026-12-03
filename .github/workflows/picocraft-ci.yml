@@ -31,7 +31,6 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check engine.js
-          node --check three-bridge.js
           node --check three/three.module.js
           node --check three/three.core.js
       - name: Set up Python
@@ -46,7 +45,7 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.6.0-three-renderer-test.zip index.html engine.js three-bridge.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py PicoCraft-4.5.0-README.txt PicoCraft-4.6.0-README.txt
+          zip -r dist/PicoCraft-4.6.0-three-renderer-test.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py PicoCraft-4.5.0-README.txt PicoCraft-4.6.0-README.txt
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
