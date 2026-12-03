@@ -2405,6 +2405,7 @@
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
             if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
             if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
+            if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
           }
         }
