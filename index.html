@@ -2301,6 +2301,8 @@ body[data-theme="sunset"] {
 
     <div class="game-actions">
       <button id="inventoryButton">▦ Items</button>
+      <button id="cameraButton" title="Switch camera view">◉ View</button>
+      <button id="debugButton" title="Toggle developer diagnostics">F3</button>
       <button id="saveButton">↓ Save</button>
       <button id="pauseButton">Ⅱ Pause</button>
     </div>
@@ -2602,10 +2604,10 @@ function startGame(gameOptions = null) {
   $("bedwarsShopModal").hidden = true;
 
   $("gameHint").textContent = gameOptions
-    ? "WASD Move · Mouse Look · Space Jump · F5 Camera · E Inventory · Challenge Mode"
+    ? "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · Challenge Mode"
     : (selectedMode === "creative"
-      ? "WASD Move · Mouse Look · F5 Camera · E Inventory · F Fly"
-      : "WASD Move · Mouse Look · F5 Camera · E Inventory · Space Jump");
+      ? "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · F Fly"
+      : "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · Space Jump");
 
   setScreen("gameScreen");
 
@@ -3509,9 +3511,15 @@ function applyEngineSkin() {
 // =====================================================
 
 $("inventoryButton").addEventListener("click", () => {
-  if (picoGame) {
-    picoGame.toggleInventory();
-  }
+  if (picoGame) picoGame.toggleInventory();
+});
+
+$("cameraButton").addEventListener("click", () => {
+  if (picoGame && typeof picoGame.cycleCameraView === "function") picoGame.cycleCameraView();
+});
+
+$("debugButton").addEventListener("click", () => {
+  if (picoGame && typeof picoGame.toggleDiagnostics === "function") picoGame.toggleDiagnostics();
 });
 
 async function saveCurrentWorld() {
