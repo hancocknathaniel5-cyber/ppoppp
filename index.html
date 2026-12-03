@@ -1,0 +1,4522 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PicoCraft 4.5.0 – Stability Hotfix 1</title>
+
+<style>
+:root {
+  --bg: #101812;
+  --panel: #1b2920;
+  --panel2: #24352a;
+  --panel3: #304634;
+  --green: #83c957;
+  --green2: #a4e477;
+  --text: #f0f5eb;
+  --muted: #a2b39f;
+  --border: #3c5140;
+  --orange: #e7aa58;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* The game surface should not select text like a document. Form fields remain selectable. */
+html, body, body * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input, textarea, select, [contenteditable="true"], [contenteditable=""] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 50% -20%, #354c37 0%, transparent 65%),
+    var(--bg);
+  color: var(--text);
+  font-family: Inter, Arial, sans-serif;
+  overflow-x: hidden;
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+button, input, select {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--green2);
+  outline-offset: 3px;
+}
+
+.screen {
+  display: none;
+  min-height: 100vh;
+}
+
+.screen.active {
+  display: block;
+}
+
+.wrap {
+  width: min(1160px, 94%);
+  margin: 0 auto;
+}
+
+.topbar {
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #ffffff12;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: -.8px;
+}
+
+.logo {
+  width: 35px;
+  height: 35px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 2px;
+  transform: rotate(-5deg);
+}
+
+.logo span {
+  background: var(--green);
+  border-radius: 2px;
+}
+
+.logo span:nth-child(2),
+.logo span:nth-child(4) {
+  background: #5b9e3d;
+}
+
+.logo span:nth-child(5) {
+  background: var(--green2);
+}
+
+.brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 1.8px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.nav button,
+.secondary {
+  padding: 10px 14px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.nav button:hover,
+.secondary:hover {
+  color: white;
+  background: #ffffff0b;
+  border-color: var(--border);
+}
+
+.primary {
+  padding: 14px 21px;
+  color: #13200f;
+  background: var(--green);
+  border: 1px solid #b2ed83;
+  border-radius: 8px;
+  font-weight: 850;
+  box-shadow: 0 4px 0 #477a32;
+  transition: transform .12s, filter .12s;
+}
+
+.primary:hover {
+  filter: brightness(1.1);
+  transform: translateY(-2px);
+}
+
+.primary:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.panel-button {
+  padding: 12px 16px;
+  color: var(--text);
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.panel-button:hover {
+  background: var(--panel3);
+}
+
+.eyebrow {
+  color: var(--green2);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.home-layout {
+  display: grid;
+  grid-template-columns: 1.4fr .8fr;
+  gap: 24px;
+  padding: 42px 0 28px;
+}
+
+.hero {
+  position: relative;
+  min-height: 400px;
+  padding: clamp(25px, 5vw, 54px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    linear-gradient(115deg, #293e2d 0%, #19291e 64%, #1d3021 100%);
+  border: 1px solid #59734b;
+  border-radius: 17px;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  right: -90px;
+  top: -110px;
+  border: 1px solid #ffffff0e;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 35px #ffffff05,
+    0 0 0 75px #ffffff04;
+}
+
+.hero h1 {
+  position: relative;
+  z-index: 1;
+  margin: 17px 0 12px;
+  max-width: 550px;
+  font-size: clamp(43px, 7vw, 76px);
+  line-height: .98;
+  letter-spacing: -4px;
+}
+
+.hero h1 span {
+  color: var(--green2);
+}
+
+.hero p {
+  position: relative;
+  z-index: 1;
+  max-width: 450px;
+  color: #c0d0bc;
+  line-height: 1.7;
+  font-size: 14px;
+}
+
+.hero-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.world-art {
+  position: absolute;
+  right: 4%;
+  bottom: 22px;
+  width: 245px;
+  height: 185px;
+  opacity: .85;
+  pointer-events: none;
+}
+
+.art-sun {
+  position: absolute;
+  right: 33px;
+  top: 0;
+  width: 42px;
+  height: 42px;
+  background: #e4c96d;
+  box-shadow: 0 0 35px #e4c96d88;
+}
+
+.art-hill {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 120px;
+  background: #527b3d;
+  clip-path: polygon(0 60%, 15% 60%, 35% 10%, 51% 40%, 72% 0, 100% 42%, 100% 100%, 0 100%);
+}
+
+.art-hill.two {
+  bottom: -5px;
+  height: 90px;
+  background: #315d36;
+  clip-path: polygon(0 32%, 32% 0, 57% 47%, 75% 23%, 100% 55%, 100% 100%, 0 100%);
+}
+
+.art-tree {
+  position: absolute;
+  bottom: 53px;
+  left: 90px;
+  width: 13px;
+  height: 43px;
+  background: #785333;
+}
+
+.art-tree::before {
+  content: "";
+  position: absolute;
+  width: 58px;
+  height: 62px;
+  left: -22px;
+  top: -49px;
+  background: #438e40;
+  clip-path: polygon(50% 0, 100% 48%, 80% 48%, 100% 75%, 0 75%, 20% 48%, 0 48%);
+}
+
+.hero-actions button {
+  position: relative;
+}
+
+.home-side {
+  display: grid;
+  gap: 15px;
+}
+
+.side-card {
+  padding: 21px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.side-card h3 {
+  margin: 6px 0;
+  font-size: 17px;
+}
+
+.side-card p {
+  margin: 7px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 0;
+  border-bottom: 1px solid #ffffff10;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.status-line:last-child {
+  border-bottom: 0;
+}
+
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  background: var(--green);
+  border-radius: 50%;
+  box-shadow: 0 0 9px var(--green);
+}
+
+.feature-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 13px;
+  padding: 10px 0 35px;
+}
+
+.feature {
+  padding: 18px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  background: #18251c;
+  border: 1px solid #304432;
+  border-radius: 10px;
+}
+
+.feature-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: #304a31;
+  border-radius: 9px;
+  font-size: 20px;
+}
+
+.feature strong {
+  display: block;
+  font-size: 13px;
+}
+
+.feature small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Other menus */
+
+.subpage {
+  padding: 28px 0 60px;
+}
+
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 15px 0 27px;
+}
+
+.page-heading h1 {
+  margin: 7px 0;
+  font-size: clamp(30px, 5vw, 46px);
+  letter-spacing: -1.8px;
+}
+
+.back-button {
+  padding: 10px 14px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.section-card {
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.field label {
+  color: #c3d2be;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  padding: 13px;
+  color: white;
+  background: #101b14;
+  border: 1px solid #455d46;
+  border-radius: 7px;
+  outline: none;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  margin: 23px 0;
+}
+
+.mode-card {
+  min-height: 175px;
+  padding: 21px;
+  text-align: left;
+  background: var(--panel2);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  transition: border-color .15s, background .15s;
+}
+
+.mode-card:hover {
+  background: #304734;
+}
+
+.mode-card.selected {
+  border-color: var(--green);
+  background: #2b422d;
+  box-shadow: inset 0 0 0 1px #83c95755;
+}
+
+.mode-card .big-icon {
+  font-size: 31px;
+}
+
+.mode-card h3 {
+  margin: 13px 0 5px;
+}
+
+.mode-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.mode-card .mode-select {
+  display: inline-block;
+  margin-top: 13px;
+  color: var(--green2);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.note {
+  padding: 12px 15px;
+  background: #e9ae4310;
+  border: 1px solid #ae874233;
+  border-radius: 7px;
+  color: #d8c7a5;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.wide-button {
+  width: 100%;
+  margin-top: 13px;
+}
+
+/* Multiplayer */
+
+.multiplayer-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+#networkBoard {
+  width: 100%;
+  aspect-ratio: 1.25;
+  display: block;
+  background:
+    linear-gradient(#ffffff09 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff09 1px, transparent 1px),
+    #121c15;
+  background-size: 24px 24px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  touch-action: none;
+}
+
+.connection-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  color: var(--muted);
+  background: #101a13;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+/* Mini games */
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+.mini-card {
+  min-height: 190px;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.mini-card .big-icon {
+  font-size: 32px;
+}
+
+.mini-card h3 {
+  margin: 14px 0 6px;
+}
+
+.mini-card p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.coming-soon {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 8px;
+  color: #d4b47a;
+  background: #c0953820;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+/* Settings */
+
+.settings-list {
+  display: grid;
+  gap: 10px;
+  max-width: 700px;
+}
+
+.setting {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.setting strong {
+  display: block;
+  font-size: 13px;
+}
+
+.setting small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.setting input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+
+.setting input[type=range] {
+  width: 115px;
+  accent-color: var(--green);
+}
+
+.setting select {
+  padding: 8px;
+  color: white;
+  background: #101b14;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+/* Game */
+
+.game-screen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #000;
+  z-index: 5;
+  touch-action: none;
+}
+
+#gv {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  display: block;
+  background: #111;
+  touch-action: none;
+}
+
+.game-top {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+  pointer-events: none;
+}
+
+.game-top > * {
+  pointer-events: auto;
+}
+
+.game-title {
+  padding: 9px 12px;
+  background: #101b17dd;
+  border: 1px solid #ffffff25;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px black;
+}
+
+.game-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.game-actions button {
+  padding: 10px 13px;
+  color: white;
+  background: #101b17dd;
+  border: 1px solid #ffffff35;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.game-actions button:hover {
+  background: #38543b;
+}
+
+.game-hint {
+  position: absolute;
+  top: 62px;
+  left: 50%;
+  z-index: 65;
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  color: #fff;
+  background: #111a;
+  border-radius: 5px;
+  font-size: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #07100cbb;
+  backdrop-filter: blur(6px);
+}
+
+.pause-overlay.open {
+  display: flex;
+}
+
+.pause-panel {
+  width: min(400px, 94vw);
+  padding: 28px;
+  text-align: center;
+  background: #1b2b20;
+  border: 1px solid #58714e;
+  border-radius: 14px;
+  box-shadow: 0 18px 65px #0009;
+}
+
+.pause-panel h2 {
+  margin: 10px 0;
+  font-size: 30px;
+}
+
+.pause-panel p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.pause-panel button {
+  width: 100%;
+  margin-top: 11px;
+}
+
+#appToast {
+  position: fixed;
+  left: 50%;
+  bottom: 25px;
+  z-index: 100000;
+  transform: translateX(-50%);
+  padding: 11px 16px;
+  color: white;
+  background: #14251b;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+
+#appToast.visible {
+  opacity: 1;
+}
+
+footer {
+  padding: 20px 0 28px;
+  color: #778777;
+  text-align: center;
+  font-size: 11px;
+}
+
+/* Reskin the UI generated by engine.js. */
+
+#pc-engine-ui {
+  z-index: 60 !important;
+}
+
+#pc-hotbar {
+  bottom: 13px !important;
+  gap: 4px !important;
+}
+
+#pc-hotbar .pc-slot {
+  width: 49px !important;
+  height: 49px !important;
+  flex-basis: 49px !important;
+  background: #101b17e8 !important;
+  border: 2px solid #64745e !important;
+  border-radius: 7px !important;
+  box-shadow: 0 3px 12px #0008 !important;
+}
+
+#pc-hotbar .pc-slot.selected {
+  border: 3px solid #d8f2c4 !important;
+  background: #477041ee !important;
+}
+
+#pc-status {
+  top: 65px !important;
+  right: 12px !important;
+  padding: 8px 10px !important;
+  color: #eaf5e4 !important;
+  background: #101b17cc !important;
+  border: 1px solid #ffffff27 !important;
+  border-radius: 7px !important;
+}
+
+#pc-vitals {
+  bottom: 72px !important;
+  color: #fff !important;
+  text-shadow: 0 2px 4px #000 !important;
+}
+
+#pc-message {
+  top: 105px !important;
+  font-weight: 800 !important;
+}
+
+#pc-inventory {
+  background: #07100ccc !important;
+  backdrop-filter: blur(7px);
+}
+
+#pc-inventory-panel {
+  margin-top: 7vh !important;
+  padding: 19px !important;
+  background: #1b2b20 !important;
+  border: 1px solid #58714e !important;
+  border-radius: 13px !important;
+  box-shadow: 0 15px 55px #0009 !important;
+}
+
+#pc-inventory-header {
+  font-size: 20px !important;
+}
+
+#pc-inventory-header button,
+.pc-recipe button {
+  color: white !important;
+  background: #38543b !important;
+  border: 1px solid #66845c !important;
+  border-radius: 6px !important;
+}
+
+#pc-inventory-grid .pc-slot {
+  background: #101a14 !important;
+  border-color: #546752 !important;
+  border-radius: 6px !important;
+}
+
+#pc-inventory-grid .pc-slot.selected {
+  border: 2px solid var(--green2) !important;
+}
+
+.pc-recipe {
+  background: #263a2b !important;
+  border: 1px solid #415a43 !important;
+  border-radius: 7px !important;
+}
+
+#pc-mobile button {
+  color: white !important;
+  background: #17251ddd !important;
+  border: 2px solid #92b481 !important;
+  box-shadow: 0 3px 12px #0008 !important;
+}
+
+#pc-mobile button:active {
+  background: #54884a !important;
+}
+
+body.hide-performance #pc-status {
+  display: none !important;
+}
+
+
+/* PicoCraft menu refresh */
+.topbar { position:relative; }
+.nav button { color:#d5e5d0; font-weight:750; letter-spacing:.2px; }
+.nav button:hover { color:var(--green2); transform:translateY(-1px); }
+.hero {
+  min-height:430px;
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse at 82% 28%, #9acb5730 0, transparent 34%),
+    linear-gradient(125deg,#304b32 0%,#1b3022 48%,#14231a 100%);
+  border-color:#72935c;
+  box-shadow:0 24px 70px #0005, inset 0 1px #ffffff18;
+}
+.hero::after {
+  content:"";
+  position:absolute; inset:auto 0 0; height:45%;
+  background:linear-gradient(transparent,#0b170e88);
+  z-index:0; pointer-events:none;
+}
+.hero h1 { text-shadow:0 5px 25px #0007; }
+.hero p { max-width:410px; }
+.hero-actions button { min-height:48px; }
+.hero .world-art { transform:scale(1.15); transform-origin:bottom right; filter:drop-shadow(0 10px 20px #0006); }
+.side-card { box-shadow:0 12px 30px #0002; }
+.feature { box-shadow:inset 0 1px #ffffff08; }
+.mini-card {
+  position:relative; overflow:hidden; min-height:230px;
+  display:flex; flex-direction:column; align-items:flex-start;
+  box-shadow:0 12px 30px #0002;
+  transition:transform .18s,border-color .18s,background .18s;
+}
+.mini-card:hover { transform:translateY(-4px); border-color:var(--green); background:#263b2b; }
+.mini-card .big-icon { width:54px;height:54px;display:grid;place-items:center;
+  border-radius:14px;background:#ffffff0c;border:1px solid #ffffff15; }
+.mini-card p { flex:1; }
+.mini-card .mini-play {
+  margin-top:14px;padding:10px 14px;border:1px solid #a6df7c;
+  border-radius:7px;background:var(--green);color:#15210f;font-weight:900;
+}
+.mini-card .mini-play:hover { filter:brightness(1.1); }
+.mini-card .mini-tag { color:var(--green2);font-size:10px;font-weight:900;letter-spacing:1.4px;margin-top:8px; }
+#miniObjective {
+  position:absolute;top:66px;left:50%;transform:translateX(-50%);
+  z-index:75;min-width:min(340px,88vw);padding:10px 15px;text-align:center;
+  color:#f5ffeF;background:#101b17e8;border:1px solid #a4e47799;
+  border-radius:9px;box-shadow:0 8px 25px #0007;pointer-events:none;
+}
+#miniObjective strong { display:block;color:var(--green2);font-size:12px;letter-spacing:1px;text-transform:uppercase; }
+#miniObjective span { display:block;margin-top:4px;font-size:12px; }
+#miniObjective[hidden] { display:none; }
+.bedwars-shop-button{position:absolute;right:16px;top:69px;z-index:90;pointer-events:auto;border:1px solid #e8c66c;background:linear-gradient(135deg,#9b692b,#d5a846);color:#241805;border-radius:10px;padding:10px 14px;font-weight:900;box-shadow:0 6px 20px #0007;cursor:pointer}
+.bedwars-shop-button kbd{margin-left:7px;padding:2px 5px;border-radius:4px;background:#24180530;font-size:10px}
+#bedwarsShopButton[hidden],#bedwarsShopModal[hidden]{display:none!important}
+.bedwars-shop-modal{position:absolute;inset:0;z-index:130;display:grid;place-items:center;padding:18px;box-sizing:border-box}
+.bedwars-shop-backdrop{position:absolute;inset:0;background:#07110ddd;backdrop-filter:blur(7px)}
+.bedwars-shop-panel{position:relative;width:min(760px,96vw);max-height:min(86vh,760px);overflow:auto;padding:20px;background:linear-gradient(155deg,#233c31,#14231d);border:1px solid #d5a84688;border-radius:18px;box-shadow:0 24px 80px #000b;color:#f7f4e9}
+.bedwars-shop-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;border-bottom:1px solid #ffffff20;padding-bottom:14px;margin-bottom:14px}
+.bedwars-shop-header h2{margin:4px 0;font-size:23px}.bedwars-shop-header p{margin:6px 0 0;color:#e8d8a8;font-size:12px;font-weight:800}
+#bedwarsShopClose{width:38px;height:38px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff12;color:white;font-size:24px;cursor:pointer}
+.bedwars-shop-category{grid-column:1/-1;padding:9px 2px 3px;color:#a8c8ed;font-size:10px;font-weight:900;letter-spacing:1.6px;border-bottom:1px solid #ffffff20;margin-top:3px}
+.bedwars-shop-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bedwars-shop-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #ffffff20;background:#ffffff09;border-radius:11px}
+.bedwars-shop-item strong{display:block;font-size:13px}.bedwars-shop-item small{display:block;margin-top:4px;color:#c5d4c8;font-size:11px;line-height:1.35}
+.bedwars-shop-item button{flex:0 0 auto;min-width:76px;border:1px solid #e2c36e;border-radius:8px;padding:8px 10px;background:#d3aa4d;color:#261c08;font-weight:900;cursor:pointer}
+.bedwars-shop-item button:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(1)}
+.bedwars-shop-footnote{margin:14px 0 0;color:#c7d5c9;font-size:11px;line-height:1.45}
+@media(max-width:600px){
+  #miniObjective { top:58px; }
+  .bedwars-shop-button{top:108px;right:10px;padding:8px 10px}
+  .bedwars-shop-panel{padding:14px;max-height:80vh}
+  .bedwars-shop-items{grid-template-columns:1fr}
+}
+@media(max-width:600px) {
+  .nav { gap:2px; }
+  .nav button { padding:7px 6px;font-size:10px; }
+  .hero { min-height:430px; }
+  .hero-actions { max-width:260px; }
+  .hero-actions button { flex:1 1 100%; }
+  .mini-card { min-height:210px; }
+  #miniObjective { top:58px; }
+}
+
+/* Theme options */
+
+body[data-theme="midnight"] {
+  --bg: #10131f;
+  --panel: #1c2133;
+  --panel2: #292e43;
+  --panel3: #343c56;
+  --green: #82a9ed;
+  --green2: #b3ceff;
+  --border: #414a68;
+}
+
+body[data-theme="sunset"] {
+  --bg: #211711;
+  --panel: #33231b;
+  --panel2: #493126;
+  --panel3: #604331;
+  --green: #e7a45e;
+  --green2: #ffd09c;
+  --border: #674a37;
+}
+
+@media(max-width:800px) {
+  .home-layout {
+    grid-template-columns: 1fr;
+    padding-top: 22px;
+  }
+
+  .hero {
+    min-height: 380px;
+  }
+
+  .home-side {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media(max-width:600px) {
+  .topbar {
+    height: 65px;
+  }
+
+  .nav button {
+    padding: 8px;
+    font-size: 11px;
+  }
+
+  .brand {
+    font-size: 17px;
+  }
+
+  .hero {
+    min-height: 400px;
+  }
+
+  .hero h1 {
+    font-size: 48px;
+    letter-spacing: -2px;
+  }
+
+  .world-art {
+    right: -35px;
+    opacity: .42;
+  }
+
+  .home-side {
+    grid-template-columns: 1fr;
+  }
+
+  .feature-row {
+    grid-template-columns: 1fr;
+  }
+
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .multiplayer-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .mini-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .game-title {
+    font-size: 10px;
+    padding: 8px;
+  }
+
+  .game-actions button {
+    padding: 9px;
+    font-size: 10px;
+  }
+
+  .game-hint {
+    top: 57px;
+    font-size: 9px;
+  }
+
+  #pc-hotbar {
+    gap: 2px !important;
+  }
+
+  #pc-hotbar .pc-slot {
+    width: 9.5vw !important;
+    height: 9.5vw !important;
+    flex-basis: 9.5vw !important;
+  }
+}
+
+
+/* =========================================================
+   PICocRAFT VISUAL IDENTITY — MENU + GAME HUD
+   Lightweight CSS-only motion; no extra rendering loop.
+   ========================================================= */
+#homeScreen { position:relative; isolation:isolate; overflow:hidden; }
+#homeScreen::before, #homeScreen::after {
+  content:""; position:fixed; z-index:-1; pointer-events:none;
+}
+#homeScreen::before {
+  inset:0; opacity:.42;
+  background:linear-gradient(180deg,#7fc7d51a 0%,transparent 42%),
+    radial-gradient(ellipse at 78% 12%,#ffe8a52a,transparent 28%);
+}
+#homeScreen .topbar { border-bottom-color:#ffffff20; }
+#homeScreen .brand { font-size:25px; letter-spacing:-1px; text-shadow:0 3px 16px #0008; }
+#homeScreen .logo { width:42px;height:42px;gap:3px;filter:drop-shadow(0 5px 8px #0008); }
+#homeScreen .hero {
+  min-height:490px; border-radius:22px; border-color:#a6d8b15c;
+  background:linear-gradient(115deg,#18352bdc 0%,#193b39b8 48%,#142a31a8 100%);
+  box-shadow:0 28px 80px #0007,inset 0 1px #ffffff20;
+}
+#homeScreen .hero::before {
+  content:""; position:absolute; inset:-25% -10% auto auto; width:68%; height:125%;
+  border:1px solid #ffffff16; border-radius:50%;
+  box-shadow:0 0 0 35px #ffffff08,0 0 0 80px #ffffff05,0 0 0 130px #ffffff03;
+  animation:pc-orbit 36s linear infinite;
+}
+#homeScreen .hero::after {
+  content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:linear-gradient(90deg,#0b2015a8 0%,#0b20154d 54%,transparent 100%),
+    linear-gradient(0deg,#07150c99,transparent 50%);
+}
+#homeScreen .hero > * { z-index:1; }
+#homeScreen .hero .world-art {
+  right:3%; bottom:0; width:min(48%,440px); height:78%; opacity:1;
+  transform:none; filter:drop-shadow(0 15px 25px #0008);
+}
+#homeScreen .art-sun { width:64px;height:64px;right:22%;top:8%;border-radius:50%;box-shadow:0 0 55px #f7d98a88; }
+#homeScreen .art-hill { height:54%; background:linear-gradient(140deg,#75a956,#315f42); }
+#homeScreen .art-hill.two { height:40%;background:linear-gradient(140deg,#427f4b,#1b493b); }
+#homeScreen .art-tree { transform:scale(1.35); transform-origin:bottom center; }
+#homeScreen .hero h1 { font-size:clamp(54px,7vw,88px); letter-spacing:-5px; }
+#homeScreen .hero h1 span { color:#b8f28c; text-shadow:0 0 28px #8bd76c45; }
+#homeScreen .hero-actions { max-width:440px; gap:10px; }
+#homeScreen .hero-actions button {
+  min-height:54px; padding:0 19px; border-radius:11px; font-size:12px;
+  letter-spacing:.8px; font-weight:900; box-shadow:0 7px 18px #0004;
+  transition:transform .18s,filter .18s,box-shadow .18s;
+}
+#homeScreen .hero-actions button:hover { transform:translateY(-3px);filter:brightness(1.12);box-shadow:0 12px 25px #0005; }
+#homeScreen .hero-actions .primary { background:linear-gradient(180deg,#b7f18d,#79c34e); }
+#homeScreen .panel-button { background:#122820c9;border-color:#a6d5aa66;backdrop-filter:blur(8px); }
+#homeScreen .side-card, #homeScreen .feature { backdrop-filter:blur(12px);background:#15271edb;border-color:#ffffff20;box-shadow:0 15px 40px #0003; }
+#homeScreen .nav button { border-radius:9px; }
+@keyframes pc-orbit { to { transform:rotate(360deg); } }
+
+/* Gameplay has its own restrained, readable visual language. */
+#pc-engine-ui { font-family:Inter,Arial,sans-serif !important; }
+#pc-hotbar {
+  bottom:max(18px,env(safe-area-inset-bottom)) !important; gap:7px !important;
+  padding:8px !important; border:1px solid #d5f4c54a !important;
+  border-radius:15px !important; background:linear-gradient(180deg,#0b1713d9,#07100eeF) !important;
+  box-shadow:0 12px 32px #0008,inset 0 1px #ffffff18 !important;
+  backdrop-filter:blur(9px);
+}
+#pc-hotbar .pc-slot {
+  width:52px !important;height:52px !important;flex-basis:52px !important;
+  border:1px solid #b6c8b54a !important;border-radius:10px !important;
+  background:linear-gradient(145deg,#263a32eF,#14231eeF) !important;
+  box-shadow:inset 0 1px #ffffff12,0 3px 7px #0005 !important;
+  transition:transform .12s,border-color .12s,background .12s !important;
+}
+#pc-hotbar .pc-slot:empty { background:linear-gradient(145deg,#111e19cc,#0a1411cc) !important;border-style:dashed !important;border-color:#8ba08a4d !important; }
+#pc-hotbar .pc-slot .pc-item-icon { width:38px !important;height:38px !important; }
+#pc-hotbar .pc-slot .pc-slot-count { right:4px !important;bottom:2px !important;font-size:12px !important;font-weight:900 !important;text-shadow:0 2px 3px #000,1px 1px #000 !important; }
+#pc-hotbar .pc-slot.selected {
+  transform:translateY(-9px) scale(1.08) !important;
+  border:2px solid #d8ff9c !important;
+  background:linear-gradient(145deg,#547f43,#294d2c) !important;
+  box-shadow:0 0 0 2px #17251c,0 0 0 4px #b6f27d9c,0 9px 18px #0009 !important;
+}
+#pc-hotbar .pc-slot.selected::after {
+  content:"";position:absolute;inset:-5px;border:1px solid #d8ff9c88;border-radius:13px;pointer-events:none;
+}
+#pc-status {
+  top:14px !important;left:14px !important;right:auto !important;
+  display:flex !important;align-items:center;gap:10px !important;padding:9px 13px !important;
+  background:#091510d9 !important;border:1px solid #d5f4c53d !important;
+  border-radius:12px !important;box-shadow:0 7px 22px #0006 !important;
+  backdrop-filter:blur(8px);font-size:13px !important;
+}
+#pc-status .pc-health,#pc-status .pc-hunger,#pc-status .pc-armor-status {
+  padding:4px 7px;border-radius:7px;background:#ffffff10;font-weight:900;
+}
+#pc-status .pc-health { color:#ff8585 !important;background:linear-gradient(90deg,#7f2525 calc(var(--level,100)*1%),#281b20 calc(var(--level,100)*1%)) !important;min-width:52px;text-align:center; }
+#pc-status .pc-hunger { color:#ffd27c !important;background:linear-gradient(90deg,#76511e calc(var(--level,100)*1%),#29231b calc(var(--level,100)*1%)) !important;min-width:52px;text-align:center; }
+#pc-status .pc-biome { color:#b9eea4 !important; }
+#pc-status .pc-coords { color:#d5e5dc !important;font-variant-numeric:tabular-nums; }
+#pc-crosshair {
+  width:18px;height:18px;display:grid;place-items:center;
+  color:#fff !important;font-size:23px !important;font-weight:400;
+  text-shadow:0 1px 3px #000,0 0 5px #000 !important;
+}
+#pc-message {
+  top:auto !important;bottom:105px !important;left:50% !important;
+  padding:8px 14px !important;border:1px solid #d5f4c555 !important;
+  border-radius:9px !important;background:#091510eF !important;
+  box-shadow:0 7px 20px #0007 !important;font-weight:800 !important;
+}
+#pc-mobile button { border-radius:13px !important;background:#0b1915eF !important; }
+@media(max-width:650px) {
+  #homeScreen .topbar { height:auto;min-height:62px;flex-wrap:wrap;padding:9px 0; }
+  #homeScreen .brand { font-size:20px; }
+  #homeScreen .nav { width:100%;justify-content:space-between; }
+  #homeScreen .nav button { flex:1;padding:9px 4px;font-size:10px; }
+  #homeScreen .hero { min-height:480px;padding:26px 21px; }
+  #homeScreen .hero h1 { font-size:54px;letter-spacing:-3px; }
+  #homeScreen .hero p { max-width:95%;font-size:13px; }
+  #homeScreen .hero .world-art { width:72%;height:43%;right:-5%;opacity:.58; }
+  #homeScreen .hero-actions { width:100%;max-width:none; }
+  #homeScreen .hero-actions button { min-height:48px; }
+  #pc-hotbar { bottom:max(10px,env(safe-area-inset-bottom)) !important;gap:3px !important;padding:5px !important;border-radius:11px !important; }
+  #pc-hotbar .pc-slot { width:9.4vw !important;height:9.4vw !important;flex-basis:9.4vw !important;max-width:48px !important;max-height:48px !important;border-radius:7px !important; }
+  #pc-hotbar .pc-slot .pc-item-icon { width:78% !important;height:78% !important; }
+  #pc-hotbar .pc-slot.selected { transform:translateY(-6px) scale(1.04) !important; }
+  #pc-status { top:7px !important;left:7px !important;gap:4px !important;padding:6px 7px !important;font-size:10px !important; }
+  #pc-status .pc-coords,#pc-status .pc-biome { display:none !important; }
+  #pc-message { bottom:83px !important;font-size:11px !important; }
+}
+@media(prefers-reduced-motion:reduce) { #homeScreen .hero::before { animation:none; } }
+
+
+
+/* 3.4: keep Items / Save / Pause anchored in the top-right on every screen size. */
+.game-actions {
+  position:fixed !important;
+  top:max(10px,env(safe-area-inset-top)) !important;
+  right:max(10px,env(safe-area-inset-right)) !important;
+  left:auto !important;
+  z-index:90 !important;
+  display:flex !important;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:nowrap;
+  gap:7px !important;
+  max-width:calc(100vw - 20px);
+}
+.game-actions button {
+  min-height:40px;
+  padding:9px 12px !important;
+  border-radius:10px !important;
+  background:linear-gradient(180deg,#1d3428ed,#0d1c15ed) !important;
+  border:1px solid #d5f4c555 !important;
+  box-shadow:0 6px 18px #0007,inset 0 1px #ffffff18;
+}
+@media(max-width:650px) {
+  .game-actions { top:max(7px,env(safe-area-inset-top)) !important;right:max(7px,env(safe-area-inset-right)) !important;gap:4px !important; }
+  .game-actions button { min-height:34px;padding:7px 8px !important;font-size:10px !important; }
+}
+
+/* PicoCraft 3.3: ready-room lobby and uncluttered HUD title. */
+/* PicoCraft 3.4: expanded mining, parkour and terrain systems. */
+.world-lobby-actions { display:flex;gap:9px;flex-wrap:wrap; }
+.world-lobby-state { margin-top:16px;padding:13px;border:1px solid var(--border);border-radius:11px;background:#0b1712a8; }
+.world-lobby-state-head { display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px; }
+#worldRoomReadyCount { color:var(--green2);font-weight:800; }
+.world-room-player-list { margin-top:11px;display:grid;gap:7px;color:var(--muted);font-size:12px; }
+.world-room-player { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#ffffff08;border:1px solid #ffffff10;border-radius:8px; }
+.world-room-player .player-ready { color:#9ee38b;font-weight:800; }
+.world-room-player .player-waiting { color:#e7c77b;font-weight:700; }
+.world-room-select { width:100%;padding:11px 12px;color:white;background:#101b14;border:1px solid var(--border);border-radius:7px; }
+.world-lobby-launch button { flex:1;min-width:120px; }
+.game-top .game-title { position:fixed;top:auto;left:12px;right:auto;bottom:14px;z-index:75;max-width:min(36vw,280px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+@media(max-width:650px) {
+  .world-lobby-actions button { flex:1 1 44%; }
+  .game-top .game-title { left:12px;bottom:144px;max-width:min(48vw,210px);font-size:10px;padding:7px 9px; }
+}
+
+/* =========================================================
+   PICoCRAFT LIQUID-GLASS PASS
+   CSS-only movement: transforms/opacity, no extra render loop.
+   ========================================================= */
+.screen.active { animation: pc-screen-in .30s cubic-bezier(.2,.75,.25,1) both; }
+@keyframes pc-screen-in {
+  from { opacity:0; transform:translateY(8px) scale(.995); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
+#homeScreen {
+  background:
+    radial-gradient(ellipse at 18% 24%, #72d6bd18, transparent 34%),
+    radial-gradient(ellipse at 82% 72%, #a9e77d14, transparent 32%);
+}
+#homeScreen::before {
+  background:
+    radial-gradient(ellipse at 18% 24%, #9be8d51c 0 2%, transparent 28%),
+    radial-gradient(ellipse at 82% 72%, #b8ef8b16 0 2%, transparent 30%),
+    linear-gradient(120deg, transparent 20%, #ffffff08 48%, transparent 70%);
+  background-size:150% 150%, 160% 160%, 220% 100%;
+  animation:pc-glass-drift 22s ease-in-out infinite alternate;
+}
+#homeScreen::after {
+  inset:-25%; opacity:.22;
+  background:linear-gradient(112deg,transparent 42%,#c9ffe01c 49%,transparent 56%);
+  transform:translateX(-35%) rotate(-8deg);
+  animation:pc-glass-sweep 16s ease-in-out infinite;
+}
+@keyframes pc-glass-drift {
+  0% { background-position:0% 0%,100% 100%,0% 50%; }
+  100% { background-position:100% 80%,0% 20%,100% 50%; }
+}
+@keyframes pc-glass-sweep {
+  0%,35% { transform:translateX(-42%) rotate(-8deg); }
+  75%,100% { transform:translateX(42%) rotate(-8deg); }
+}
+#homeScreen .hero,
+#homeScreen .side-card,
+#homeScreen .feature,
+#miniScreen .mini-card {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #d5ffe04a;
+  background:
+    linear-gradient(135deg,#d9fff018,#ffffff05 35%,transparent 70%),
+    linear-gradient(145deg,#173b32d9,#12271fdc);
+  backdrop-filter:blur(18px) saturate(1.35);
+  -webkit-backdrop-filter:blur(18px) saturate(1.35);
+  box-shadow:0 18px 48px #0005,inset 0 1px #ffffff28,inset 0 -1px #ffffff0b;
+}
+#homeScreen .hero::before,
+#homeScreen .side-card::before,
+#homeScreen .feature::before,
+#miniScreen .mini-card::before {
+  content:"";
+  position:absolute;
+  z-index:0;
+  inset:-120% auto -120% -45%;
+  width:38%;
+  pointer-events:none;
+  transform:rotate(18deg);
+  background:linear-gradient(90deg,transparent,#ffffff16,transparent);
+  animation:pc-card-sheen 11s ease-in-out infinite;
+}
+#homeScreen .side-card::before { animation-duration:14s; }
+#homeScreen .feature::before { animation-duration:17s; }
+#miniScreen .mini-card:nth-child(2)::before { animation-delay:-4s; }
+#miniScreen .mini-card:nth-child(3)::before { animation-delay:-8s; }
+@keyframes pc-card-sheen {
+  0%,22% { left:-55%; opacity:0; }
+  35% { opacity:1; }
+  58%,100% { left:130%; opacity:0; }
+}
+#homeScreen .hero > *,
+#homeScreen .side-card > *,
+#homeScreen .feature > *,
+#miniScreen .mini-card > * { position:relative; z-index:1; }
+#homeScreen .hero {
+  background:
+    radial-gradient(ellipse at 80% 10%,#a7f5d01c,transparent 40%),
+    linear-gradient(120deg,#153a32d9,#102b31bd 58%,#172b2cba);
+  box-shadow:0 28px 90px #0007,inset 0 1px #ffffff35,inset 0 -1px #ffffff0c;
+}
+#homeScreen .art-sun {
+  animation:pc-sun-pulse 5s ease-in-out infinite alternate;
+}
+#homeScreen .art-hill { animation:pc-hill-float 9s ease-in-out infinite alternate; }
+#homeScreen .art-hill.two { animation-delay:-4s; }
+#homeScreen .art-tree { animation:pc-tree-sway 7s ease-in-out infinite alternate; }
+@keyframes pc-sun-pulse {
+  from { transform:scale(.94); filter:brightness(.92); }
+  to { transform:scale(1.08); filter:brightness(1.2); }
+}
+@keyframes pc-hill-float { from { translate:0 0; } to { translate:0 -7px; } }
+@keyframes pc-tree-sway { from { rotate:-1deg; } to { rotate:1deg; } }
+#homeScreen .nav button,
+#homeScreen .hero-actions button,
+#homeScreen .panel-button,
+#homeScreen .side-card button,
+#miniScreen .mini-play {
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
+  border:1px solid #d8ffe05c;
+  background:linear-gradient(135deg,#ffffff1c,#ffffff06 48%,#8fe0a018),#10271fd9;
+  box-shadow:0 8px 22px #0004,inset 0 1px #ffffff2a;
+  backdrop-filter:blur(12px) saturate(1.4);
+  -webkit-backdrop-filter:blur(12px) saturate(1.4);
+  transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .22s,border-color .22s,filter .22s;
+}
+#homeScreen .nav button::after,
+#homeScreen .hero-actions button::after,
+#homeScreen .panel-button::after,
+#homeScreen .side-card button::after,
+#miniScreen .mini-play::after {
+  content:"";
+  position:absolute; inset:0;
+  pointer-events:none;
+  opacity:0;
+  background:linear-gradient(115deg,transparent 25%,#ffffff35 48%,transparent 70%);
+  transform:translateX(-120%);
+  transition:transform .55s ease,opacity .2s;
+}
+#homeScreen .nav button:hover,
+#homeScreen .hero-actions button:hover,
+#homeScreen .panel-button:hover,
+#homeScreen .side-card button:hover,
+#miniScreen .mini-play:hover {
+  transform:translateY(-3px) scale(1.015);
+  border-color:#caff9c;
+  box-shadow:0 13px 28px #0006,0 0 22px #9eea7540,inset 0 1px #ffffff4a;
+  filter:brightness(1.12);
+}
+#homeScreen .nav button:hover::after,
+#homeScreen .hero-actions button:hover::after,
+#homeScreen .panel-button:hover::after,
+#homeScreen .side-card button:hover::after,
+#miniScreen .mini-play:hover::after {
+  opacity:1; transform:translateX(120%);
+}
+#homeScreen .hero-actions .primary,
+#homeScreen .side-card .primary {
+  color:#14210e;
+  background:linear-gradient(135deg,#d8ffac,#91d965 55%,#6ab74d);
+  border-color:#e4ffbd;
+  box-shadow:0 8px 24px #8dd65a45,inset 0 1px #ffffffa6,inset 0 -2px #386d2b55;
+}
+#homeScreen .side-card {
+  border-radius:18px;
+  transition:transform .25s,border-color .25s,box-shadow .25s;
+}
+#homeScreen .side-card:hover { transform:translateY(-4px);border-color:#baf39a99;box-shadow:0 22px 50px #0006,inset 0 1px #ffffff30; }
+#homeScreen .feature { border-radius:15px; }
+#miniScreen .mini-card {
+  border-radius:19px;
+  transition:transform .25s,border-color .25s,box-shadow .25s;
+}
+#miniScreen .mini-card:hover {
+  transform:translateY(-6px) scale(1.012);
+  border-color:#caff9c;
+  box-shadow:0 24px 55px #0007,0 0 25px #9fe87522,inset 0 1px #ffffff35;
+}
+#miniScreen .mini-card:nth-child(1) { background:linear-gradient(145deg,#183e39ed,#132a2cde); }
+#miniScreen .mini-card:nth-child(2) { background:linear-gradient(145deg,#3b3020e8,#1c281fdf); }
+#miniScreen .mini-card:nth-child(3) { background:linear-gradient(145deg,#38232de8,#1b2524df); }
+#miniScreen .mini-card .big-icon {
+  width:62px;height:62px;border-radius:18px;
+  background:linear-gradient(145deg,#ffffff25,#ffffff08);
+  border:1px solid #ffffff36;
+  box-shadow:inset 0 1px #ffffff44,0 8px 18px #0003;
+  font-size:32px;
+  transition:transform .25s;
+}
+#miniScreen .mini-card:hover .big-icon { transform:translateY(-3px) rotate(-5deg) scale(1.08); }
+#miniScreen .mini-play {
+  color:#efffe7;
+  border-radius:10px;
+  background:linear-gradient(135deg,#a4e477,#5da83f);
+  border-color:#d6ffb5;
+}
+#miniScreen .mini-card:nth-child(2) .mini-play { background:linear-gradient(135deg,#f3c477,#c88936);border-color:#ffe0a0;color:#241809; }
+#miniScreen .mini-card:nth-child(3) .mini-play { background:linear-gradient(135deg,#e99ca9,#b95d76);border-color:#ffc1cd;color:#260e16; }
+@media(prefers-reduced-motion:reduce) {
+  .screen.active,#homeScreen::before,#homeScreen::after,
+  #homeScreen .art-sun,#homeScreen .art-hill,#homeScreen .art-tree,
+  #homeScreen .side-card::before,#homeScreen .feature::before,
+  #homeScreen .hero::before,#miniScreen .mini-card::before {
+    animation:none !important;
+  }
+  #homeScreen .side-card,#miniScreen .mini-card,
+  #homeScreen .nav button,#homeScreen .hero-actions button { transition:none !important; }
+}
+@media(max-width:650px) {
+  #homeScreen .hero,#homeScreen .side-card,#homeScreen .feature,#miniScreen .mini-card {
+    backdrop-filter:blur(10px);
+    -webkit-backdrop-filter:blur(10px);
+  }
+  #miniScreen .mini-grid { grid-template-columns:1fr; }
+}
+
+
+/* PicoCraft 3.2 expansion: preserve the 3.1 menu and control polish */
+#homeScreen .brand { gap: 13px; }
+#homeScreen .hero { border-radius: 22px; box-shadow: 0 26px 70px #0005, inset 0 1px #ffffff30; }
+#homeScreen .hero h1 { text-shadow: 0 5px 28px #0006; }
+#homeScreen .hero p { max-width: 470px; }
+#homeScreen .nav button:focus-visible,
+#homeScreen button:focus-visible,
+#miniScreen button:focus-visible,
+#settingsScreen input:focus-visible,
+#settingsScreen select:focus-visible { outline: 3px solid #caff9c; outline-offset: 3px; }
+#settingsScreen .setting input[type=range] { width: min(220px, 42vw); accent-color: var(--green2); }
+#settingsScreen .controls-help { line-height: 1.6; }
+#settingsScreen .controls-help p { font-size: 13px; color: var(--text); }
+@media(max-width:650px) {
+  #homeScreen .topbar { align-items:flex-start; gap:14px; }
+  #homeScreen .nav { width:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+  #homeScreen .nav button { min-height:42px; }
+  #settingsScreen .setting { gap:12px; align-items:flex-start; }
+  #settingsScreen .setting select { max-width:48%; }
+  #settingsScreen .setting input[type=range] { width:44%; margin-top:10px; }
+  #settingsScreen .controls-help { padding:16px; }
+}
+
+
+
+/* PicoCraft 3.4.1 interface refinement */
+.game-top {
+  background: linear-gradient(180deg, rgba(7,15,12,.82), rgba(7,15,12,.34));
+  border: 1px solid rgba(218,245,208,.16);
+  border-radius: 0 0 15px 15px;
+  box-shadow: 0 8px 26px rgba(0,0,0,.18);
+  backdrop-filter: blur(12px);
+}
+.game-title { letter-spacing: .035em; font-weight: 800; text-shadow: 0 2px 8px #0009; }
+.game-actions button {
+  border: 1px solid rgba(224,246,214,.24) !important;
+  background: linear-gradient(180deg,#263d31ee,#14241cee) !important;
+  border-radius: 9px !important;
+  box-shadow: 0 3px 12px #0005;
+  transition: transform .14s ease, border-color .14s ease, background .14s ease;
+}
+.game-actions button:hover { transform: translateY(-2px); border-color: #b7dc9b !important; background: #35543d !important; }
+#pc-hotbar .pc-slot { transition: transform .12s ease, border-color .12s ease, background .12s ease; }
+#pc-hotbar .pc-slot.selected { box-shadow: 0 0 0 2px #d8f2c466, 0 5px 16px #0009 !important; }
+#pc-status { backdrop-filter: blur(10px); box-shadow: 0 5px 18px #0005; }
+#miniObjective {
+  border: 1px solid rgba(221,246,205,.24);
+  border-radius: 12px;
+  background: linear-gradient(135deg,rgba(13,28,21,.90),rgba(22,42,30,.76));
+  box-shadow: 0 8px 24px #0005;
+  backdrop-filter: blur(10px);
+}
+@media (max-width: 700px) {
+  .game-top { border-radius: 0 0 12px 12px; padding: 6px 8px; gap: 6px; }
+  .game-actions { gap: 5px; }
+  .game-actions button { min-height: 36px; padding: 6px 9px; font-size: 11px; }
+  #pc-hotbar .pc-slot.selected { transform: translateY(-5px) scale(1.035); }
+}
+
+
+/* PicoCraft 3.5: brighter, clearer navigation and minigame cards. */
+.hero-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.hero-actions button { min-height:46px; border-radius:12px; box-shadow:0 8px 22px #0003; }
+.nav button { border-radius:10px; transition:transform .16s ease,background .16s ease; }
+.nav button:hover,.hero-actions button:hover { transform:translateY(-2px); }
+.mini-grid { gap:16px; }
+.mini-card { position:relative; overflow:hidden; border-radius:18px; border:1px solid #ffffff20; background:linear-gradient(145deg,#293f35,#1b2926 70%); box-shadow:0 14px 34px #0003; }
+.mini-card:nth-child(1) { background:linear-gradient(145deg,#254f65,#192b40 75%); }
+.mini-card:nth-child(2) { background:linear-gradient(145deg,#65304d,#2e203b 75%); }
+.mini-card:nth-child(3) { background:linear-gradient(145deg,#27634d,#1c3430 75%); }
+.mini-card:nth-child(4) { background:linear-gradient(145deg,#395b75,#252b49 75%); }
+.mini-card:nth-child(5) { background:linear-gradient(145deg,#7a5730,#392c28 75%); }
+.mini-card .big-icon { filter:drop-shadow(0 5px 8px #0006); }
+.mini-play { border-radius:10px; min-height:42px; }
+#graphicsApiSelect { min-width:190px; }
+.pc-switch { display:inline-flex; align-items:center; cursor:pointer; flex:0 0 auto; }
+.pc-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+.pc-switch-track { width:54px; height:30px; border-radius:999px; background:#59616b; border:1px solid rgba(255,255,255,.2); display:flex; align-items:center; padding:3px; transition:background .18s ease, box-shadow .18s ease; }
+.pc-switch-knob { width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 2px 6px #0006; transform:translateX(0); transition:transform .18s ease; }
+.pc-switch input:checked + .pc-switch-track { background:#259b64; box-shadow:0 0 0 3px #259b6428; }
+.pc-switch input:checked + .pc-switch-track .pc-switch-knob { transform:translateX(24px); }
+.pc-switch input:focus-visible + .pc-switch-track { outline:3px solid #8bc7ff; outline-offset:3px; }
+@media (max-width:680px) { .hero-actions { display:grid; grid-template-columns:1fr; } .hero-actions button { width:100%; } #graphicsApiSelect { max-width:48%; min-width:0; } }
+
+/* PicoCraft 4.5.0 Stability Hotfix 1: restrained monochrome liquid-glass menu. */
+#homeScreen, #playScreen, #multiScreen, #miniScreen, #settingsScreen { color:#f4f4f4; }
+#homeScreen { background:#08090b; overflow:hidden; isolation:isolate; }
+#homeScreen .wrap { position:relative; z-index:1; }
+#homeScreen .wrap::before, #homeScreen .wrap::after {
+  content:""; position:fixed; z-index:-1; pointer-events:none; border-radius:50%;
+  filter:blur(42px); opacity:.24; background:radial-gradient(circle,#d8dce2 0%,#777d86 32%,transparent 72%);
+  width:390px;height:390px; animation:pcGlassDrift 24s ease-in-out infinite alternate;
+}
+#homeScreen .wrap::before { top:12%; right:-90px; }
+#homeScreen .wrap::after { bottom:-190px; left:8%; width:480px;height:480px; animation-delay:-9s; opacity:.14; }
+@keyframes pcGlassDrift { 0%{transform:translate3d(-12px,10px,0) scale(.92)} 100%{transform:translate3d(35px,-28px,0) scale(1.12)} }
+#homeScreen .topbar, #homeScreen .side-card, #homeScreen .feature, #homeScreen .hero-actions button,
+#playScreen .section-card, #multiScreen .section-card, #miniScreen .mini-card, #settingsScreen .setting {
+  background:linear-gradient(145deg,rgba(255,255,255,.105),rgba(255,255,255,.025)) !important;
+  border:1px solid rgba(255,255,255,.17) !important; color:#f3f4f6 !important;
+  box-shadow:0 18px 48px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.10);
+  backdrop-filter:blur(22px) saturate(.35); -webkit-backdrop-filter:blur(22px) saturate(.35);
+}
+#homeScreen .topbar { border-radius:22px; background:rgba(18,19,22,.58) !important; }
+#homeScreen .brand, #homeScreen h1, #homeScreen h3, #homeScreen p, #homeScreen strong,
+#homeScreen .eyebrow, #homeScreen .feature small, #homeScreen footer { color:#f1f2f4 !important; }
+#homeScreen .hero h1 span { color:#aeb3ba !important; }
+#homeScreen .nav button, #homeScreen .primary, #homeScreen .panel-button,
+#playScreen .primary, #multiScreen .primary, #miniScreen .primary {
+  color:#f7f7f8 !important; background:rgba(255,255,255,.10) !important;
+  border:1px solid rgba(255,255,255,.25) !important; border-radius:14px !important;
+}
+#homeScreen .primary:hover, #homeScreen .panel-button:hover, #homeScreen .nav button:hover { background:rgba(255,255,255,.20) !important; }
+#homeScreen .logo span { background:linear-gradient(145deg,#fff,#777d86) !important; box-shadow:0 0 12px #fff3; }
+#homeScreen .world-art { opacity:.38; filter:grayscale(1); transform:translateY(0); animation:pcWorldFloat 8s ease-in-out infinite; }
+@keyframes pcWorldFloat { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-9px)} }
+#homeScreen .side-card, #homeScreen .feature { border-radius:20px; }
+#homeScreen .hero-actions { gap:9px; }
+#homeScreen .hero-actions button { min-width:150px; }
+#homeScreen .feature-row { gap:12px; }
+#homeScreen footer { opacity:.7; }
+#miniScreen .mini-card { background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035)) !important; border-radius:22px; }
+#miniScreen .mini-card:nth-child(n) { background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.035)) !important; }
+#miniScreen .mini-card .big-icon { filter:grayscale(1); }
+#miniScreen .mini-play { background:rgba(255,255,255,.11); color:#fff; border:1px solid rgba(255,255,255,.25); }
+#pcHitMarker { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) scale(.55) rotate(0deg); z-index:62; pointer-events:none; color:#ffefb0; font:900 38px/1 Arial,sans-serif; text-shadow:0 2px 3px #000,0 0 8px #ff5b42,0 0 16px #fff; opacity:0; transition:opacity .08s,transform .08s; }
+#pcHitMarker.show { opacity:1; transform:translate(-50%,-50%) scale(1.12) rotate(45deg); }
+@media (prefers-reduced-motion:reduce) { #homeScreen .world-art,#homeScreen .wrap::before,#homeScreen .wrap::after { animation:none !important; } }
+
+</style>
+</head>
+
+<body data-theme="forest">
+
+<!-- ===================================================== -->
+<!-- HOME -->
+<!-- ===================================================== -->
+
+<section id="homeScreen" class="screen active">
+  <div class="wrap">
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+          <span></span><span></span><span></span>
+        </div>
+        <div>
+          PicoCraft
+          <small>BUILD YOUR WORLD</small>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button id="navPlay">Play</button>
+        <button id="navMulti">Friends</button>
+        <button id="navMini">Minigames</button>
+        <button id="navSettings">Settings</button>
+      </nav>
+    </header>
+
+    <div class="home-layout">
+
+      <div class="hero">
+        <div class="eyebrow">PICOCRAFT 4.5.0 · DYNAMIC WATERS</div>
+
+        <h1>BUILD.<br><span>EXPLORE.</span><br>PLAY.</h1>
+
+        <p>
+          Create a world, invite your friends or jump into a minigame.
+          Your saved worlds and adventures are ready when you are.
+        </p>
+
+        <div class="hero-actions">
+          <button class="primary" id="heroPlay">▶ SINGLEPLAYER</button>
+          <button class="panel-button" id="heroMulti">MULTIPLAYER</button>
+          <button class="panel-button" id="heroMini">🏆 MINIGAMES</button>
+        </div>
+
+        <div class="world-art">
+          <div class="art-sun"></div>
+          <div class="art-hill"></div>
+          <div class="art-hill two"></div>
+          <div class="art-tree"></div>
+        </div>
+      </div>
+
+      <aside class="home-side">
+
+        <div class="side-card">
+          <div class="eyebrow">Quick start</div>
+          <h3>Jump back into PicoCraft</h3>
+          <p>
+            Choose Creative to build freely or Survival
+            to collect resources and explore.
+          </p>
+          <button class="primary" id="quickCreative"
+            style="width:100%">Creative Mode</button>
+          <button class="panel-button" id="quickSurvival"
+            style="width:100%;margin-top:8px">Survival Mode</button>
+        </div>
+
+        <div class="side-card">
+          <div class="eyebrow">Game status</div>
+          <div class="status-line">
+            <span>Game engine</span>
+            <span><i class="dot"></i>Ready</span>
+          </div>
+          <div class="status-line">
+            <span>World storage</span>
+            <span>Local device</span>
+          </div>
+          <div class="status-line">
+            <span>Version</span>
+            <span>4.5.0 Dynamic Waters</span>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+
+    <div class="feature-row">
+      <div class="feature">
+        <div class="feature-icon">🌲</div>
+        <div>
+          <strong>Explore</strong>
+          <small>Discover a generated world.</small>
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-icon">🧱</div>
+        <div>
+          <strong>Create</strong>
+          <small>Build with blocks and items.</small>
+        </div>
+      </div>
+
+      <div class="feature">
+        <div class="feature-icon">⚒️</div>
+        <div>
+          <strong>Survive</strong>
+          <small>Gather resources and craft.</small>
+        </div>
+      </div>
+    </div>
+
+    <footer>PicoCraft 4.5.0 · DYNAMIC WATERS</footer>
+  </div>
+</section>
+
+<!-- ===================================================== -->
+<!-- WORLD SELECTION -->
+<!-- ===================================================== -->
+
+<section id="playScreen" class="screen">
+  <div class="wrap subpage">
+
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">Single player</div>
+        <h1>Choose your world</h1>
+        <p class="muted">Configure your next adventure.</p>
+      </div>
+      <button class="back-button" data-home>← Back</button>
+    </div>
+
+    <div class="section-card">
+
+      <div class="field">
+        <label for="singleSavedWorld">SAVED WORLDS ON THIS DEVICE</label>
+        <div class="world-lobby-actions">
+          <select id="singleSavedWorld" class="world-room-select" aria-label="Choose a saved world">
+            <option value="">Create a new world…</option>
+          </select>
+          <button class="panel-button" id="refreshSingleSaves" type="button">Refresh</button>
+        </div>
+        <p class="muted" id="singleSaveHint" style="font-size:11px;margin-top:7px">Choose a saved world to continue it, or create a new one below.</p>
+      </div>
+
+      <div class="field">
+        <label for="worldName">WORLD NAME</label>
+        <input id="worldName" maxlength="24"
+          value="My PicoCraft World"
+          placeholder="Name your world">
+      </div>
+
+      <div class="field">
+        <label for="worldSeed">WORLD SEED</label>
+        <input id="worldSeed" maxlength="40"
+          value="12345"
+          placeholder="Enter a world seed">
+      </div>
+
+      <div class="eyebrow" style="margin-top:27px">
+        Select a game mode
+      </div>
+
+      <div class="mode-grid">
+
+        <button class="mode-card selected" id="creativeCard"
+          data-mode="creative">
+          <div class="big-icon">🛠️</div>
+          <h3>Creative</h3>
+          <p>
+            Unlimited building blocks, free flight
+            and no survival damage.
+          </p>
+          <span class="mode-select">Selected</span>
+        </button>
+
+        <button class="mode-card" id="survivalCard"
+          data-mode="survival">
+          <div class="big-icon">🌲</div>
+          <h3>Survival</h3>
+          <p>
+            Gather resources, craft tools,
+            manage hunger and survive.
+          </p>
+          <span class="mode-select">Select mode</span>
+        </button>
+
+      </div>
+
+      <div class="note">
+        Your game saves locally on this device.
+        The engine loads the existing save for the selected mode.
+        The seed is used when generating a new world.
+      </div>
+
+      <button class="primary wide-button" id="startWorld">
+        CREATE / CONTINUE WORLD →
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== -->
+<!-- MULTIPLAYER -->
+<!-- ===================================================== -->
+
+<section id="multiScreen" class="screen">
+  <div class="wrap subpage">
+
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">Play together</div>
+        <h1>Multiplayer</h1>
+        <p class="muted">
+          Connect to a PicoCraft server and see other players.
+        </p>
+      </div>
+      <button class="back-button" data-home>← Back</button>
+    </div>
+
+    <div class="multiplayer-layout">
+
+      <div class="section-card">
+        <h3>Connection</h3>
+
+        <div class="field">
+          <label for="playerName">PLAYER NAME</label>
+          <input id="playerName" maxlength="10" placeholder="Your name">
+        </div>
+        <div class="field">
+          <label for="playerSkin">PLAYER STYLE</label>
+          <select id="playerSkin" class="world-room-select">
+            <option value="classic">Classic</option>
+            <option value="forest">Forest</option>
+            <option value="ember">Ember</option>
+            <option value="ocean">Ocean</option>
+            <option value="violet">Violet</option>
+            <option value="monochrome">Monochrome</option>
+          </select>
+          <p class="muted" style="font-size:11px;margin-top:6px">Choose a colour style for your multiplayer avatar.</p>
+        </div>
+
+        <div class="field">
+          <label for="serverAddress">SERVER ADDRESS</label>
+          <input id="serverAddress"
+            placeholder="Same website / server">
+        </div>
+
+        <button class="primary wide-button"
+          id="connectServer">Connect</button>
+
+        <p class="muted" id="multiStatus"
+          style="font-size:12px;margin-top:17px">
+          Not connected
+        </p>
+      </div>
+
+      <div class="section-card world-lobby-card">
+        <h3>World lobby</h3>
+        <p class="muted" style="font-size:12px">
+          Create a world and share its code, or join a friend's lobby. Everyone readies up,
+          then the host starts the world and all players enter together.
+        </p>
+        <div class="field">
+          <label for="worldRoomSavedSelect">HOST A SAVED WORLD</label>
+          <div class="world-lobby-actions">
+            <select id="worldRoomSavedSelect" class="world-room-select">
+              <option value="">Create a new multiplayer world…</option>
+            </select>
+            <button class="panel-button" id="refreshMultiSaves" type="button">Refresh</button>
+          </div>
+          <p class="muted" style="font-size:11px;margin-top:7px">Only the host needs the saved world. Its saved block changes are sent to the lobby for everyone.</p>
+        </div>
+        <div class="field">
+          <label for="worldRoomName">WORLD NAME</label>
+          <input id="worldRoomName" maxlength="24" value="My PicoCraft World" placeholder="Name your world">
+        </div>
+        <div class="field">
+          <label for="worldRoomSeed">WORLD SEED</label>
+          <input id="worldRoomSeed" maxlength="40" value="12345" placeholder="World seed">
+        </div>
+        <div class="field">
+          <label for="worldRoomMode">GAME MODE</label>
+          <select id="worldRoomMode" class="world-room-select">
+            <option value="survival">Survival</option>
+            <option value="creative">Creative</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="worldRoomCode">JOIN CODE</label>
+          <div class="world-lobby-actions">
+            <input id="worldRoomCode" maxlength="6" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase;flex:1">
+            <button class="panel-button" id="copyWorldRoomCode" type="button" disabled>Copy code</button>
+          </div>
+        </div>
+        <div class="world-lobby-actions">
+          <button class="primary" id="createWorldRoom">Create lobby</button>
+          <button class="panel-button" id="joinWorldRoom">Join lobby</button>
+          <button class="panel-button" id="leaveWorldRoom" disabled>Leave lobby</button>
+        </div>
+        <div class="world-lobby-state">
+          <div class="world-lobby-state-head">
+            <strong id="worldRoomStatus">Not in a lobby</strong>
+            <span id="worldRoomReadyCount">0 / 8 ready</span>
+          </div>
+          <div id="worldRoomPlayerList" class="world-room-player-list">Connect, then create or join a lobby.</div>
+          <div class="world-lobby-actions world-lobby-launch">
+            <button class="panel-button" id="readyWorldRoom" disabled>Ready up</button>
+            <button class="primary" id="startWorldRoom" disabled>Start world</button>
+          </div>
+        </div>
+        <div class="note" style="margin-top:12px;font-size:12px">
+          The Windows host supports up to eight players. The separate Pico 2 W firmware still has its four-player limit. Player positions, skins, building edits and day/night time are shared; inventories and mobs are not fully authoritative yet. Everyone enters automatically after the host starts.
+        </div>
+        <p class="muted" id="playerCount" style="font-size:11px;margin-top:14px">No players in a world yet.</p>
+        <canvas id="networkBoard" width="480" height="380" style="display:none"></canvas>
+      </div>
+
+    </div>
+
+    <div class="note" style="margin-top:18px">
+      Multiplayer requires a PicoCraft host with the WebSocket endpoint at <code>/ws</code>.
+      Players on the same Wi-Fi network can connect, join the same lobby code, ready up and enter together.
+    </div>
+
+  </div>
+</section>
+
+<!-- ===================================================== -->
+<!-- MINI GAMES -->
+<!-- ===================================================== -->
+
+<section id="miniScreen" class="screen">
+  <div class="wrap subpage">
+
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">Extra activities</div>
+        <h1>Mini games</h1>
+        <p class="muted">Different ways to play PicoCraft.</p>
+      </div>
+      <button class="back-button" data-home>← Back</button>
+    </div>
+
+    <div class="mini-grid">
+
+      <article class="mini-card">
+        <div class="big-icon">🏃</div>
+        <div class="mini-tag">CHECKPOINT COURSE · TIME TRIAL</div>
+        <h3>Parkour Run</h3>
+        <p>Six rotating parkour maps: Sky Steps, Zigzag Clouds, Spiral Ascent, Long Jump, Frost Path and Cloud Garden. Every course has checkpoints; falling restarts at spawn.</p>
+        <button class="mini-play" data-minigame="parkour">PLAY PARKOUR →</button>
+      </article>
+
+      <article class="mini-card">
+        <div class="big-icon">🛏️</div>
+        <div class="mini-tag">2 TEAMS · UP TO 8 PLAYERS · RESOURCE GENERATORS</div>
+        <h3>Bedwars</h3>
+        <p>Two teams with up to four players each, larger coloured bases, beds, iron/gold generators and a central emerald island. Visit your base shop for blocks, weapons, tools and armour. Build every bridge yourself.</p>
+        <button class="mini-play" data-minigame="bedwars">PLAY BEDWARS →</button>
+      </article>
+
+      <article class="mini-card">
+        <div class="big-icon">🏝️</div>
+        <div class="mini-tag">STARTER ISLAND · OPEN-ENDED</div>
+        <h3>Skyblock</h3>
+        <p>Begin on a tiny island in the void with a tree and starter supplies. Expand carefully; falling or being eliminated restarts at spawn.</p>
+        <button class="mini-play" data-minigame="skyblock">PLAY SKYBLOCK →</button>
+      </article>
+
+      <article class="mini-card">
+        <div class="big-icon">🧊</div>
+        <div class="mini-tag">ENDLESS BLOCK · PROGRESSIVE PHASES</div>
+        <h3>Oneblock</h3>
+        <p>One block regenerates endlessly in a dedicated void. Progress takes 100, then 200, then 300 breaks per phase; falling restarts at spawn.</p>
+        <button class="mini-play" data-minigame="oneblock">PLAY ONEBLOCK →</button>
+      </article>
+
+      <article class="mini-card">
+        <div class="big-icon">⚔️</div>
+        <div class="mini-tag">FREE-FOR-ALL · SWORD COMBAT · RESPAWNS</div>
+        <h3>PvP Arena</h3>
+        <p>Fight other players in a floating arena. Land confirmed sword hits, score eliminations and respawn at your coloured starting pad.</p>
+        <button class="mini-play" data-minigame="pvp">PLAY PVP →</button>
+      </article>
+      <article class="mini-card">
+        <div class="big-icon">❄️</div>
+        <div class="mini-tag">BREAK THE FLOOR · LAST PLAYER STANDING</div>
+        <h3>Spleef</h3>
+        <p>Use a shovel to break the snow floor beneath other players. Stay on the platform and be the last player above the void. Falling eliminates you for that round.</p>
+        <button class="mini-play" data-minigame="spleef">PLAY SPLEEF →</button>
+      </article>
+      <article class="mini-card">
+        <div class="big-icon">🕵️</div>
+        <div class="mini-tag">HIDE · SEEK · TAG THE HIDERS</div>
+        <h3>Hide &amp; Seek</h3>
+        <p>One player becomes the seeker while everyone else hides in a small block-built village. The seeker gets a short countdown, then must tag every hider.</p>
+        <button class="mini-play" data-minigame="hide_seek">PLAY HIDE &amp; SEEK →</button>
+      </article>
+    </div>
+    <div class="section-card" id="miniLobbyPanel" style="margin-top:20px">
+      <h3>Online minigame lobby</h3>
+      <p class="muted" style="font-size:12px">Connect to the PicoCraft Wi-Fi, then create a room or join a friend's six-character code.</p>
+      <div class="field"><label for="miniRoomCode">GAME CODE</label><div class="world-lobby-actions"><input id="miniRoomCode" maxlength="6" placeholder="ABC123" autocomplete="off" style="text-transform:uppercase;flex:1"><button class="panel-button" id="copyMiniRoomCode" type="button" disabled>Copy code</button></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="primary" id="createMiniRoom">Create room</button>
+        <button class="panel-button" id="joinMiniRoom">Join code</button>
+        <button class="panel-button" id="readyMiniRoom" disabled>Ready up</button>
+        <button class="panel-button" id="startMiniRoom" disabled>Start match</button>
+      </div>
+      <p id="miniLobbyStatus" class="muted" style="font-size:12px;margin:14px 0 4px">Not in a lobby. Select a minigame above first.</p>
+      <div id="miniLobbyPlayers" class="muted" style="font-size:12px"></div>
+    </div>
+    <p class="note" style="margin-top:18px">Every minigame uses a true empty-void world. Bedwars includes resource shops, team beds, generators, bridging and player combat. PvP is a free-for-all arena with sword hits and respawns. Normal multiplayer still has separate limits from minigame combat.</p>
+  </div>
+</section>
+
+<!-- ===================================================== -->
+<!-- SETTINGS -->
+<!-- ===================================================== -->
+
+<section id="settingsScreen" class="screen">
+  <div class="wrap subpage">
+
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">Preferences</div>
+        <h1>Settings</h1>
+        <p class="muted">Tune graphics, camera, HUD and controls for your device.</p>
+      </div>
+      <button class="back-button" data-home>← Back</button>
+    </div>
+
+    <div class="settings-list">
+
+      <div class="setting">
+        <div>
+          <strong>Input controls</strong>
+          <small>Choose PC keyboard and mouse, touchscreen buttons, or let PicoCraft detect your device automatically.</small>
+        </div>
+        <select id="inputMode">
+          <option value="auto" selected>Auto detect</option>
+          <option value="pc">PC · Keyboard + mouse</option>
+          <option value="touchscreen">Touchscreen · On-screen controls</option>
+        </select>
+      </div>
+
+      <div class="setting" id="graphicsApiSetting">
+        <div>
+          <strong>Graphics renderer</strong>
+          <small>WebGL2 is the main renderer. Supported extensions are enabled automatically, with safe fallbacks on older devices.</small>
+        </div>
+        <span id="graphicsRendererLabel" style="display:inline-flex;align-items:center;padding:7px 10px;border-radius:999px;background:#83c95722;border:1px solid #83c95766;color:#b8ee91;font-size:12px;font-weight:800;white-space:nowrap">WebGL2 Enhanced</span>
+      </div>
+      <div class="setting" id="graphicsSupportRow">
+        <div>
+          <strong>Device graphics support</strong>
+          <small id="graphicsStatus" role="status">Checking WebGL2 and optional extensions…</small>
+        </div>
+        <button class="panel-button" id="refreshGraphicsInfo" type="button">Scan device</button>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Colour theme</strong>
+          <small>Change the appearance of the menus.</small>
+        </div>
+        <select id="themeSelect">
+          <option value="forest">Forest</option>
+          <option value="midnight">Midnight</option>
+          <option value="sunset">Sunset</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Show performance information</strong>
+          <small>Show FPS and player coordinates.</small>
+        </div>
+        <input type="checkbox" id="showPerformance" checked>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Reduced animations</strong>
+          <small>Disable most menu animations.</small>
+        </div>
+        <input type="checkbox" id="reducedMotion">
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>HUD size</strong>
+          <small>Adjust the in-game hotbar size.</small>
+        </div>
+        <input type="range" id="hudScale" min="80" max="120" value="100">
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Render distance</strong>
+          <small>Higher values show more chunks but use much more device power. 7–8 chunks are experimental and may lag on phones.</small>
+        </div>
+        <select id="renderDistance">
+          <option value="1">Tiny · 1 chunk</option>
+          <option value="2">Low · 2 chunks</option>
+          <option value="3" selected>Balanced · 3 chunks</option>
+          <option value="4">High · 4 chunks</option>
+          <option value="5">Very high · 5 chunks</option>
+          <option value="6">Extreme · 6 chunks (heavy)</option>
+          <option value="7">Ultra · 7 chunks (very heavy)</option>
+          <option value="8">Maximum · 8 chunks (experimental)</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>World brightness</strong>
+          <small>Adaptive lighting follows the day/night cycle while keeping highlights controlled.</small>
+        </div>
+        <select id="brightnessMode">
+          <option value="adaptive" selected>Adaptive · natural</option>
+          <option value="balanced">Balanced</option>
+          <option value="darker">Darker</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>World colour profile</strong>
+          <small>Natural keeps block colours realistic without excessive saturation.</small>
+        </div>
+        <select id="colorProfile">
+          <option value="natural" selected>Natural</option>
+          <option value="muted">Muted</option>
+          <option value="vibrant">Vibrant</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Fog style</strong>
+          <small>Atmospheric distance fog blends the horizon into the current sky colour.</small>
+        </div>
+        <select id="fogMode">
+          <option value="off">Off</option>
+          <option value="light">Light mist</option>
+          <option value="balanced" selected>Atmospheric</option>
+          <option value="dense">Dense fog</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Block texture filtering</strong>
+          <small>Enhanced uses safe atlas mipmaps and anisotropic filtering when supported.</small>
+        </div>
+        <select id="textureFilter">
+          <option value="pixel">Crisp pixels</option>
+          <option value="smooth">Smooth</option>
+          <option value="enhanced" selected>Enhanced · mipmaps + anisotropic</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Render resolution</strong>
+          <small>Lower it to improve FPS on phones; raise it for a sharper image.</small>
+        </div>
+        <input type="range" id="renderScale" min="65" max="115" step="5" value="100">
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Field of view</strong>
+          <small>Widen or narrow the camera view.</small>
+        </div>
+        <input type="range" id="fieldOfView" min="60" max="100" value="70">
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Look sensitivity</strong>
+          <small>Mouse and touchscreen camera sensitivity.</small>
+        </div>
+        <input type="range" id="lookSensitivity" min="1" max="12" value="4">
+      </div>
+
+    </div>
+
+    <div class="section-card controls-help" style="margin-top:18px">
+      <h3>Controls</h3>
+      <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> · Shift sneak · F flight in Creative · F5 camera · E inventory · 1–9 hotbar.</p>
+      <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Run, Mine, Place, Sneak and Bag buttons. Multitouch is supported.</p>
+      <p><b>Auto detect:</b> Shows touchscreen controls when the device reports touch support. You can change modes while the game is paused.</p>
+      <p class="muted">PicoCraft 4.5.0 uses WebGL2 with optional anisotropic texture filtering, colour-buffer float and GPU timer-query support when available. Render distance is measured in 16×16 chunks and now reaches eight chunks. Higher settings can lower FPS and increase browser memory use, especially on phones.</p>
+    </div>
+
+    <button class="panel-button" id="resetSettings"
+      style="margin-top:18px">Reset settings</button>
+
+  </div>
+</section>
+
+<!-- ===================================================== -->
+<!-- GAME -->
+<!-- ===================================================== -->
+
+<section id="gameScreen" class="screen game-screen">
+
+  <canvas id="gv"></canvas>
+
+  <div class="game-top">
+
+    <div class="game-title">
+      <span id="gameWorldName">PicoCraft World</span>
+      <span style="color:var(--green2)"> · </span>
+      <span id="gameModeName">CREATIVE</span>
+    </div>
+
+    <div class="game-actions">
+      <button id="inventoryButton">▦ Items</button>
+      <button id="saveButton">↓ Save</button>
+      <button id="pauseButton">Ⅱ Pause</button>
+    </div>
+
+  </div>
+
+  <div id="pcHitMarker" aria-hidden="true">＋</div>
+  <div class="game-hint" id="gameHint">
+    WASD Move · Mouse Look · F5 Camera · E Inventory · F Fly
+  </div>
+  <div id="miniObjective" hidden>
+    <strong id="miniObjectiveTitle">MINIGAME</strong>
+    <span id="miniObjectiveText"></span>
+  </div>
+  <button id="bedwarsShopButton" class="bedwars-shop-button" type="button" hidden>🛒 Shop <kbd>B</kbd></button>
+  <div id="bedwarsShopModal" class="bedwars-shop-modal" hidden>
+    <div class="bedwars-shop-backdrop"></div>
+    <section class="bedwars-shop-panel" role="dialog" aria-modal="true" aria-labelledby="bedwarsShopTitle">
+      <header class="bedwars-shop-header">
+        <div><div class="eyebrow">BEDWARS BASE SHOP</div><h2 id="bedwarsShopTitle">Team Supply Store</h2><p id="bedwarsShopBalances">Iron 0 · Gold 0 · Emeralds 0</p></div>
+        <button id="bedwarsShopClose" type="button" aria-label="Close shop">×</button>
+      </header>
+      <div id="bedwarsShopItems" class="bedwars-shop-items"></div>
+      <p class="bedwars-shop-footnote">Generators award iron and gold near your base, and emeralds near the centre island. Purchases go into your inventory.</p>
+    </section>
+  </div>
+
+  <div class="pause-overlay" id="pauseOverlay">
+    <div class="pause-panel">
+      <div class="eyebrow">PicoCraft</div>
+      <h2>Game paused</h2>
+      <p>
+        Take a break. Your world remains saved
+        on this device.
+      </p>
+
+      <button class="primary" id="resumeButton">
+        Resume game
+      </button>
+
+      <button class="panel-button" id="pauseSave">
+        Save world
+      </button>
+
+      <button class="panel-button" id="pauseSettings">Settings</button>
+
+      <button class="panel-button" id="exitButton">
+        Save & return to menu
+      </button>
+    </div>
+  </div>
+
+</section>
+
+<div id="appToast"></div>
+
+<!-- Keep the engine separate. -->
+<script src="engine.js"></script>
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+let currentScreen = "homeScreen";
+let selectedMode = "creative";
+let picoGame = null;
+let worldName = "My PicoCraft World";
+let paused = false;
+let inGameSettingsReturn = false;
+let activeMinigame = null;
+let minigameTimer = null;
+let minigameStartedAt = 0;
+let minigameEnded = false;
+let minigameWorldReady = false;
+let matchRemotePlayers = new Map();
+let pendingMatchBlockEdits = [];
+
+// =====================================================
+// SAVED WORLD LIBRARY (device-local)
+// =====================================================
+const SAVED_WORLD_INDEX_KEY = "picocraft_saved_world_index_v1";
+function readSavedWorlds() {
+  const found = new Map();
+  try {
+    const index = JSON.parse(localStorage.getItem(SAVED_WORLD_INDEX_KEY) || "[]");
+    if (Array.isArray(index)) for (const w of index) if (w && w.seed != null) found.set(String(w.seed), w);
+  } catch (_) {}
+  // Also discover older worlds saved before the library index existed.
+  try {
+    for (let i=0; i<localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith("picocraft-world-")) continue;
+      try {
+        const data = JSON.parse(localStorage.getItem(key) || "null");
+        if (!data || data.seed == null) continue;
+        const seed = String(data.seed);
+        if (!found.has(seed)) found.set(seed, {seed, name:data.worldName || ("World " + seed), mode:data.mode || "survival", updated:data.savedAt || 0});
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return Array.from(found.values()).sort((a,b)=>(Number(b.updated)||0)-(Number(a.updated)||0));
+}
+function fillSavedWorldSelect(select, selectedValue="") {
+  if (!select) return;
+  const first = select.options[0] ? select.options[0].textContent : "Create a new world…";
+  select.innerHTML = "";
+  const blank = document.createElement("option"); blank.value=""; blank.textContent=first; select.appendChild(blank);
+  for (const w of readSavedWorlds()) {
+    const option=document.createElement("option"); option.value=String(w.seed);
+    option.textContent=(w.name || ("World " + w.seed)) + " · " + String(w.mode || "survival").toUpperCase();
+    select.appendChild(option);
+  }
+  select.value=selectedValue;
+}
+function refreshSavedWorldLists() {
+  fillSavedWorldSelect($("singleSavedWorld"), $("singleSavedWorld")?.value || "");
+  fillSavedWorldSelect($("worldRoomSavedSelect"), $("worldRoomSavedSelect")?.value || "");
+}
+function findSavedWorld(seed) { return readSavedWorlds().find(w=>String(w.seed)===String(seed)) || null; }
+function applySavedWorldToSingleplayer(seed) {
+  const w=findSavedWorld(seed);
+  if (!w) { $("singleSaveHint").textContent="Create a new world, or refresh to find saved worlds on this device."; return; }
+  $("worldName").value=w.name || "My PicoCraft World";
+  $("worldSeed").value=String(w.seed);
+  selectedMode=w.mode === "creative" ? "creative" : "survival";
+  updateModeCards();
+  $("singleSaveHint").textContent="Selected saved world. Its terrain, player progress and inventory will be loaded.";
+}
+$("singleSavedWorld").addEventListener("change",()=>{ if ($("singleSavedWorld").value) applySavedWorldToSingleplayer($("singleSavedWorld").value); else $("singleSaveHint").textContent="Create a new world, or choose a saved world to continue."; });
+$("refreshSingleSaves").addEventListener("click",refreshSavedWorldLists);
+$("refreshMultiSaves").addEventListener("click",refreshSavedWorldLists);
+refreshSavedWorldLists();
+
+// =====================================================
+// SCREEN NAVIGATION
+// =====================================================
+
+function setScreen(id) {
+  document.querySelectorAll(".screen").forEach(screen => {
+    screen.classList.toggle("active", screen.id === id);
+  });
+
+  currentScreen = id;
+}
+
+function openMenu(id) {
+  if (picoGame) {
+    showToast("Exit your current world before opening the menu.");
+    return;
+  }
+
+  setScreen(id);
+}
+
+document.querySelectorAll("[data-home]").forEach(button => {
+  button.addEventListener("click", () => {
+    if (inGameSettingsReturn && currentScreen === "settingsScreen" && picoGame) {
+      inGameSettingsReturn = false;
+      setScreen("gameScreen");
+      $("pauseOverlay").classList.add("open");
+      return;
+    }
+    openMenu("homeScreen");
+  });
+});
+
+$("navPlay").addEventListener("click", () => openMenu("playScreen"));
+$("heroPlay").addEventListener("click", () => openMenu("playScreen"));
+$("navMulti").addEventListener("click", () => openMenu("multiScreen"));
+$("heroMulti").addEventListener("click", () => openMenu("multiScreen"));
+$("navMini").addEventListener("click", () => openMenu("miniScreen"));
+$("heroMini").addEventListener("click", () => openMenu("miniScreen"));
+$("navSettings").addEventListener("click", () => openMenu("settingsScreen"));
+
+function refreshGraphicsInfo() {
+  const status = $("graphicsStatus");
+  if (!status) return;
+  if (!window.PicoCraft || typeof window.PicoCraft.inspectGraphicsSupport !== "function") {
+    status.textContent = "Graphics inspector unavailable. Check that engine.js is beside index.html.";
+    return;
+  }
+  const info = window.PicoCraft.inspectGraphicsSupport();
+  if (!info.webgl2) {
+    $("graphicsRendererLabel").textContent = "WebGL1 fallback";
+    status.textContent = "WebGL2 is unavailable. PicoCraft will use its WebGL1 compatibility fallback.";
+    return;
+  }
+  $("graphicsRendererLabel").textContent = "WebGL2 Enhanced";
+  const labels = [];
+  if (info.anisotropy) labels.push("anisotropic filtering up to " + info.maxAnisotropy + "×");
+  if (info.floatColorTargets) labels.push("float colour targets");
+  if (info.gpuTimerQueries) labels.push("GPU timing");
+  status.textContent = labels.length
+    ? "WebGL2 ready · " + labels.join(" · ")
+    : "WebGL2 ready · no optional extensions detected; core rendering remains available.";
+}
+$("refreshGraphicsInfo").addEventListener("click", refreshGraphicsInfo);
+refreshGraphicsInfo();
+
+$("quickCreative").addEventListener("click", () => {
+  selectedMode = "creative";
+  updateModeCards();
+  setScreen("playScreen");
+});
+
+$("quickSurvival").addEventListener("click", () => {
+  selectedMode = "survival";
+  updateModeCards();
+  setScreen("playScreen");
+});
+
+// =====================================================
+// MODE SELECTION
+// =====================================================
+
+function updateModeCards() {
+  document.querySelectorAll(".mode-card").forEach(card => {
+    const selected = card.dataset.mode === selectedMode;
+
+    card.classList.toggle("selected", selected);
+
+    card.querySelector(".mode-select").textContent =
+      selected ? "Selected" : "Select mode";
+  });
+}
+
+$("creativeCard").addEventListener("click", () => {
+  selectedMode = "creative";
+  updateModeCards();
+});
+
+$("survivalCard").addEventListener("click", () => {
+  selectedMode = "survival";
+  updateModeCards();
+});
+
+// =====================================================
+// GAME START
+// =====================================================
+
+function startGame(gameOptions = null) {
+  // Only a registered minigame definition may activate the minigame HUD.
+  if (!gameOptions || typeof gameOptions !== "object" || !gameOptions.type || !gameOptions.name) {
+    gameOptions = null;
+  }
+
+  activeMinigame = gameOptions;
+  minigameEnded = false;
+  $("pauseOverlay").querySelector("h2").textContent = "Game paused";
+  $("pauseOverlay").querySelector("p").textContent =
+    "Take a break. Your world remains saved on this device.";
+  $("pauseOverlay").querySelector("#pauseSave").style.display = "";
+  $("pauseOverlay").querySelector("#exitButton").textContent =
+    gameOptions ? "Return to minigames" : "Save & return to menu";
+  if (minigameTimer) { clearInterval(minigameTimer); minigameTimer = null; }
+  $("miniObjective").hidden = !gameOptions;
+
+  if (typeof window.PicoCraft === "undefined") {
+    alert(
+      "engine.js was not loaded. Make sure it is beside index.html."
+    );
+    return;
+  }
+
+  if (picoGame) {
+    picoGame.stop();
+    picoGame = null;
+  }
+
+  const joiningOnlineWorld = !!(worldRoomCode && worldRoomStarted && !gameOptions);
+  if (joiningOnlineWorld) {
+    selectedMode = worldRoomMode;
+    updateModeCards();
+    worldName = worldRoomName || "My PicoCraft World";
+  } else {
+    worldName = $("worldName").value.trim() || "My PicoCraft World";
+  }
+
+  // Every player in an online minigame receives the same seed from the room host.
+  // This keeps the generated terrain and arena layout aligned across browsers.
+  const seed = gameOptions
+    ? String(gameOptions.seed != null ? gameOptions.seed : (Date.now() % 2147483000))
+    : (joiningOnlineWorld && worldRoomSeed ? worldRoomSeed : ($("worldSeed").value.trim() || "12345"));
+  minigameWorldReady = false;
+  pendingMatchBlockEdits = [];
+
+  // Minigames use survival rules so hunger, damage and respawns behave
+  // consistently. Parkour / PvP disable block editing separately below.
+  const engineMode = gameOptions ? "survival" : selectedMode;
+
+  $("gameWorldName").textContent = gameOptions
+    ? gameOptions.name
+    : worldName;
+  $("gameModeName").textContent = gameOptions
+    ? "MINIGAME"
+    : engineMode.toUpperCase();
+  $("bedwarsShopButton").hidden = !(gameOptions && gameOptions.type === "bedwars");
+  $("bedwarsShopModal").hidden = true;
+
+  $("gameHint").textContent = gameOptions
+    ? "WASD Move · Mouse Look · Space Jump · F5 Camera · E Inventory · Challenge Mode"
+    : (selectedMode === "creative"
+      ? "WASD Move · Mouse Look · F5 Camera · E Inventory · F Fly"
+      : "WASD Move · Mouse Look · F5 Camera · E Inventory · Space Jump");
+
+  setScreen("gameScreen");
+
+  $("pauseOverlay").classList.remove("open");
+  paused = false;
+
+  requestAnimationFrame(() => {
+    try {
+      let savedGameSettings = {};
+      try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
+      picoGame = window.PicoCraft.create({
+        canvas: $("gv"),
+        seed,
+        worldName,
+        skipSavedEdits: joiningOnlineWorld,
+        mode: engineMode,
+        worldType: gameOptions ? "void" : "normal",
+        localPlayerId: myId,
+        renderDistance: savedGameSettings.renderDistance || 3,
+        fieldOfView: savedGameSettings.fieldOfView || 70,
+        lookSensitivity: savedGameSettings.lookSensitivity || 4,
+        fogMode: savedGameSettings.fogMode || "balanced",
+        brightnessMode: savedGameSettings.brightnessMode || "adaptive",
+        colorProfile: savedGameSettings.colorProfile || "natural",
+        textureFilter: savedGameSettings.textureFilter || "enhanced",
+        renderScale: savedGameSettings.renderScale || 100,
+        inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
+        playerCombat: true,
+        onPlayerAttack: attack => {
+          if (worldRoomCode && worldRoomStarted) {
+            sendRoom({t:"world_hit", target:String(attack.id)});
+            return;
+          }
+          if (!activeMinigame || !roomCode || !roomMatchActive) return;
+          const remote = matchRemotePlayers.get(String(attack.id));
+          if (activeMinigame.type === "bedwars" && remote && Number(remote.team) === Number(activeMinigame.teamIndex)) {
+            showToast("You cannot attack a teammate."); return;
+          }
+          sendRoom({t:"match_event", event:"player_hit", data:{target:String(attack.id)}});
+        },
+        onItemDrop: drop => { if (socket && socket.readyState === 1 && (worldRoomCode || (roomCode && roomMatchActive))) sendRoom({t:"item_drop", drop}); },
+        onItemPickup: pickup => { if (socket && socket.readyState === 1 && (worldRoomCode || (roomCode && roomMatchActive))) sendRoom({t:"item_pickup", uid:pickup.uid}); },
+        canBreakBlock: hit => {
+          if (gameOptions && (gameOptions.type === "parkour" || gameOptions.type === "pvp" || gameOptions.type === "hide_seek")) return false;
+          if (gameOptions && gameOptions.type === "spleef") return !!hit && hit.id === 28 && hit.y === 18;
+          if (gameOptions && gameOptions.type === "bedwars" && activeMinigame && activeMinigame.ownBed) {
+            const bed = activeMinigame.ownBed;
+            if (hit.id === 57 && hit.x === bed.x && hit.y === bed.y && hit.z === bed.z) return false;
+          }
+          return true;
+        },
+        canPlaceBlock: () => !(gameOptions && (gameOptions.type === "parkour" || gameOptions.type === "pvp" || gameOptions.type === "spleef" || gameOptions.type === "hide_seek")),
+        onBlockChange: change => {
+          if (!socket || socket.readyState !== 1) return;
+          if (gameOptions && minigameWorldReady && roomCode && roomMatchActive) {
+            sendRoom({t:"match_event", event:"block_set", data:{x:change.x, y:change.y, z:change.z, block:change.block}});
+          } else if (!gameOptions && worldRoomCode) {
+            sendRoom({t:"block_set", x:change.x, y:change.y, z:change.z, block:change.block});
+          }
+        }
+      });
+      if (worldRoomCode) {
+        const gameAtLoad = picoGame;
+        gameAtLoad.ready.then(() => {
+          if (picoGame !== gameAtLoad) return;
+          if (Number.isFinite(worldRoomTime) && gameAtLoad.setWorldTime) gameAtLoad.setWorldTime(worldRoomTime);
+          if (remoteWorldPlayers.length && gameAtLoad.setRemotePlayers) gameAtLoad.setRemotePlayers(remoteWorldPlayers);
+          if (gameAtLoad.applyRemoteBlock) {
+            for (const entry of remoteWorldBlocks) {
+              if (!Array.isArray(entry) || entry.length !== 2) continue;
+              const parts = String(entry[0]).split(',').map(Number);
+              if (parts.length === 3 && parts.every(Number.isFinite)) gameAtLoad.applyRemoteBlock(parts[0],parts[1],parts[2],Number(entry[1])||0);
+            }
+          }
+        }).catch(error => console.warn("World snapshot could not be applied:", error));
+      }
+
+      applyEngineSkin();
+      if (gameOptions) {
+        const gameAtLoad = picoGame;
+        gameAtLoad.ready.then(() => {
+          if (picoGame !== gameAtLoad || activeMinigame !== gameOptions) return;
+          setupMinigame(gameOptions);
+          minigameWorldReady = true;
+          if (pendingMatchBlockEdits.length && gameAtLoad.applyRemoteBlock) {
+            for (const edit of pendingMatchBlockEdits.splice(0)) {
+              gameAtLoad.applyRemoteBlock(edit.x, edit.y, edit.z, edit.block);
+            }
+          }
+          applyMatchRemotePlayers();
+        }).catch(error => {
+          console.error("Minigame setup failed:", error);
+          showToast("Could not prepare minigame.");
+        });
+      }
+    } catch (error) {
+      console.error("PicoCraft startup error:", error);
+
+      setScreen("playScreen");
+
+      alert("Could not start PicoCraft: " + error.message);
+    }
+  });
+}
+
+$("startWorld").addEventListener("click", () => startGame());
+
+// =====================================================
+// LOCAL MINIGAMES
+// =====================================================
+
+function setMiniObjective(title, message) {
+  $("miniObjectiveTitle").textContent = title;
+  $("miniObjectiveText").textContent = message;
+  $("miniObjective").hidden = !activeMinigame;
+}
+
+function endMinigame(won, message) {
+  if (!activeMinigame || minigameEnded) return;
+  minigameEnded = true;
+  $("bedwarsShopModal").hidden = true;
+  $("bedwarsShopButton").hidden = true;
+  if (minigameTimer) clearInterval(minigameTimer);
+  minigameTimer = null;
+  if (picoGame) picoGame.setPaused(true);
+  setMiniObjective(won ? "CHALLENGE COMPLETE!" : "TIME'S UP", message);
+  showToast(message);
+  setTimeout(() => {
+    if (!activeMinigame || !picoGame) return;
+    const again = confirm(message + "\n\nPlay this minigame again?");
+    if (again) {
+      const game = activeMinigame;
+      picoGame.stop();
+      picoGame = null;
+      activeMinigame = null;
+      startGame(game);
+    } else {
+      $("pauseOverlay").classList.add("open");
+      $("pauseOverlay").querySelector("h2").textContent = won ? "You won!" : "Round over";
+      $("pauseOverlay").querySelector("p").textContent = message;
+      $("pauseOverlay").querySelector("#pauseSave").style.display = "none";
+      $("pauseOverlay").querySelector("#exitButton").textContent = "Return to minigames";
+    }
+  }, 350);
+}
+
+function buildMiniFloor(game, state) {
+  // Minigames are created in a genuinely empty void dimension, not carved out
+  // of a normal terrain world. A fixed origin keeps every client deterministic.
+  return { x0: 0, z0: 0, floorY: 18, voidWorld: true };
+}
+
+function clearArenaVolume(base, xRadius, zRadius, yBottom, yTop) {
+  // Void arenas start with no generated blocks, so there is nothing to carve.
+  if (base && base.voidWorld) return;
+  // Clear only the playable airspace, keeping the edit count bounded.
+  for (let x = base.x0 - xRadius; x <= base.x0 + xRadius; x++) {
+    for (let z = base.z0 - zRadius; z <= base.z0 + zRadius; z++) {
+      for (let y = yBottom; y <= yTop; y++) {
+        picoGame.setWorldBlock(x, y, z, 0);
+      }
+    }
+  }
+}
+
+function buildPlatform(cx, y, cz, width, depth, blockId) {
+  const left = Math.floor(cx - (width - 1) / 2);
+  const front = Math.floor(cz - (depth - 1) / 2);
+  for (let x = left; x < left + width; x++) {
+    for (let z = front; z < front + depth; z++) {
+      picoGame.setWorldBlock(x, y, z, blockId);
+    }
+  }
+}
+
+function buildIsland(cx, y, cz, radius, topId = 1) {
+  for (let x = cx - radius; x <= cx + radius; x++) {
+    for (let z = cz - radius; z <= cz + radius; z++) {
+      const dx = x - cx, dz = z - cz;
+      if (dx * dx + dz * dz > radius * radius + 1) continue;
+      picoGame.setWorldBlock(x, y - 2, z, 2);
+      picoGame.setWorldBlock(x, y - 1, z, 2);
+      picoGame.setWorldBlock(x, y, z, topId);
+    }
+  }
+}
+
+function addTree(cx, y, cz) {
+  for (let h = 1; h <= 3; h++) picoGame.setWorldBlock(cx, y + h, cz, 4);
+  for (let x = cx - 2; x <= cx + 2; x++) {
+    for (let z = cz - 2; z <= cz + 2; z++) {
+      for (let yy = y + 3; yy <= y + 4; yy++) {
+        if (Math.abs(x - cx) + Math.abs(z - cz) + Math.abs(yy - (y + 3)) <= 4) {
+          picoGame.setWorldBlock(x, yy, z, 5);
+        }
+      }
+    }
+  }
+}
+
+function createMinigameRandom(seed) {
+  let state = (Number(seed) >>> 0) || 0x6d2b79f5;
+  return function () {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function minigameSpawn(x, y, z) {
+  const roster = Array.isArray(roomPlayers) ? roomPlayers.slice() : [];
+  roster.sort((a, b) => Number(a.id) - Number(b.id));
+  const found = roster.findIndex(player => String(player.id) === String(myId));
+  const index = Math.max(0, found);
+  const offsets = [[0,0], [2,0], [-2,0], [0,2], [0,-2], [2,2], [-2,2], [2,-2]];
+  const offset = offsets[index % offsets.length];
+  const spawn = { x: x + 0.5 + offset[0], y: y + 1, z: z + 0.5 + offset[1] };
+  if (activeMinigame) activeMinigame.spawn = { ...spawn };
+  picoGame.teleport(spawn.x, spawn.y, spawn.z);
+  return spawn;
+}
+
+function respawnMinigameAtSpawn(message) {
+  const spawn = activeMinigame && activeMinigame.spawn;
+  if (!spawn || !picoGame || typeof picoGame.respawnAt !== "function") return false;
+  picoGame.respawnAt(spawn.x, spawn.y, spawn.z);
+  if (message) showToast(message);
+  return true;
+}
+
+function minigameRosterIndex() {
+  const roster = Array.isArray(roomPlayers) ? roomPlayers.slice() : [];
+  roster.sort((a, b) => Number(a.id) - Number(b.id));
+  const found = roster.findIndex(player => String(player.id) === String(myId));
+  return Math.max(0, found);
+}
+
+function startMiniTicker(tick) {
+  minigameStartedAt = Date.now();
+  if (minigameTimer) clearInterval(minigameTimer);
+  minigameTimer = setInterval(() => {
+    if (!picoGame || minigameEnded) return;
+    try { tick(); }
+    catch (error) { console.error("Minigame update failed:", error); }
+  }, 250);
+}
+
+function setupMinigame(game) {
+  if (!picoGame || !game) return;
+
+  const random = createMinigameRandom(game.seed);
+  const state = picoGame.getState();
+  const base = buildMiniFloor(game, state);
+  const x = base.x0, z = base.z0, y = base.floorY;
+
+  // Each minigame is assembled in its own empty arena around the generated spawn.
+  // The host seed determines every random layout so online players see the same map.
+  picoGame.clearInventory();
+
+  if (game.type === "parkour") {
+    const parkourMaps = [
+      { name:"Sky Steps", difficulty:"EASY", style:"steps", length:12, gap:[2,3], width:3, depth:2, blocks:[9,49,48], seconds:180 },
+      { name:"Zigzag Clouds", difficulty:"MEDIUM", style:"zigzag", length:13, gap:[2,4], width:2, depth:2, blocks:[51,50,49], seconds:210 },
+      { name:"Spiral Ascent", difficulty:"HARD", style:"spiral", length:14, gap:[3,4], width:2, depth:2, blocks:[53,52,51], seconds:240 },
+      { name:"Long Jump", difficulty:"HARD", style:"long", length:11, gap:[4,5], width:1, depth:1, blocks:[45,46,47], seconds:210 },
+      { name:"Frost Path", difficulty:"MEDIUM", style:"frost", length:13, gap:[3,4], width:2, depth:1, blocks:[28,51,31], seconds:210 },
+      { name:"Cloud Garden", difficulty:"EASY", style:"cloud", length:12, gap:[2,3], width:4, depth:3, blocks:[48,49,50], seconds:180 }
+    ];
+    const route = parkourMaps[Math.floor(random() * parkourMaps.length)];
+    clearArenaVolume(base, 25, 88, Math.max(1, y - 5), Math.min(46, y + 12));
+
+    let px = x;
+    let pz = z;
+    let py = y;
+    buildPlatform(px, py, pz, 5, 5, 49);
+    const checkpoints = [{ x: px, y: py, z: pz, label: "Start" }];
+    const parkourSpawn = minigameSpawn(px, py, pz);
+    if (typeof picoGame.setFacing === "function") picoGame.setFacing(0, -0.10);
+
+    for (let i = 0; i < route.length; i++) {
+      const gap = route.gap[0] + Math.floor(random() * (route.gap[1] - route.gap[0] + 1));
+      pz -= gap + route.depth;
+      if (route.style === "zigzag") {
+        px = x + (i % 2 === 0 ? -1 : 1) * (4 + Math.floor(random() * 2));
+        py = y + (i % 4 === 2 ? 1 : 0);
+      } else if (route.style === "spiral") {
+        px = x + Math.round(Math.sin(i * 0.72) * 6);
+        py = Math.min(y + 5, y + Math.floor((i + 1) / 3));
+      } else if (route.style === "long") {
+        px = x + Math.round(Math.sin(i * 0.55) * 3);
+        py = y + (i % 3 === 1 ? 1 : 0);
+      } else if (route.style === "frost") {
+        px = x + Math.round(Math.sin(i * 0.88) * 5);
+        py = y + (i % 2 === 0 ? 1 : -1);
+      } else if (route.style === "cloud") {
+        px = x + Math.round(Math.sin(i * 0.62) * 3);
+        py = y + (i % 4 === 0 ? 1 : 0);
+      } else {
+        px = Math.max(x - 3, Math.min(x + 3, px + Math.floor(random() * 3) - 1));
+        py = Math.max(y - 1, Math.min(y + 2, py + Math.floor(random() * 3) - 1));
+      }
+      const width = route.style === "long" ? 1 : Math.max(1, route.width + (random() < 0.28 ? -1 : 0));
+      const depth = route.style === "cloud" ? route.depth : (route.style === "long" ? 1 : route.depth);
+      const isCheckpoint = ((i + 1) % 4 === 0) || i === route.length - 2;
+      const isFinish = i === route.length - 1;
+      const blockId = isFinish ? 47 : isCheckpoint ? 50 : route.blocks[i % route.blocks.length];
+      buildPlatform(px, py, pz, width, depth, blockId);
+      if (isCheckpoint) checkpoints.push({ x: px, y: py, z: pz, label: "Checkpoint " + checkpoints.length });
+    }
+    const finish = { x: px, y: py, z: pz };
+    const spawnStart = parkourSpawn;
+    let checkpointIndex = 0;
+    setMiniObjective("PARKOUR · " + route.name.toUpperCase(), "" + route.difficulty + " · Reach the gold finish · Falling restarts at spawn · " + route.seconds + "s");
+    startMiniClock(route.seconds, () => {
+      const currentState = picoGame && picoGame.getState();
+      const player = currentState && currentState.player;
+      if (!player) return;
+      const current = checkpoints[checkpointIndex + 1];
+      if (current && Math.hypot(player.x - current.x, player.z - current.z) < 1.9 && Math.abs(player.y - (current.y + 1)) < 2.5) {
+        checkpointIndex++;
+        showToast(current.label + " reached");
+      }
+      if (currentState.dead || player.y < y - 5) {
+        checkpointIndex = 0;
+        picoGame.respawnAt(spawnStart.x, spawnStart.y, spawnStart.z);
+        if (typeof picoGame.setFacing === "function") picoGame.setFacing(0, -0.10);
+        showToast("Restarted from the parkour spawn");
+        return;
+      }
+      if (player.z <= finish.z + 0.8 && Math.abs(player.x - finish.x) < 3.2 && Math.abs(player.y - (finish.y + 1)) < 3) {
+        endMinigame(true, "You finished " + route.name + "!");
+        return;
+      }
+      const left = Math.max(0, route.seconds - Math.floor((Date.now() - minigameStartedAt) / 1000));
+      setMiniObjective("PARKOUR · " + route.name.toUpperCase(), "Checkpoint " + checkpointIndex + " / " + checkpoints.length + " · " + left + "s");
+    }, () => endMinigame(false, "The " + route.name + " time trial ended."));
+    activeMinigame.base = base;
+    activeMinigame.checkpoints = checkpoints;
+    activeMinigame.parkourMap = route.name;
+    return;
+  }
+
+  if (game.type === "spleef") {
+    buildPlatform(x, y, z, 38, 38, 28);
+    for (let edge = -19; edge <= 19; edge++) {
+      for (const [bx,bz] of [[x+edge,z-19],[x+edge,z+19],[x-19,z+edge],[x+19,z+edge]]) {
+        picoGame.setWorldBlock(bx,y+1,bz, edge % 2 ? 52 : 56);
+      }
+    }
+    const spawn = minigameSpawn(x,y,z);
+    activeMinigame.eliminatedPlayers = new Set();
+    activeMinigame.eliminationSent = false;
+    picoGame.clearInventory();
+    picoGame.addItem(62,1);
+    setMiniObjective("SPLEEF", "Break the snow beneath your opponents with a shovel. Falling into the void eliminates you. Last player standing wins.");
+    startMiniTicker(() => {
+      const current = picoGame.getState();
+      const player = current.player;
+      if (current.dead || player.y < y-5.8) {
+        if (roomCode && roomMatchActive) {
+          if (player.y < y-5.8 && !activeMinigame.eliminationSent) {
+            activeMinigame.eliminationSent = true;
+            sendRoom({t:"match_event",event:"arena_eliminated",data:{}});
+          }
+        } else {
+          respawnMinigameAtSpawn("Back to the Spleef platform. Try again!");
+        }
+      }
+      const out = activeMinigame.eliminatedPlayers.size;
+      const total = roomPlayers.length || 1;
+      if (roomMatchActive && total >= 2 && out >= total-1) {
+        endMinigame(!activeMinigame.eliminatedPlayers.has(String(myId)),
+          activeMinigame.eliminatedPlayers.has(String(myId)) ? "You were eliminated from Spleef." : "You are the last player standing!");
+        return;
+      }
+      setMiniObjective("SPLEEF", "Players out: "+out+" / "+total+" · Break snow blocks · Stay above the void.");
+    });
+    activeMinigame.base = base;
+    return;
+  }
+
+  if (game.type === "hide_seek") {
+    buildPlatform(x,y,z,48,48,9);
+    for (let edge=-24;edge<=24;edge++) {
+      picoGame.setWorldBlock(x+edge,y+1,z-24,10); picoGame.setWorldBlock(x+edge,y+1,z+24,10);
+      picoGame.setWorldBlock(x-24,y+1,z+edge,10); picoGame.setWorldBlock(x+24,y+1,z+edge,10);
+    }
+    const huts = [[-12,-9,9],[12,-8,4],[-11,11,10],[11,12,9],[0,2,4]];
+    for (let h=0;h<huts.length;h++) {
+      const [ox,oz,wall]=huts[h], hx=x+ox, hz=z+oz;
+      buildPlatform(hx,y,hz,7,7,10);
+      for (let yy=1;yy<=3;yy++) for (let d=-3;d<=3;d++) {
+        picoGame.setWorldBlock(hx+d,y+yy,hz-3,wall);
+        picoGame.setWorldBlock(hx+d,y+yy,hz+3,wall);
+        picoGame.setWorldBlock(hx-3,y+yy,hz+d,wall);
+        picoGame.setWorldBlock(hx+3,y+yy,hz+d,wall);
+      }
+      picoGame.setWorldBlock(hx,y+1,hz-3,0); picoGame.setWorldBlock(hx,y+2,hz-3,0);
+      for (let d=-3;d<=3;d++) picoGame.setWorldBlock(hx+d,y+4,hz, h%2?9:10);
+    }
+    for (const [ox,oz] of [[-5,-16],[7,-14],[-16,4],[16,5],[-5,17],[7,15]]) {
+      picoGame.setWorldBlock(x+ox,y+1,z+oz,9);
+      picoGame.setWorldBlock(x+ox,y+2,z+oz,5);
+      if (Math.abs(ox)%2===1) picoGame.setWorldBlock(x+ox+1,y+1,z+oz,4);
+    }
+    const roster=(Array.isArray(roomPlayers)?roomPlayers.slice():[]).sort((a,b)=>Number(a.id)-Number(b.id));
+    if (!roster.length) roster.push({id:myId == null ? 1 : myId});
+    const seekerIndex=(Number(game.seed)>>>0)%roster.length;
+    const seekerId=String(roster[seekerIndex].id);
+    const myIndex=Math.max(0,roster.findIndex(player=>String(player.id)===String(myId)));
+    const isSeeker=String(myId)===seekerId;
+    const hiderSpawns=[[-17,-16],[17,-16],[-17,16],[17,16],[-4,-19],[4,-19],[-4,19],[4,19]];
+    const [sx,sz]=isSeeker?[0,-20]:hiderSpawns[myIndex%hiderSpawns.length];
+    const spawn={x:x+sx+0.5,y:y+1,z:z+sz+0.5};
+    activeMinigame.spawn=spawn;
+    activeMinigame.role=isSeeker?"seeker":"hider";
+    activeMinigame.seekerId=seekerId;
+    activeMinigame.taggedPlayers=new Set();
+    activeMinigame.roundDuration=150000;
+    activeMinigame.releaseAt=Date.now()+12000;
+    activeMinigame.gateOpen=false;
+    if (isSeeker) {
+      for (let yy=1;yy<=3;yy++) for (let d=-2;d<=2;d++) {
+        picoGame.setWorldBlock(x+d,y+yy,z-17,56);
+        picoGame.setWorldBlock(x+d,y+yy,z-13,56);
+        picoGame.setWorldBlock(x-2,y+yy,z-17+d,56);
+        picoGame.setWorldBlock(x+2,y+yy,z-17+d,56);
+      }
+      picoGame.setWorldBlock(x,y+1,z-13,56);
+      picoGame.setWorldBlock(x,y+2,z-13,56);
+    }
+    picoGame.clearInventory();
+    if (isSeeker) picoGame.addItem(27,1);
+    else picoGame.addItem(70,1);
+    picoGame.teleport(spawn.x,spawn.y,spawn.z);
+    if (typeof picoGame.setFacing === "function") picoGame.setFacing(isSeeker?0:Math.PI,-0.05);
+    setMiniObjective(isSeeker?"HIDE & SEEK · SEEKER":"HIDE & SEEK · HIDER",
+      isSeeker?"Wait 12 seconds, then find and tag every hider with your sword.":"Find a hiding place. The seeker is released in 12 seconds. Avoid being tagged!");
+    if (roster.length<2) showToast("Hide & Seek works best with two or more players in an online room.");
+    startMiniTicker(() => {
+      const elapsed=Date.now()-minigameStartedAt;
+      if (isSeeker && !activeMinigame.gateOpen && Date.now()>=activeMinigame.releaseAt) {
+        activeMinigame.gateOpen=true;
+        picoGame.setWorldBlock(x,y+1,z-13,0);
+        picoGame.setWorldBlock(x,y+2,z-13,0);
+        showToast("Go! Find the hiders.");
+      }
+      const tagged=activeMinigame.taggedPlayers.size;
+      const hiderCount=Math.max(0,roster.length-1);
+      if (roomMatchActive && hiderCount>0 && tagged>=hiderCount) {
+        endMinigame(isSeeker,isSeeker?"All hiders have been tagged!":"The seeker found everyone.");
+        return;
+      }
+      if (elapsed>=activeMinigame.roundDuration) {
+        const localTagged=activeMinigame.taggedPlayers.has(String(myId));
+        endMinigame(!isSeeker&&!localTagged,isSeeker?"Time is up — the hiders survived.":(localTagged?"You were tagged.":"You survived the round!"));
+        return;
+      }
+      const seconds=Math.max(0,Math.ceil((activeMinigame.roundDuration-elapsed)/1000));
+      setMiniObjective(isSeeker?"HIDE & SEEK · SEEKER":"HIDE & SEEK · HIDER",
+        (isSeeker?"Hiders tagged ":"Hiders found ")+tagged+" / "+hiderCount+" · "+seconds+"s remaining");
+    });
+    activeMinigame.base=base;
+    return;
+  }
+
+  if (game.type === "bedwars") {
+    clearArenaVolume(base, 66, 66, Math.max(1, y - 5), Math.min(46, y + 9));
+    // Two team islands and a central emerald island. Every team must bridge
+    // across the void; no connecting bridges are generated.
+    const teams = [
+      { name:"Red", x, z:z-42, color:45, trim:46, accent:"#ff6475" },
+      { name:"Blue", x, z:z+42, color:51, trim:50, accent:"#65b9ff" }
+    ];
+    const teamBeds = teams.map((team,index) => {
+      buildIsland(team.x,y,team.z,11,team.color);
+      buildPlatform(team.x,y,team.z+(index===0?5:-5),5,5,team.trim);
+      const bed = { x:team.x, y:y+1, z:team.z+(index===0?7:-7) };
+      picoGame.setWorldBlock(bed.x,bed.y,bed.z,57);
+      // Generator pads and a visible supply kiosk sit on each base.
+      picoGame.setWorldBlock(team.x-4,y+1,team.z,13);
+      picoGame.setWorldBlock(team.x-4,y+2,team.z,4);
+      picoGame.setWorldBlock(team.x+4,y+1,team.z,14);
+      picoGame.setWorldBlock(team.x+4,y+2,team.z,9);
+      picoGame.setWorldBlock(team.x,y+1,team.z-3,14);
+      picoGame.setWorldBlock(team.x,y+2,team.z-3,team.color);
+      picoGame.setWorldBlock(team.x-1,y+1,team.z-3,13);
+      picoGame.setWorldBlock(team.x+1,y+1,team.z-3,15);
+      return { ...bed, teamIndex:index, name:team.name };
+    });
+    buildIsland(x,y,z,12,10);
+    buildPlatform(x,y,z,7,7,50);
+    picoGame.setWorldBlock(x,y+1,z,49);
+    picoGame.setWorldBlock(x+3,y+1,z,14);
+    picoGame.setWorldBlock(x-3,y+1,z,13);
+
+    const rosterIndex = minigameRosterIndex();
+    const teamIndex = rosterIndex % 2;
+    const teamSlot = Math.floor(rosterIndex / 2);
+    const team = teams[teamIndex];
+    const bed = teamBeds[teamIndex];
+    const spawnOffset = [-3,-1,1,3][teamSlot % 4];
+    activeMinigame.teamIndex = teamIndex;
+    activeMinigame.teamName = team.name;
+    activeMinigame.ownBed = {x:bed.x,y:bed.y,z:bed.z};
+    activeMinigame.shopPos = {x:team.x,y:y+1,z:team.z-3};
+    activeMinigame.beds = teamBeds;
+    activeMinigame.spawn = {x:team.x+spawnOffset+0.5,y:y+1,z:team.z+(teamIndex===0?3:-3)+0.5};
+    activeMinigame.lastIron = Date.now();
+    activeMinigame.lastGold = Date.now();
+    activeMinigame.lastEmerald = Date.now();
+    picoGame.teleport(activeMinigame.spawn.x,activeMinigame.spawn.y,activeMinigame.spawn.z);
+    if (typeof picoGame.setFacing === "function") picoGame.setFacing(teamIndex===0?0:Math.PI,-0.10);
+    picoGame.clearInventory();
+    picoGame.addItem(team.color,64);
+    picoGame.addItem(25,1);
+    picoGame.addItem(35,8);
+    setMiniObjective("BEDWARS · "+team.name.toUpperCase()+" TEAM", "Protect your bed · shop with B / the Shop button · earn iron, gold and centre emeralds · build bridges across the void.");
+    startMiniTicker(() => {
+      const current = picoGame.getState();
+      const player = current.player;
+      const ownBedAlive = picoGame.getWorldBlock(bed.x,bed.y,bed.z)===57;
+      if (current.dead || player.y < y-5) {
+        if (ownBedAlive) { picoGame.respawnAt(activeMinigame.spawn.x,activeMinigame.spawn.y,activeMinigame.spawn.z); showToast("Your bed is safe — respawned at base."); return; }
+        endMinigame(false,"Your team bed was destroyed. You are eliminated!"); return;
+      }
+      const now = Date.now();
+      const nearBase = Math.hypot(player.x-team.x,player.z-team.z)<12 && player.y>y-1 && player.y<y+6;
+      if (nearBase && now-activeMinigame.lastIron>=3000) { activeMinigame.lastIron=now; picoGame.addItem(35,2); }
+      if (nearBase && now-activeMinigame.lastGold>=12000) { activeMinigame.lastGold=now; picoGame.addItem(36,1); }
+      const nearMid = Math.hypot(player.x-x,player.z-z)<9 && player.y>y-1 && player.y<y+5;
+      if (nearMid && now-activeMinigame.lastEmerald>=8000) { activeMinigame.lastEmerald=now; picoGame.addItem(69,1); showToast("Emerald collected!"); }
+      const rivalBed = teamBeds[1-teamIndex];
+      const rivalAlive = picoGame.getWorldBlock(rivalBed.x,rivalBed.y,rivalBed.z)===57;
+      if (!rivalAlive) { endMinigame(true,"The rival bed is destroyed! Your team wins!"); return; }
+      const elapsed=Math.floor((Date.now()-minigameStartedAt)/1000);
+      setMiniObjective("BEDWARS · "+team.name.toUpperCase()+" TEAM", "Bed: "+(ownBedAlive?"SAFE":"DESTROYED")+" · Iron "+picoGame.countItems(35)+" · Gold "+picoGame.countItems(36)+" · Emeralds "+picoGame.countItems(69)+" · " + elapsed + "s");
+    });
+    activeMinigame.base = base;
+    return;
+  }
+
+  if (game.type === "skyblock") {
+    clearArenaVolume(base, 24, 24, Math.max(1, y - 5), Math.min(46, y + 9));
+    buildIsland(x, y, z, 4, 1);
+    addTree(x + 2, y, z + 1);
+    // Three small resource islands create reachable expansion goals.
+    buildIsland(x + 17, y - 1, z, 3, 10);
+    picoGame.setWorldBlock(x + 17, y, z, 13);
+    picoGame.setWorldBlock(x + 18, y, z + 1, 8);
+    buildIsland(x - 17, y - 1, z + 1, 3, 6);
+    picoGame.setWorldBlock(x - 17, y, z + 1, 30);
+    buildIsland(x, y - 1, z - 17, 3, 28);
+    picoGame.setWorldBlock(x, y, z - 17, 31);
+    minigameSpawn(x, y, z);
+    picoGame.addItem(2, 32);
+    picoGame.addItem(9, 16);
+    picoGame.addItem(28, 4);
+    setMiniObjective("SKYBLOCK", "Open-ended island building · Reach the stone, desert and snow resource islands.");
+    startMiniTicker(() => {
+      const current = picoGame.getState();
+      const elapsed = Math.floor((Date.now() - minigameStartedAt) / 1000);
+      if (current.dead || current.player.y < y - 5) {
+        respawnMinigameAtSpawn("Back to your Skyblock spawn island");
+        return;
+      }
+      setMiniObjective("SKYBLOCK", "Island time " + Math.floor(elapsed / 60) + ":" + String(elapsed % 60).padStart(2, "0") + " · Expand your island and collect resources.");
+    });
+    activeMinigame.base = base;
+    return;
+  }
+
+  if (game.type === "oneblock") {
+    clearArenaVolume(base, 8, 8, Math.max(1, y - 4), Math.min(46, y + 7));
+    buildPlatform(x, y, z, 7, 7, 9);
+    minigameSpawn(x, y, z);
+    const blockX = x + 2, blockZ = z;
+    const phasePools = [
+      [1, 2, 3, 4, 5, 9, 10, 28],
+      [3, 8, 13, 14, 15, 16, 10, 32],
+      [4, 5, 6, 9, 29, 30, 31, 33],
+      [10, 13, 14, 15, 16, 17, 34, 3],
+      [28, 31, 32, 33, 45, 49, 51, 52],
+      [7, 9, 10, 29, 45, 47, 53, 54]
+    ];
+    let totalMined = 0;
+    let phase = 0;
+    let phaseMined = 0;
+    let required = 100;
+    const nextBlock = () => {
+      const pool = phasePools[phase % phasePools.length];
+      const index = (totalMined * 7 + (Number(game.seed) >>> 0)) % pool.length;
+      return pool[index];
+    };
+    picoGame.setWorldBlock(blockX, y + 1, blockZ, nextBlock());
+    picoGame.addItem(9, 16);
+    setMiniObjective("ONEBLOCK · PHASE 1", "Mine the regenerating block · 0 / 100 blocks to the next phase");
+    startMiniTicker(() => {
+      const current = picoGame.getState();
+      const player = current.player;
+      if (current.dead || player.y < y - 5) {
+        respawnMinigameAtSpawn("Returned to your OneBlock spawn");
+        return;
+      }
+      if (picoGame.getWorldBlock(blockX, y + 1, blockZ) === 0) {
+        totalMined++;
+        phaseMined++;
+        if (phaseMined >= required) {
+          phase++;
+          phaseMined = 0;
+          required = (phase + 1) * 100;
+          showToast("Phase " + (phase + 1) + " unlocked!");
+        }
+        picoGame.setWorldBlock(blockX, y + 1, blockZ, nextBlock());
+      }
+      setMiniObjective("ONEBLOCK · PHASE " + (phase + 1), "Blocks mined " + totalMined + " · Next phase " + phaseMined + " / " + required);
+    });
+    activeMinigame.base = base;
+    return;
+  }
+
+  if (game.type === "pvp") {
+    // Compact free-for-all arena floating over the void, with four coloured
+    // spawn corners and a raised central platform for cover and movement.
+    buildPlatform(x,y,z,52,52,10);
+    buildPlatform(x,y+1,z,9,9,50);
+    const spawnPads = [
+      {x:x-19,z:z-19,color:45}, {x:x,z:z-22,color:46},
+      {x:x+19,z:z-19,color:47}, {x:x+22,z:z,color:48},
+      {x:x+19,z:z+19,color:49}, {x:x,z:z+22,color:50},
+      {x:x-19,z:z+19,color:51}, {x:x-22,z:z,color:52}
+    ];
+    spawnPads.forEach(pad => {
+      buildPlatform(pad.x,y+1,pad.z,7,7,pad.color);
+      buildPlatform(pad.x,y+2,pad.z,3,3,9);
+      picoGame.setWorldBlock(pad.x-3,y+2,pad.z,4);
+      picoGame.setWorldBlock(pad.x+3,y+2,pad.z,4);
+    });
+    // Low cover keeps fights moving without blocking the whole arena.
+    for (const [ox,oz,color] of [[0,-11,53],[0,11,52],[-11,0,55],[11,0,54]]) {
+      buildPlatform(x+ox,y+1,z+oz,4,4,color);
+    }
+    const index = minigameRosterIndex() % spawnPads.length;
+    const pad = spawnPads[index];
+    const spawn = {x:pad.x+0.5,y:y+2,z:pad.z+0.5};
+    activeMinigame.spawn = spawn;
+    activeMinigame.kills = 0;
+    activeMinigame.deaths = 0;
+    activeMinigame.respawnAt = 0;
+    picoGame.clearInventory();
+    picoGame.addItem(26,1);
+    picoGame.teleport(spawn.x,spawn.y,spawn.z);
+    const facing = Math.atan2(x-pad.x, -(z-pad.z));
+    if (typeof picoGame.setFacing === "function") picoGame.setFacing(facing,-0.08);
+    setMiniObjective("PVP ARENA", "Free-for-all · Stone sword · Hit players to score eliminations · respawn at your coloured pad.");
+    if (!roomCode || !roomMatchActive) showToast("PvP is designed for online matches — invite friends through the minigame lobby.");
+    startMiniTicker(() => {
+      const current = picoGame.getState();
+      const player = current.player;
+      if (current.dead || player.y < y-7) {
+        if (!activeMinigame.respawnAt) {
+          activeMinigame.deaths++;
+          activeMinigame.respawnAt = Date.now()+1400;
+        }
+        if (Date.now() >= activeMinigame.respawnAt) {
+          picoGame.respawnAt(spawn.x,spawn.y,spawn.z);
+          activeMinigame.respawnAt = 0;
+          showToast("Respawned — back into the fight!");
+        }
+      }
+      const opponents = Array.from(matchRemotePlayers.values()).filter(player => !player.dead).length;
+      setMiniObjective("PVP ARENA", "Kills "+activeMinigame.kills+" · Deaths "+activeMinigame.deaths+" · Opponents alive "+opponents+" · Stone sword combat");
+    });
+    activeMinigame.base = base;
+    return;
+  }
+}
+
+function startMiniClock(seconds, tick, finish) {
+  minigameStartedAt = Date.now();
+  const endsAt = minigameStartedAt + seconds * 1000;
+  minigameTimer = setInterval(() => {
+    if (!picoGame || minigameEnded) return;
+    const remaining = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+    tick();
+    if (remaining <= 0) finish();
+  }, 250);
+}
+
+const BEDWARS_SHOP_ITEMS = [
+  { category:"BLOCKS", name:"Team Wool ×16", note:"Build bridges in your team's colour.", cost:[[35,4]], give:team => [[team===0?45:51,16]] },
+  { category:"BLOCKS", name:"Oak Planks ×16", note:"Strong, useful bed defence blocks.", cost:[[35,4]], give:() => [[9,16]] },
+  { category:"BLOCKS", name:"Cobblestone ×16", note:"A tougher layer for your bed defence.", cost:[[35,8]], give:() => [[10,16]] },
+  { category:"BLOCKS", name:"Glass ×8", note:"See through your base defence.", cost:[[35,12]], give:() => [[11,8]] },
+  { category:"WEAPONS", name:"Stone Sword", note:"A stronger sword for close fights.", cost:[[35,10]], give:() => [[26,1]], unique:[26,27] },
+  { category:"WEAPONS", name:"Iron Sword", note:"A powerful close-range weapon.", cost:[[36,7]], give:() => [[27,1]], unique:[27] },
+  { category:"WEAPONS", name:"Stone Axe", note:"A cheaper alternative weapon.", cost:[[35,7]], give:() => [[59,1]], unique:[58,59,60] },
+  { category:"WEAPONS", name:"Iron Axe", note:"A heavy weapon for close fights.", cost:[[36,4]], give:() => [[60,1]], unique:[60] },
+  { category:"TOOLS", name:"Stone Pickaxe", note:"Break enemy bed defences faster.", cost:[[35,8]], give:() => [[20,1]], unique:[20,21] },
+  { category:"TOOLS", name:"Iron Pickaxe", note:"A faster pickaxe for bed defence.", cost:[[36,5]], give:() => [[21,1]], unique:[21] },
+  { category:"ARMOUR", name:"Iron Helmet", note:"Equip it from your inventory for protection.", cost:[[36,3]], give:() => [[41,1]], unique:[41] },
+  { category:"ARMOUR", name:"Iron Chestplate", note:"Equip it from your inventory for protection.", cost:[[36,5]], give:() => [[42,1]], unique:[42] },
+  { category:"ARMOUR", name:"Iron Armour Set", note:"Helmet, chestplate, leggings and boots.", cost:[[69,3]], give:() => [[41,1],[42,1],[43,1],[44,1]], unique:[41,42,43,44] },
+  { category:"SUPPLIES", name:"Cooked Beef ×2", note:"Restore hunger between fights.", cost:[[35,4]], give:() => [[39,2]] }
+];
+
+function bedwarsCurrencyLabel(id) {
+  return id===35 ? "Iron" : id===36 ? "Gold" : "Emeralds";
+}
+function getBedwarsShopBalances() {
+  if (!picoGame || !picoGame.getState) return {35:0,36:0,69:0};
+  const inventory = picoGame.getState().inventory || [];
+  const totals = {35:0,36:0,69:0};
+  for (const slot of inventory) if (totals[slot.id] != null) totals[slot.id] += slot.count;
+  return totals;
+}
+function bedwarsOwnsShopUpgrade(item) {
+  if (!item.unique || !picoGame) return false;
+  const state = picoGame.getState();
+  const ids = Array.isArray(item.unique) ? item.unique : [item.unique];
+  const equipped = Object.values(state.equippedArmor || {}).map(slot => Number(slot && slot.id) || 0);
+  return ids.some(id => picoGame.countItems(id) > 0 || equipped.includes(id));
+}
+function isNearBedwarsShop() {
+  if (!picoGame || !activeMinigame || !activeMinigame.shopPos) return false;
+  const player = picoGame.getState().player;
+  const shop = activeMinigame.shopPos;
+  return Math.hypot(player.x-shop.x, player.z-shop.z) <= 9 && Math.abs(player.y-shop.y) <= 6;
+}
+function renderBedwarsShop() {
+  const list = $("bedwarsShopItems");
+  if (!list || !picoGame || !activeMinigame || activeMinigame.type!=="bedwars") return;
+  const balances = getBedwarsShopBalances();
+  $("bedwarsShopBalances").textContent = "Iron "+balances[35]+"  ·  Gold "+balances[36]+"  ·  Emeralds "+balances[69];
+  list.innerHTML = "";
+  let lastCategory = "";
+  for (const item of BEDWARS_SHOP_ITEMS) {
+    if (item.category !== lastCategory) {
+      lastCategory = item.category;
+      const heading = document.createElement("div");
+      heading.className = "bedwars-shop-category";
+      heading.textContent = lastCategory;
+      list.appendChild(heading);
+    }
+    const outputs = item.give(activeMinigame.teamIndex||0);
+    const affordable = item.cost.every(([id,count]) => balances[id]>=count);
+    const alreadyOwned = bedwarsOwnsShopUpgrade(item);
+    const canFit = picoGame.canAddItems(outputs);
+    const price = item.cost.map(([id,count]) => count+" "+bedwarsCurrencyLabel(id)).join(" + ");
+    const row = document.createElement("div");
+    row.className = "bedwars-shop-item";
+    row.dataset.category = item.category || "SUPPLIES";
+    const info = document.createElement("div");
+    const title = document.createElement("strong"); title.textContent = item.name;
+    const note = document.createElement("small"); note.textContent = item.note+" · "+price;
+    info.append(title,note);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = alreadyOwned ? "Owned" : canFit ? "Buy" : "Full";
+    button.disabled = !affordable || !!alreadyOwned || !canFit;
+    button.title = !affordable ? "Not enough resources" : !canFit ? "Make room in your inventory" : alreadyOwned ? "You already own this upgrade" : "Purchase "+item.name;
+    button.addEventListener("click", () => purchaseBedwarsItem(item));
+    row.append(info,button);
+    list.appendChild(row);
+  }
+}
+function purchaseBedwarsItem(item) {
+  if (!picoGame || !activeMinigame || activeMinigame.type!=="bedwars" || minigameEnded) return;
+  if (!isNearBedwarsShop()) { showToast("Visit the shop kiosk at your team's base first."); closeBedwarsShop(); return; }
+  const outputs = item.give(activeMinigame.teamIndex||0);
+  if (bedwarsOwnsShopUpgrade(item)) { showToast("You already own that upgrade."); return; }
+  if (!picoGame.canAddItems(outputs)) { showToast("Your inventory is full."); return; }
+  const balances = getBedwarsShopBalances();
+  if (!item.cost.every(([id,count]) => balances[id]>=count)) { showToast("Not enough resources."); return; }
+  for (const [id,count] of item.cost) picoGame.removeItems(id,count);
+  for (const [id,count] of outputs) picoGame.addItem(id,count);
+  showToast("Purchased "+item.name+"!");
+  renderBedwarsShop();
+}
+function openBedwarsShop() {
+  if (!picoGame || !activeMinigame || activeMinigame.type!=="bedwars" || minigameEnded) return;
+  if (!isNearBedwarsShop()) { showToast("The shop is at your team's base kiosk."); return; }
+  renderBedwarsShop();
+  $("bedwarsShopModal").hidden = false;
+  picoGame.setPaused(true);
+}
+function closeBedwarsShop() {
+  if ($("bedwarsShopModal").hidden) return;
+  $("bedwarsShopModal").hidden = true;
+  if (picoGame && !minigameEnded) picoGame.setPaused(false);
+}
+setInterval(() => {
+  if (!$("bedwarsShopModal").hidden) renderBedwarsShop();
+}, 1000);
+$("bedwarsShopButton").addEventListener("click", openBedwarsShop);
+$("bedwarsShopClose").addEventListener("click", closeBedwarsShop);
+$("bedwarsShopModal").querySelector(".bedwars-shop-backdrop").addEventListener("click", closeBedwarsShop);
+document.addEventListener("keydown", event => {
+  const target = event.target;
+  if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName||""))) return;
+  if (event.key.toLowerCase()==="b" && !event.repeat && activeMinigame && activeMinigame.type==="bedwars") {
+    event.preventDefault();
+    if ($("bedwarsShopModal").hidden) openBedwarsShop(); else closeBedwarsShop();
+  } else if (event.key==="Escape" && !$("bedwarsShopModal").hidden) {
+    event.preventDefault();
+    closeBedwarsShop();
+  }
+});
+
+const MINIGAMES = {
+  parkour: { type: "parkour", name: "Parkour Run" },
+  bedwars: { type: "bedwars", name: "Bedwars" },
+  skyblock: { type: "skyblock", name: "Skyblock" },
+  oneblock: { type: "oneblock", name: "Oneblock" },
+  pvp: { type: "pvp", name: "PvP Arena" },
+  spleef: { type: "spleef", name: "Spleef" },
+  hide_seek: { type: "hide_seek", name: "Hide & Seek" }
+};
+let selectedOnlineMini = null;
+document.querySelectorAll("[data-minigame]").forEach(button => {
+  button.addEventListener("click", () => {
+    if (picoGame) { showToast("Exit your current world first."); return; }
+    selectedOnlineMini = MINIGAMES[button.dataset.minigame] || null;
+    document.querySelectorAll("[data-minigame]").forEach(b => b.classList.toggle("selected", b === button));
+    if (selectedOnlineMini) $("miniLobbyStatus").textContent = selectedOnlineMini.name + " selected. Create a room or join a code.";
+  });
+});
+
+// =====================================================
+// ENGINE GUI SKIN
+// =====================================================
+
+function applyEngineSkin() {
+  const skin = document.createElement("style");
+
+  skin.id = "pico-engine-skin";
+
+  skin.textContent = `
+    #pc-engine-ui {
+      z-index: 60 !important;
+    }
+
+    #pc-hotbar {
+      transform: translateX(-50%) scale(var(--pc-hud-scale, 1));
+      transform-origin: bottom center;
+    }
+
+    #pc-inventory-panel {
+      background: #1b2b20 !important;
+      color: #f0f5eb !important;
+      border: 1px solid #58714e !important;
+      border-radius: 13px !important;
+    }
+
+    #pc-inventory-header button {
+      background: #38543b !important;
+      color: white !important;
+      border: 1px solid #66845c !important;
+    }
+
+    #pc-inventory-grid .pc-slot {
+      background: #101a14 !important;
+      border-color: #546752 !important;
+    }
+
+    #pc-inventory-grid .pc-slot.selected {
+      border-color: #a4e477 !important;
+    }
+
+    #pc-status {
+      background: #101b17dc !important;
+      color: #eaf5e4 !important;
+      border: 1px solid #ffffff27 !important;
+      border-radius: 7px !important;
+    }
+
+    #pc-mobile button {
+      background: #17251ddd !important;
+      border: 2px solid #92b481 !important;
+      color: white !important;
+    }
+  `;
+
+  const old = $("pico-engine-skin");
+
+  if (old) old.remove();
+
+  document.head.appendChild(skin);
+}
+
+// =====================================================
+// IN-GAME ACTIONS
+// =====================================================
+
+$("inventoryButton").addEventListener("click", () => {
+  if (picoGame) {
+    picoGame.toggleInventory();
+  }
+});
+
+async function saveCurrentWorld() {
+  if (!picoGame) return;
+
+  const result = await picoGame.save();
+
+  if (result) {
+    refreshSavedWorldLists();
+    showToast("World saved successfully.");
+  } else {
+    showToast("Save failed. Check browser storage permissions.");
+  }
+}
+
+$("saveButton").addEventListener("click", saveCurrentWorld);
+$("pauseSave").addEventListener("click", saveCurrentWorld);
+
+function pauseGame() {
+  if (!picoGame || paused) return;
+
+  // Close the inventory first if it is open.
+  const inventoryOpen =
+    document.querySelector("#pc-inventory.open");
+
+  if (inventoryOpen) {
+    picoGame.toggleInventory(false);
+  }
+
+  paused = true;
+
+  if (typeof picoGame.setPaused === "function") {
+    picoGame.setPaused(true);
+  }
+
+  $("pauseOverlay").classList.add("open");
+
+  if (document.exitPointerLock) {
+    document.exitPointerLock();
+  }
+}
+
+function resumeGame() {
+  if (!picoGame) return;
+
+  paused = false;
+
+  if (typeof picoGame.setPaused === "function") {
+    picoGame.setPaused(false);
+  }
+
+  $("pauseOverlay").classList.remove("open");
+}
+
+$("pauseButton").addEventListener("click", pauseGame);
+$("pauseSettings").addEventListener("click", () => {
+  if (!picoGame) return;
+  inGameSettingsReturn = true;
+  $("pauseOverlay").classList.remove("open");
+  setScreen("settingsScreen");
+});
+$("resumeButton").addEventListener("click", resumeGame);
+
+$("exitButton").addEventListener("click", async () => {
+  const returnToMinigames = !!activeMinigame;
+  $("pauseOverlay").querySelector("#exitButton").textContent = "Saving…";
+  if (returnToMinigames && roomCode && socket && socket.readyState === 1) {
+    sendRoom({t:"room_leave"});
+    roomCode = ""; roomRole = ""; roomReady = false; roomPlayers = []; roomMatchActive = false;
+    clearMatchRemotePlayers();
+    renderRoom({status:"You left the minigame room."});
+  } else if (!returnToMinigames && worldRoomCode && socket && socket.readyState === 1) {
+    sendRoom({t:"room_leave"});
+    resetWorldRoomState("You left the world.");
+  }
+  if (minigameTimer) { clearInterval(minigameTimer); minigameTimer = null; }
+  activeMinigame = null;
+  minigameEnded = false;
+  $("miniObjective").hidden = true;
+  $("bedwarsShopModal").hidden = true;
+  $("bedwarsShopButton").hidden = true;
+  $("pauseOverlay").querySelector("#pauseSave").style.display = "";
+  await saveCurrentWorld();
+
+  if (picoGame) {
+    picoGame.stop();
+    picoGame = null;
+  }
+
+  paused = false;
+  inGameSettingsReturn = false;
+  $("pauseOverlay").classList.remove("open");
+
+  const skin = $("pico-engine-skin");
+  if (skin) skin.remove();
+
+  setScreen(returnToMinigames ? "miniScreen" : "homeScreen");
+});
+
+// Escape pauses the game, or closes its inventory.
+document.addEventListener("keydown", event => {
+  if (currentScreen !== "gameScreen") return;
+
+  if (event.key === "Escape") {
+    const inventoryOpen =
+      document.querySelector("#pc-inventory.open");
+
+    if (inventoryOpen && picoGame) {
+      picoGame.toggleInventory(false);
+    } else if (paused) {
+      resumeGame();
+    } else {
+      pauseGame();
+    }
+  }
+});
+
+// PicoCraft keyboard safety layer.
+// Brave's Ctrl+W closes the current tab. The old control layout used Ctrl as
+// sprint, so Ctrl+W (sprint + forward) could close the game and look like a
+// crash. Sprint is now Q; browser shortcuts are blocked at capture phase when
+// the browser allows the page to cancel them.
+(function installPicoBrowserShortcutGuard() {
+  const textEditCombos = new Set(["a", "c", "v", "x", "z", "y"]);
+  const browserFunctionKeys = new Set(["f1", "f3", "f5", "f6", "f10", "f12"]);
+
+  function isTextEditor(target) {
+    if (!target) return false;
+    if (target.isContentEditable) return true;
+    const tag = String(target.tagName || "").toUpperCase();
+    if (tag === "TEXTAREA" || tag === "SELECT") return true;
+    if (tag === "INPUT") {
+      const type = String(target.type || "text").toLowerCase();
+      return !["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"].includes(type);
+    }
+    return false;
+  }
+
+  function guard(event) {
+    if (event.isComposing) return;
+    // AltGraph is used by some keyboard layouts to type normal characters.
+    if (typeof event.getModifierState === "function" && event.getModifierState("AltGraph")) return;
+
+    const key = String(event.key || "").toLowerCase();
+    const modified = event.ctrlKey || event.metaKey;
+    const editingText = isTextEditor(event.target);
+
+    // Keep ordinary text editing in game menus, chat and settings inputs.
+    if (editingText && modified && textEditCombos.has(key)) return;
+
+    let block = false;
+    if (modified) block = true; // tab, bookmark, find, reload, print, save, zoom, source, etc.
+    if (event.altKey) block = true; // back/forward, menu and window shortcuts (best effort).
+    if (browserFunctionKeys.has(key)) block = true;
+
+    if (!block) return;
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+    if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
+  }
+
+  document.addEventListener("keydown", guard, true);
+  document.addEventListener("keyup", guard, true);
+
+  // Prevent selecting random game labels/text while dragging or using Ctrl+A.
+  document.addEventListener("selectstart", event => {
+    if (!isTextEditor(event.target)) event.preventDefault();
+  }, true);
+})();
+
+// =====================================================
+// TOAST MESSAGES
+// =====================================================
+
+let toastTimer;
+
+function showToast(message) {
+  const element = $("appToast");
+
+  element.textContent = message;
+  element.classList.add("visible");
+
+  clearTimeout(toastTimer);
+
+  toastTimer = setTimeout(() => {
+    element.classList.remove("visible");
+  }, 2300);
+}
+
+// =====================================================
+// SETTINGS
+// =====================================================
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem("pico_gui_settings") || "{}"
+    );
+
+    $("themeSelect").value = saved.theme || "forest";
+    $("inputMode").value = ["auto", "pc", "touchscreen"].includes(saved.inputMode) ? saved.inputMode : "auto";
+    $("showPerformance").checked =
+      saved.showPerformance !== false;
+
+    $("reducedMotion").checked =
+      saved.reducedMotion === true;
+
+    $("hudScale").value = saved.hudScale || 100;
+    $("renderDistance").value = saved.renderDistance || 3;
+    $("fogMode").value = saved.fogMode || "balanced";
+    $("brightnessMode").value = ["adaptive", "balanced", "darker"].includes(saved.brightnessMode) ? saved.brightnessMode : "adaptive";
+    $("colorProfile").value = ["natural", "muted", "vibrant"].includes(saved.colorProfile) ? saved.colorProfile : "natural";
+    $("textureFilter").value = saved.textureFilter || "enhanced";
+    $("renderScale").value = saved.renderScale || 100;
+    $("fieldOfView").value = saved.fieldOfView || 70;
+    $("lookSensitivity").value = saved.lookSensitivity || 4;
+  } catch (error) {
+    console.warn("Could not load GUI settings:", error);
+  }
+
+  applySettings();
+}
+
+function saveSettings() {
+  const settings = {
+    theme: $("themeSelect").value,
+    inputMode: $("inputMode").value,
+    showPerformance: $("showPerformance").checked,
+    reducedMotion: $("reducedMotion").checked,
+    hudScale: Number($("hudScale").value),
+    renderDistance: Number($("renderDistance").value),
+    fogMode: $("fogMode").value,
+    brightnessMode: $("brightnessMode").value,
+    colorProfile: $("colorProfile").value,
+    textureFilter: $("textureFilter").value,
+    renderScale: Number($("renderScale").value),
+    fieldOfView: Number($("fieldOfView").value),
+    lookSensitivity: Number($("lookSensitivity").value)
+  };
+
+  try {
+    localStorage.setItem(
+      "pico_gui_settings",
+      JSON.stringify(settings)
+    );
+  } catch (error) {
+    console.warn("Could not save GUI settings:", error);
+  }
+
+  applySettings();
+}
+
+function applySettings() {
+  document.body.dataset.theme = $("themeSelect").value;
+
+  document.body.classList.toggle(
+    "hide-performance",
+    !$("showPerformance").checked
+  );
+
+  document.body.classList.toggle(
+    "reduced-motion",
+    $("reducedMotion").checked
+  );
+
+  document.documentElement.style.setProperty(
+    "--pc-hud-scale",
+    Number($("hudScale").value) / 100
+  );
+
+  if (picoGame && typeof picoGame.setInputMode === "function") {
+    picoGame.setInputMode($("inputMode").value);
+  }
+
+  if (picoGame && typeof picoGame.setGraphicsSettings === "function") {
+    picoGame.setGraphicsSettings({
+      renderDistance: Number($("renderDistance").value),
+      fogMode: $("fogMode").value,
+      brightnessMode: $("brightnessMode").value,
+      colorProfile: $("colorProfile").value,
+      textureFilter: $("textureFilter").value,
+      renderScale: Number($("renderScale").value),
+      fieldOfView: Number($("fieldOfView").value),
+      lookSensitivity: Number($("lookSensitivity").value)
+    });
+  }
+}
+
+[
+  "themeSelect",
+  "inputMode",
+  "showPerformance",
+  "reducedMotion",
+  "hudScale",
+  "renderDistance",
+  "fogMode",
+  "brightnessMode",
+  "colorProfile",
+  "textureFilter",
+  "renderScale",
+  "fieldOfView",
+  "lookSensitivity"
+].forEach(id => {
+  $(id).addEventListener("change", saveSettings);
+  $(id).addEventListener("input", () => {
+    if (id === "hudScale") saveSettings();
+  });
+});
+
+$("resetSettings").addEventListener("click", () => {
+  $("themeSelect").value = "forest";
+  $("inputMode").value = "auto";
+  $("showPerformance").checked = true;
+  $("reducedMotion").checked = false;
+  $("hudScale").value = 100;
+  $("renderDistance").value = 3;
+  $("fogMode").value = "balanced";
+  $("brightnessMode").value = "adaptive";
+  $("colorProfile").value = "natural";
+  $("textureFilter").value = "enhanced";
+  $("renderScale").value = 100;
+  $("fieldOfView").value = 70;
+  $("lookSensitivity").value = 4;
+
+  saveSettings();
+  showToast("Settings reset.");
+});
+
+loadSettings();
+
+// =====================================================
+// PICOCRAFT GAME-CODE ROOMS
+// =====================================================
+let roomCode = "";
+let roomRole = "";
+let roomReady = false;
+let roomPlayers = [];
+let roomMatchActive = false;
+let roomStateTick = 0;
+
+function applyMatchRemotePlayers() {
+  if (picoGame && picoGame.setRemotePlayers) {
+    picoGame.setRemotePlayers(Array.from(matchRemotePlayers.values()));
+  }
+}
+
+function receiveMatchPlayerState(message) {
+  const player = message && message.player;
+  if (!player || player.id == null || String(player.id) === String(myId)) return;
+  const p = player.p || player;
+  const x = Number(p.x), y = Number(p.y), z = Number(p.z);
+  if (![x, y, z].every(Number.isFinite)) return;
+  matchRemotePlayers.set(String(player.id), {
+    id: String(player.id),
+    name: String(player.name || "Player").slice(0, 16),
+    skin: String(player.skin || "classic"),
+    x, y, z,
+    yaw: Number(p.yaw) || 0,
+    pitch: Number(p.pitch) || 0,
+    health: Number(p.health ?? 20),
+    hunger: Number(p.hunger ?? 20),
+    dead: !!p.dead || Number(p.health) <= 0,
+    held: Number(p.held) || 0,
+    offhand: Number(p.offhand) || 0,
+    team: Number.isFinite(Number(p.team)) ? Number(p.team) : -1,
+    selected: Number(p.selected) || 0
+  });
+  applyMatchRemotePlayers();
+}
+
+function syncMatchRoster(players) {
+  if (!Array.isArray(players)) return;
+  const present = new Set(players.map(player => String(player.id)));
+  for (const id of matchRemotePlayers.keys()) {
+    if (!present.has(String(id))) matchRemotePlayers.delete(id);
+  }
+  applyMatchRemotePlayers();
+}
+
+function clearMatchRemotePlayers() {
+  matchRemotePlayers.clear();
+  pendingMatchBlockEdits = [];
+  if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers([]);
+}
+
+function sendRoom(message) {
+  if (!socket || socket.readyState !== 1) {
+    showToast("Connect to the PicoCraft server first.");
+    return false;
+  }
+  socket.send(JSON.stringify(message));
+  return true;
+}
+
+// Normal multiplayer has its own private "world" room, separate from minigame rooms.
+let worldRoomCode = "";
+let worldRoomSeed = "";
+let worldRoomTime = null;
+let worldRoomIntent = false;
+let worldRoomReady = false;
+let worldRoomStarted = false;
+let worldRoomRole = "";
+let worldRoomMode = "survival";
+let worldRoomName = "My PicoCraft World";
+let worldRoomPlayers = [];
+let remoteWorldPlayers = [];
+let remoteWorldBlocks = [];
+let worldPositionTick = 0;
+
+function applyWorldPlayers(list) {
+  remoteWorldPlayers = Array.isArray(list) ? list : [];
+  if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers(remoteWorldPlayers);
+  const count = remoteWorldPlayers.length;
+  $("playerCount").textContent = count + " player" + (count === 1 ? "" : "s") + " in this world";
+}
+
+function applyWorldSnapshot(data) {
+  remoteWorldBlocks = Array.isArray(data.blocks) ? data.blocks : [];
+  if (Number.isFinite(Number(data.time))) {
+    worldRoomTime = Number(data.time);
+    if (picoGame && picoGame.setWorldTime) picoGame.setWorldTime(worldRoomTime);
+  }
+  if (picoGame && picoGame.applyRemoteBlock) {
+    for (const entry of remoteWorldBlocks) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const parts = String(entry[0]).split(',').map(Number);
+      if (parts.length === 3 && parts.every(Number.isFinite)) picoGame.applyRemoteBlock(parts[0],parts[1],parts[2],Number(entry[1])||0);
+    }
+  }
+  applyWorldPlayers(data.players || []);
+}
+
+function renderWorldRoom(data) {
+  if (data.code) worldRoomCode = data.code;
+  if (data.seed != null) {
+    worldRoomSeed = String(data.seed);
+    $("worldRoomSeed").value = worldRoomSeed;
+  }
+  if (data.mode === "creative" || data.mode === "survival") {
+    worldRoomMode = data.mode;
+    $("worldRoomMode").value = worldRoomMode;
+  }
+  if (data.world_name) {
+    worldRoomName = String(data.world_name).slice(0, 24);
+    $("worldRoomName").value = worldRoomName;
+  }
+  if (data.code) $("worldRoomCode").value = data.code;
+  if (Array.isArray(data.players)) worldRoomPlayers = data.players;
+  if (typeof data.started === "boolean") worldRoomStarted = data.started;
+
+  const joined = !!worldRoomCode;
+  const me = worldRoomPlayers.find(p => String(p.id) === String(myId));
+  if (me) {
+    worldRoomReady = !!me.ready;
+    worldRoomRole = me.host ? "host" : "player";
+  }
+  const readyCount = worldRoomPlayers.filter(p => p.ready).length;
+  const playerCount = worldRoomPlayers.length;
+  const allReady = playerCount >= 2 && readyCount === playerCount;
+
+  $("worldRoomStatus").textContent = joined
+    ? "WORLD " + worldRoomCode + " · " + (worldRoomStarted ? "World running" : (data.status || "Waiting for players"))
+    : (data.status || "Not in a lobby");
+  $("worldRoomReadyCount").textContent = readyCount + " / " + playerCount + " ready";
+  $("copyWorldRoomCode").disabled = !worldRoomCode;
+  $("worldRoomPlayerList").innerHTML = "";
+  if (playerCount) {
+    for (const player of worldRoomPlayers) {
+      const row = document.createElement("div");
+      row.className = "world-room-player";
+      const name = document.createElement("span");
+      name.textContent = player.name + (player.host ? " · HOST" : "");
+      const ready = document.createElement("span");
+      ready.className = player.ready ? "player-ready" : "player-waiting";
+      ready.textContent = player.ready ? "READY ✓" : "NOT READY";
+      row.append(name, ready);
+      $("worldRoomPlayerList").appendChild(row);
+    }
+  } else {
+    $("worldRoomPlayerList").textContent = joined ? "Waiting for players to join…" : "Connect, then create or join a lobby.";
+  }
+  $("playerCount").textContent = playerCount
+    ? playerCount + " player" + (playerCount === 1 ? "" : "s") + " in this lobby"
+    : "No players in a world yet.";
+
+  $("leaveWorldRoom").disabled = !joined;
+  $("createWorldRoom").disabled = joined;
+  $("joinWorldRoom").disabled = joined;
+  $("worldRoomCode").disabled = joined;
+  $("worldRoomName").disabled = joined;
+  $("worldRoomSeed").disabled = joined;
+  $("worldRoomMode").disabled = joined;
+  $("readyWorldRoom").disabled = !joined || worldRoomStarted;
+  $("readyWorldRoom").textContent = worldRoomReady ? "Cancel ready" : "Ready up";
+  $("startWorldRoom").disabled = !joined || worldRoomRole !== "host" || !allReady || worldRoomStarted;
+  $("startWorldRoom").textContent = worldRoomStarted ? "World started" : "Start world";
+  $("networkBoard").style.opacity = joined ? "1" : ".35";
+}
+
+function createWorldRoom() {
+  if (!socket || socket.readyState !== 1) {
+    connectMultiplayer();
+    $("worldRoomStatus").textContent = "Connecting… press Create lobby again when connected.";
+    return;
+  }
+  worldRoomIntent = true;
+  worldRoomCode = "";
+  worldRoomSeed = "";
+  worldRoomTime = null;
+  worldRoomReady = false;
+  worldRoomStarted = false;
+  worldRoomRole = "host";
+  const selectedSavedSeed = $("worldRoomSavedSelect").value;
+  const selectedSavedWorld = selectedSavedSeed ? findSavedWorld(selectedSavedSeed) : null;
+  if (selectedSavedWorld) {
+    worldRoomMode = selectedSavedWorld.mode === "creative" ? "creative" : "survival";
+    worldRoomName = String(selectedSavedWorld.name || "My PicoCraft World").slice(0,24);
+    $("worldRoomName").value = worldRoomName;
+    $("worldRoomSeed").value = String(selectedSavedWorld.seed);
+    $("worldRoomMode").value = worldRoomMode;
+  } else {
+    worldRoomMode = $("worldRoomMode").value === "creative" ? "creative" : "survival";
+    worldRoomName = $("worldRoomName").value.trim().slice(0,24) || "My PicoCraft World";
+  }
+  let savedBlocks = [];
+  if (selectedSavedWorld) {
+    try {
+      const raw = localStorage.getItem("picocraft-world-" + selectedSavedWorld.seed);
+      const data = raw ? JSON.parse(raw) : null;
+      if (data && Array.isArray(data.edits)) savedBlocks = data.edits.slice(0,2500);
+    } catch (_) {}
+  }
+  for (const id in players) delete players[id];
+  worldRoomPlayers = [];
+  remoteWorldPlayers = [];
+  remoteWorldBlocks = [];
+  if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers([]);
+  renderWorldRoom({status:"Creating your lobby…"});
+  sendRoom({t:"room_create", game:"world", seed:$("worldRoomSeed").value.trim() || "12345",
+    mode:worldRoomMode, world_name:worldRoomName, saved_blocks:savedBlocks,
+    name:$("playerName").value.trim().slice(0,16) || "Player", skin:getPlayerSkin()});
+}
+
+function joinWorldRoom() {
+  const code = $("worldRoomCode").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length !== 6) {
+    $("worldRoomStatus").textContent = "Enter the six-character lobby code.";
+    return;
+  }
+  if (!socket || socket.readyState !== 1) {
+    connectMultiplayer();
+    $("worldRoomStatus").textContent = "Connecting… press Join lobby again when connected.";
+    return;
+  }
+  worldRoomIntent = true;
+  worldRoomCode = "";
+  worldRoomSeed = "";
+  worldRoomTime = null;
+  worldRoomReady = false;
+  worldRoomStarted = false;
+  worldRoomRole = "player";
+  worldRoomPlayers = [];
+  for (const id in players) delete players[id];
+  remoteWorldPlayers = [];
+  remoteWorldBlocks = [];
+  if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers([]);
+  renderWorldRoom({status:"Joining lobby…"});
+  sendRoom({t:"room_join", code, name:$("playerName").value.trim().slice(0,16) || "Player", skin:getPlayerSkin()});
+}
+
+function resetWorldRoomState(statusText) {
+  worldRoomCode = "";
+  worldRoomSeed = "";
+  worldRoomTime = null;
+  worldRoomIntent = false;
+  worldRoomReady = false;
+  worldRoomStarted = false;
+  worldRoomRole = "";
+  worldRoomPlayers = [];
+  remoteWorldPlayers = [];
+  remoteWorldBlocks = [];
+  for (const id in players) delete players[id];
+  if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers([]);
+  renderWorldRoom({status:statusText || "Not in a lobby"});
+}
+
+function leaveWorldRoom() {
+  if (!worldRoomCode) return;
+  sendRoom({t:"room_leave"});
+  resetWorldRoomState("You left the lobby.");
+}
+
+$("createWorldRoom").addEventListener("click", createWorldRoom);
+$("joinWorldRoom").addEventListener("click", joinWorldRoom);
+$("leaveWorldRoom").addEventListener("click", leaveWorldRoom);
+$("readyWorldRoom").addEventListener("click", () => {
+  if (!worldRoomCode || worldRoomStarted) return;
+  worldRoomReady = !worldRoomReady;
+  $("readyWorldRoom").textContent = worldRoomReady ? "Cancel ready" : "Ready up";
+  sendRoom({t:"room_ready", ready:worldRoomReady});
+});
+$("startWorldRoom").addEventListener("click", () => {
+  if (worldRoomRole === "host" && worldRoomCode && !worldRoomStarted) {
+    sendRoom({t:"room_start"});
+  }
+});
+
+function renderRoom(data) {
+  if (data.code) roomCode = data.code;
+  if (data.players) roomPlayers = data.players;
+  const codeText = roomCode ? "ROOM " + roomCode : "Not in a lobby";
+  $("miniLobbyStatus").textContent = codeText + (data.status ? " · " + data.status : "");
+  if (roomCode) $("miniRoomCode").value = roomCode;
+  $("copyMiniRoomCode").disabled = !roomCode;
+  $("miniLobbyPlayers").textContent = roomPlayers.map(p => p.name + (p.ready ? " ✓" : " · waiting") + (p.host ? " (host)" : "")).join("   |   ");
+  $("readyMiniRoom").disabled = !roomCode || roomMatchActive;
+  $("startMiniRoom").disabled = roomRole !== "host" || roomPlayers.length < 2 || roomPlayers.some(p => !p.ready) || roomMatchActive;
+  $("readyMiniRoom").textContent = roomReady ? "Not ready" : "Ready up";
+}
+
+function createMiniRoom() {
+  if (!selectedOnlineMini) { showToast("Choose a minigame first."); return; }
+  if (!socket || socket.readyState !== 1) { connectMultiplayer(); showToast("Connect first, then create your room."); return; }
+  roomCode = ""; roomMatchActive = false; roomPlayers = [];
+  clearMatchRemotePlayers();
+  roomRole = "host"; roomReady = true;
+  sendRoom({t:"room_create", game:selectedOnlineMini.type, name:$("playerName").value.trim().slice(0,16) || "Player", skin:getPlayerSkin()});
+}
+function joinMiniRoom() {
+  const code = $("miniRoomCode").value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length !== 6) { showToast("Enter the six-character room code."); return; }
+  if (!socket || socket.readyState !== 1) { connectMultiplayer(); showToast("Connect first, then join the code."); return; }
+  roomCode = ""; roomMatchActive = false; roomPlayers = [];
+  clearMatchRemotePlayers();
+  roomRole = "player"; roomReady = false;
+  sendRoom({t:"room_join", code, name:$("playerName").value.trim().slice(0,16) || "Player", skin:getPlayerSkin()});
+}
+$("createMiniRoom").addEventListener("click", createMiniRoom);
+$("joinMiniRoom").addEventListener("click", joinMiniRoom);
+$("readyMiniRoom").addEventListener("click", () => { if (!roomCode) return; roomReady = !roomReady; sendRoom({t:"room_ready", ready:roomReady}); });
+$("startMiniRoom").addEventListener("click", () => { if (roomRole === "host") sendRoom({t:"room_start"}); });
+
+let hitMarkerTimer = null;
+function flashHitMarker() {
+  const marker = $("pcHitMarker");
+  if (!marker) return;
+  marker.classList.add("show");
+  if (hitMarkerTimer) clearTimeout(hitMarkerTimer);
+  hitMarkerTimer = setTimeout(() => marker.classList.remove("show"), 170);
+}
+
+function handleRoomMessage(data) {
+  if (data.t === "item_drop" && data.drop && picoGame && picoGame.setRemoteItemDrop) {
+    picoGame.setRemoteItemDrop(data.drop);
+  } else if (data.t === "item_pickup" && picoGame) {
+    if (String(data.by) === String(myId) && picoGame.confirmItemPickup) picoGame.confirmItemPickup(data.uid);
+    else if (picoGame.removeItemDrop) picoGame.removeItemDrop(data.uid);
+  } else if (data.t === "item_pickup_denied" && picoGame && picoGame.denyItemPickup) {
+    picoGame.denyItemPickup(data.uid);
+  } else if (data.t === "world_hit") {
+    if (String(data.id) === String(myId)) { flashHitMarker(); if (picoGame && picoGame.playSoundEffect) picoGame.playSoundEffect("hit", 0); }
+    if (String(data.target) === String(myId) && picoGame && picoGame.damagePlayer) { picoGame.damagePlayer(Number(data.damage)||1); if (picoGame.playSoundEffect) picoGame.playSoundEffect("hit", 0); showToast("Hit by " + String(data.name||"another player") + "!"); }
+  } else if (data.t === "world_snapshot") {
+    applyWorldSnapshot(data);
+  } else if (data.t === "player_update") {
+    applyWorldPlayers(data.players || []);
+  } else if (data.t === "world_time") {
+    const time = Number(data.time);
+    if (Number.isFinite(time)) {
+      worldRoomTime = time;
+      if (picoGame && picoGame.setWorldTime) picoGame.setWorldTime(time);
+    }
+  } else if (data.t === "block_set") {
+    if (String(data.id) !== String(myId) && picoGame && picoGame.applyRemoteBlock) {
+      picoGame.applyRemoteBlock(data.x,data.y,data.z,data.block);
+    }
+  } else if (data.t === "world_left") {
+    resetWorldRoomState("You left the world.");
+  } else if ((data.game === "world") && (data.t === "room_created" || data.t === "room_joined" || data.t === "room_update")) {
+    worldRoomIntent = true;
+    if (data.code) worldRoomCode = data.code;
+    renderWorldRoom(data);
+  } else if (data.t === "world_start") {
+    worldRoomIntent = false;
+    worldRoomCode = data.code || worldRoomCode;
+    worldRoomSeed = String(data.seed || worldRoomSeed || "12345");
+    worldRoomMode = data.mode === "creative" ? "creative" : "survival";
+    worldRoomName = String(data.world_name || worldRoomName || "My PicoCraft World").slice(0,24);
+    worldRoomTime = Number.isFinite(Number(data.time)) ? Number(data.time) : 0.25;
+    worldRoomStarted = true;
+    worldRoomPlayers = Array.isArray(data.players) ? data.players : worldRoomPlayers;
+    remoteWorldPlayers = Array.isArray(data.avatars) ? data.avatars : [];
+    remoteWorldBlocks = Array.isArray(data.blocks) ? data.blocks : [];
+    selectedMode = worldRoomMode;
+    updateModeCards();
+    startGame();
+  } else if (data.t === "room_created" || data.t === "room_joined" || data.t === "room_update") {
+    if (data.game && data.game !== "world") {
+      worldRoomCode = ""; worldRoomSeed = ""; remoteWorldPlayers = []; remoteWorldBlocks = [];
+      syncMatchRoster(data.players || []);
+    }
+    renderRoom(data);
+  } else if (data.t === "room_error") {
+    if (worldRoomIntent || worldRoomCode) {
+      $("worldRoomStatus").textContent = data.message || "World lobby error";
+      worldRoomIntent = false;
+    } else {
+      $("miniLobbyStatus").textContent = data.message || "Room error";
+    }
+    showToast(data.message || "Room error");
+  } else if (data.t === "match_start") {
+    roomMatchActive = true;
+    roomCode = data.code || roomCode;
+    matchRemotePlayers.clear();
+    renderRoom({code:roomCode, players:data.players || roomPlayers, status:"Match started · " + data.game});
+    const def = Object.values(MINIGAMES).find(g => g.type === data.game);
+    if (def && !picoGame) startGame({...def, seed:data.seed});
+    else if (def && picoGame) showToast("Host started " + def.name + ".");
+  } else if (data.t === "match_event") {
+    if (data.event === "block_set" && data.id != null && String(data.id) !== String(myId)) {
+      const edit = data.data || {};
+      const x = Number(edit.x), y = Number(edit.y), z = Number(edit.z), block = Number(edit.block);
+      if ([x,y,z,block].every(Number.isFinite)) {
+        if (minigameWorldReady && picoGame && picoGame.applyRemoteBlock) picoGame.applyRemoteBlock(x,y,z,block);
+        else pendingMatchBlockEdits.push({x,y,z,block});
+      }
+    } else if (data.event === "player_hit") {
+      if (String(data.id) === String(myId)) { flashHitMarker(); if (picoGame && picoGame.playSoundEffect) picoGame.playSoundEffect("hit", 0); }
+      const hit = data.data || {};
+      if (String(hit.target) === String(myId) && picoGame && typeof picoGame.damagePlayer === "function") {
+        const wasDead = !!picoGame.getState().dead;
+        picoGame.damagePlayer(Math.max(1,Math.min(8,Number(hit.damage)||1)));
+        if (picoGame.playSoundEffect) picoGame.playSoundEffect("hit", 0);
+        const after = picoGame.getState();
+        showToast("Hit by "+String(data.name||"another player")+"!");
+        if (!wasDead && after.dead) sendRoom({t:"match_event",event:"player_eliminated",data:{target:String(myId),killer:String(data.id)}});
+      }
+    } else if (data.event === "hide_player_tagged") {
+      const taggedId = String((data.data || {}).target);
+      if (activeMinigame && activeMinigame.type === "hide_seek") {
+        activeMinigame.taggedPlayers = activeMinigame.taggedPlayers || new Set();
+        activeMinigame.taggedPlayers.add(taggedId);
+        if (taggedId === String(myId)) {
+          showToast("You were found and tagged!");
+          if (picoGame && picoGame.setPaused) picoGame.setPaused(true);
+        } else if (activeMinigame.role === "seeker") showToast("Hider tagged: " + (data.name || "Player"));
+      }
+    } else if (data.event === "arena_eliminated") {
+      const outId = String((data.data || {}).player || data.id);
+      if (activeMinigame && activeMinigame.type === "spleef") {
+        activeMinigame.eliminatedPlayers = activeMinigame.eliminatedPlayers || new Set();
+        activeMinigame.eliminatedPlayers.add(outId);
+        if (outId === String(myId)) {
+          showToast("You fell! You are out of this Spleef round.");
+          if (picoGame && picoGame.setPaused) picoGame.setPaused(true);
+        } else showToast("A player fell from the Spleef arena.");
+      }
+    } else if (data.event === "player_eliminated") {
+      const result = data.data || {};
+      if (activeMinigame && activeMinigame.type === "pvp" && String(result.killer) === String(myId)) {
+        activeMinigame.kills = (activeMinigame.kills||0)+1;
+        showToast("Elimination! Total kills: "+activeMinigame.kills);
+      }
+    }
+    window.dispatchEvent(new CustomEvent("picocraft:match-event", {detail:data}));
+  } else if (data.t === "match_state") {
+    receiveMatchPlayerState(data);
+    window.dispatchEvent(new CustomEvent("picocraft:match-state", {detail:data}));
+  }
+}
+
+// Keep the Pico authoritative for room/lobby metadata. Send a small player
+// heartbeat, not world meshes or full chunk data, to protect its RAM/bandwidth.
+setInterval(() => {
+  if (!roomCode || !roomMatchActive || !picoGame || !socket || socket.readyState !== 1) return;
+  const now = Date.now();
+  if (now - roomStateTick < 180) return;
+  roomStateTick = now;
+  const s = picoGame.getState && picoGame.getState();
+  if (s && s.player) sendRoom({t:"match_state", p:{
+    x:+s.player.x.toFixed(2), y:+s.player.y.toFixed(2), z:+s.player.z.toFixed(2),
+    yaw:+(s.player.yaw||0).toFixed(3), pitch:+(s.player.pitch||0).toFixed(3),
+    health:s.health, hunger:s.hunger, dead:!!s.dead,
+    selected:Number(s.selectedSlot)||0,
+    held:s.inventory && s.inventory[s.selectedSlot] ? Number(s.inventory[s.selectedSlot].id)||0 : 0,
+    offhand:s.offhand ? Number(s.offhand.id)||0 : 0,
+    team:activeMinigame && activeMinigame.type === "bedwars" ? Number(activeMinigame.teamIndex)||0 :
+      activeMinigame && activeMinigame.type === "hide_seek" ? (activeMinigame.role === "seeker" ? 1 : 0) : -1
+  }});
+}, 180);
+
+// Normal-world multiplayer: send compact 3D transforms at a measured 6-7 Hz.
+// This limits traffic as the Windows host supports up to eight players.
+setInterval(() => {
+  if (!worldRoomCode || !picoGame || !socket || socket.readyState !== 1) return;
+  const now = Date.now();
+  if (now - worldPositionTick < 150) return;
+  worldPositionTick = now;
+  const s = picoGame.getState && picoGame.getState();
+  if (!s || !s.player) return;
+  const selected = Math.max(0, Math.min(8, Number(s.selectedSlot) || 0));
+  const held = s.inventory && s.inventory[selected] ? Number(s.inventory[selected].id) || 0 : 0;
+  sendRoom({t:"pos3d", p:{
+    x:+s.player.x.toFixed(2), y:+s.player.y.toFixed(2), z:+s.player.z.toFixed(2),
+    yaw:+(s.player.yaw||0).toFixed(3), pitch:+(s.player.pitch||0).toFixed(3),
+    health:Number(s.health)||0, hunger:Number(s.hunger)||0, dead:!!s.dead,
+    selected, held, offhand:s.offhand && Number(s.offhand.id)||0, worldTime:Number(s.worldTime)||0
+  }});
+}, 150);
+
+// =====================================================
+// MULTIPLAYER POSITION BOARD
+// =====================================================
+
+const board = $("networkBoard");
+const boardContext = board.getContext("2d");
+
+let socket = null;
+let boardActive = false;
+let boardAnimation = false;
+let myId = null;
+
+const players = {};
+try {
+  const savedPlayerName = localStorage.getItem("picocraft-player-name");
+  if (savedPlayerName && $("playerName")) $("playerName").value = savedPlayerName.slice(0,16);
+} catch (_) {}
+
+function getPlayerSkin() {
+  const allowed = ["classic","forest","ember","ocean","violet","monochrome"];
+  const value = $("playerSkin") ? $("playerSkin").value : "classic";
+  return allowed.includes(value) ? value : "classic";
+}
+try {
+  const storedSkin = localStorage.getItem("picocraft-player-skin");
+  if (storedSkin && $("playerSkin")) $("playerSkin").value = storedSkin;
+} catch (_) {}
+if ($("playerSkin")) $("playerSkin").addEventListener("change", () => {
+  try { localStorage.setItem("picocraft-player-skin", getPlayerSkin()); } catch (_) {}
+  if (socket && socket.readyState === 1) sendRoom({t:"hello", n:$("playerName").value, skin:getPlayerSkin()});
+});
+async function copyRoomCodeFrom(inputId) {
+  const field = $(inputId), value = field && field.value.trim().toUpperCase();
+  if (!value) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
+    else {
+      const temporary = document.createElement("textarea");
+      temporary.value = value; temporary.style.position="fixed"; temporary.style.opacity="0";
+      document.body.appendChild(temporary); temporary.select(); document.execCommand("copy"); temporary.remove();
+    }
+    showToast("Room code copied: "+value);
+  } catch (_) { showToast("Select and copy the room code manually."); }
+}
+$("copyWorldRoomCode").addEventListener("click", () => copyRoomCodeFrom("worldRoomCode"));
+$("copyMiniRoomCode").addEventListener("click", () => copyRoomCodeFrom("miniRoomCode"));
+
+function connectMultiplayer() {
+  if (socket && socket.readyState < 2) return;
+
+  const name =
+    $("playerName").value.trim().replace(/[<>]/g, "").slice(0, 16) || "Player";
+
+  $("playerName").value = name;
+  try { localStorage.setItem("picocraft-player-name", name); } catch (_) {}
+
+  const address = $("serverAddress").value.trim();
+
+  const protocol =
+    location.protocol === "https:" ? "wss://" : "ws://";
+
+  const url = address
+    ? protocol + address.replace(/^wss?:\/\//, "") + "/ws"
+    : protocol + location.host + "/ws";
+
+  $("multiStatus").textContent = "Connecting...";
+
+  try {
+    const connection = new WebSocket(url);
+
+    socket = connection;
+
+    connection.onopen = () => {
+      if (socket === connection) {
+        $("multiStatus").textContent = "Connected to PicoCraft";
+        connection.send(JSON.stringify({t:"hello", n:name, skin:getPlayerSkin()}));
+      }
+    };
+
+    connection.onmessage = event => {
+      if (socket !== connection) return;
+
+      let data;
+
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+
+      if (data.t === "hi") {
+        myId = data.id;
+      } else if ((data.t && data.t.indexOf("room_") === 0) || ["match_start","match_event","match_state","world_start","world_snapshot","player_update","block_set","world_left","world_time","world_hit","item_drop","item_pickup","item_pickup_denied"].includes(data.t)) {
+        handleRoomMessage(data);
+      } else if (data.t === "bye") {
+        delete players[data.id];
+        remoteWorldPlayers = remoteWorldPlayers.filter(p => String(p.id) !== String(data.id));
+        if (picoGame && picoGame.setRemotePlayers) picoGame.setRemotePlayers(remoteWorldPlayers);
+      } else if (data.t === "pos") {
+        players[data.id] = data;
+      } else if (data.t === "full") {
+        $("multiStatus").textContent = "Server is full.";
+      }
+    };
+
+    connection.onerror = () => {
+      if (socket === connection) {
+        $("multiStatus").textContent =
+          "Connection error. Check your server.";
+      }
+    };
+
+    connection.onclose = () => {
+      if (socket === connection) {
+        $("multiStatus").textContent = "Disconnected";
+      }
+    };
+
+  } catch (error) {
+    $("multiStatus").textContent =
+      "Could not connect: " + error.message;
+  }
+}
+
+$("connectServer").addEventListener(
+  "click",
+  connectMultiplayer
+);
+
+function sendBoardPosition(event) {
+  if (!worldRoomCode || !socket || socket.readyState !== 1) return;
+
+  const rect = board.getBoundingClientRect();
+
+  const point = event.touches
+    ? event.touches[0]
+    : event;
+
+  const x = Math.round(
+    (point.clientX - rect.left) * board.width / rect.width
+  );
+
+  const y = Math.round(
+    (point.clientY - rect.top) * board.height / rect.height
+  );
+
+  const data = {
+    t: "pos",
+    id: myId,
+    x,
+    y,
+    n: $("playerName").value.trim().slice(0,16) || "Player"
+  };
+
+  if (myId !== null) {
+    players[myId] = data;
+  }
+
+  socket.send(JSON.stringify(data));
+}
+
+board.addEventListener("pointermove", sendBoardPosition);
+
+board.addEventListener("pointerdown", event => {
+  board.setPointerCapture(event.pointerId);
+  sendBoardPosition(event);
+});
+
+function drawBoard() {
+  if (currentScreen !== "multiScreen") {
+    boardAnimation = false;
+    return;
+  }
+
+  boardContext.clearRect(
+    0, 0, board.width, board.height
+  );
+
+  boardContext.font = "12px Arial";
+
+  let count = 0;
+
+  for (const id in players) {
+    const player = players[id];
+
+    count++;
+
+    boardContext.fillStyle =
+      String(id) === String(myId)
+        ? "#a4e477"
+        : `hsl(${Number(id) * 70 % 360},80%,65%)`;
+
+    boardContext.fillRect(
+      player.x - 6,
+      player.y - 6,
+      12,
+      12
+    );
+
+    if (player.n) {
+      boardContext.fillStyle = "#fff";
+      boardContext.fillText(
+        player.n,
+        player.x + 9,
+        player.y + 4
+      );
+    }
+  }
+
+  $("playerCount").textContent =
+    count + " player" + (count === 1 ? "" : "s");
+
+  requestAnimationFrame(drawBoard);
+}
+
+function startBoard() {
+  if (!boardAnimation) {
+    boardAnimation = true;
+    requestAnimationFrame(drawBoard);
+  }
+}
+
+// =====================================================
+// CLEANUP
+// =====================================================
+
+// Persist the current world as soon as the tab is backgrounded. The engine's
+// save() writes a localStorage snapshot before its first asynchronous wait.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden" && picoGame) {
+    picoGame.save().catch(() => {});
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  if (picoGame) {
+    picoGame.save().catch(() => {});
+  }
+
+  if (socket) {
+    socket.close();
+  }
+});
+
+</script>
+</body>
+</html>

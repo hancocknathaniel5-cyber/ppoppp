@@ -1,0 +1,41 @@
+PICOCRAFT 4.5.0 STABILITY HOTFIX 1 VALIDATION
+============================================
+
+PASS
+- node --check engine.js
+- node --check for the inline JavaScript in index.html
+- Python compile check for win.py
+- Block IDs 0-130: 131 unique IDs, no gaps
+- Block atlas padding loop covers IDs 1-130
+- Chunk index maps Y=-100 to index 0 and Y=60 to index 41,215
+  within a 41,216-entry chunk array
+- Windows host started successfully on a local test port
+- /api/status smoke test returned:
+  version = 4.5.0-stability-hotfix1
+  max_block_id = 130
+  min_world_y = -100
+  max_world_y = 60
+  api_version = 3
+- Host source has no remaining old Y=0..47 or block-ID<=115 validation guards
+- Source check confirms the 350-block lifetime water cap was removed
+- Water frontier checks and block changes are limited per simulation tick
+- Source check confirms mesh generation is sliced across animation frames
+- Collision, raycast, footsteps, animals and water-sampling paths use loaded-chunk reads
+- Block placement rejects unloaded targets rather than forcing chunk generation
+- Non-solid decorations, liquids and partial beds no longer occlude full block faces
+- Existing block IDs 1-115 retained; new IDs 116-130 added
+
+NOT RUN
+- Full browser/WebGL gameplay and visual rendering test
+- Ground collision gameplay test in a real browser
+- Live browser water-flow test
+- Multiplayer sync test with multiple browser clients
+- Android/iOS touchscreen test
+- Physical Raspberry Pi Pico 2 W test
+
+KNOWN LIMITATIONS
+- Water flow is bounded per tick and only simulates in loaded chunks within 36 blocks of the player.
+- Flowing water uses a bounded frontier queue (1,600 entries), 32 checks and 4 changes per 0.25-second simulation tick.
+- Surface water flow is not a complete fluid solver.
+- The broader feature list documented in the 4.5.0 README is not all included yet.
+- The uploaded 4.4.0 source archive did not contain Nether implementation code.

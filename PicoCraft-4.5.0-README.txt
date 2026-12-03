@@ -1,0 +1,138 @@
+PICOCRAFT 4.5.0 — STABILITY HOTFIX 1
+====================================================
+
+This is a 4.5.0 development release built directly from the supplied
+PicoCraft 4.4.0 Civilization and Engineering archive.
+
+FILES
+-----
+- index.html : menu, settings, game UI and minigame interface
+- engine.js  : browser-side voxel engine, world generation, physics and rendering
+- win.py     : Windows development host and lightweight multiplayer server
+- TEST-RESULTS.txt : checks performed for this package
+
+STARTING ON WINDOWS
+-------------------
+1. Make a backup of your current PicoCraft folder and saved worlds.
+2. Extract the ZIP.
+3. Open the src folder and keep index.html, engine.js and win.py together.
+4. Run: python win.py
+5. Open the local address printed by the server (normally http://127.0.0.1:8000).
+6. After replacing files in an existing folder, hard-refresh the browser with Ctrl+F5.
+
+4.5.0 STABILITY HOTFIX 1
+------------------------
+- Fixed water simulation stopping permanently after 350 flowing-water edits.
+- Prevented underground ocean columns from acting as independent full-strength
+  sources and spreading sideways beneath the seabed.
+- Falling water now keeps a flowing state; shallow flow levels and puddles can
+  propagate through nearby loaded terrain.
+- Fixed non-solid decorations being treated as opaque, which could hide adjacent
+  block faces and make placed blocks appear to erase neighbouring geometry.
+- Removed per-frame player-overlap recovery and stopped collision / nearby-player
+  queries from synchronously generating missing chunks.
+- Chunk mesh rebuilds are resumable across frames, avoiding a single large rebuild
+  when a block is placed or changed.
+
+4.5.0 IMPLEMENTED FEATURES
+--------------------------
+WORLD HEIGHT
+- World coordinates now span Y=-100 through Y=60 (161 vertical block levels).
+- Chunk storage translates negative world Y coordinates to zero-based array indices.
+- Mining, placing, collision, saves, remote block edits and Windows-host validation
+  use the expanded vertical range.
+- The original 4.4.0 surface-height formula is retained to reduce changes to familiar
+  terrain for existing seeds. The new underground area extends below the old world.
+
+DYNAMIC WATER
+- Existing block ID 64 remains the full source-water block.
+- New IDs 116-121 represent flowing water levels 1-6.
+- New ID 122 represents the shallow puddle state.
+- Water is rendered as transparent liquid surfaces with level-dependent heights,
+  rather than six-sided opaque cubes.
+- Water can spread sideways and fall into empty spaces below.
+- When nearby blocks are removed, adjacent water cells are re-queued to check the gap.
+- Water simulation runs only against loaded chunks and has per-tick work limits to avoid
+  unbounded CPU, memory or multiplayer traffic. There is no longer a 350-block
+  lifetime stop; water can keep flowing as the player explores nearby loaded chunks.
+
+WATER AND SURFACE SUB-BIOMES
+- Larger, more consistently generated ocean regions.
+- Winding river channels and lowland lakes can be generated across climate regions.
+- Beaches are used as a sandy transition around low coastal terrain.
+- Ocean, river, lake and beach are reported as distinct sub-biome names.
+
+NEW BIOME DETAILS AND BLOCKS
+- Cherry Grove and Autumn Forest surface sub-biomes.
+- Lush Cave and Dripstone Cave accents within generated underground air pockets.
+- New block IDs 123-130:
+  Moss Block, Glow Berries, Dripstone, Pointed Dripstone, Cherry Log,
+  Cherry Leaves, Pink Petals and Autumn Leaves.
+- Glow Berries, Pointed Dripstone and Pink Petals use custom non-solid placement geometry.
+- Existing block IDs 1-115 are kept unchanged.
+
+CAMERA
+- F5 cycles between first-person, third-person rear and third-person front views.
+- F5 is intercepted by the game so it does not refresh the browser tab while playing.
+
+PHYSICS AND PERFORMANCE
+- Vertical movement uses small collision substeps to reduce floor tunnelling during falls.
+- Falling speed is capped.
+- Landing snaps the player to a clear block top, with recovery checks only after load,
+  respawn or teleport rather than on every frame.
+- Player collision, water checks, footsteps and block raycasts read already-loaded
+  chunks instead of generating terrain synchronously during movement or placement.
+- Chunk mesh rebuilding is split into 12-layer slices across frames; two mesh slices
+  are processed per frame so placing a block does not rebuild all 161 Y layers at once.
+- Border edits only invalidate already-loaded neighbouring chunks.
+- Both solid and water GPU buffers are released when chunks are evicted or the game stops.
+
+MULTIPLAYER HOST
+- Windows host reports version 4.5.0-stability-hotfix1.
+- Shared block IDs are accepted through ID 130.
+- Shared block edits accept world Y=-100..60.
+- API status includes max_block_id, min_world_y and max_world_y.
+- The existing API / WebSocket protocol version is retained.
+
+COMPATIBILITY AND IMPORTANT NOTES
+---------------------------------
+- Existing block IDs 1-115 are preserved.
+- Existing saved block edits are loaded using their absolute world coordinates; old
+  edits at Y=0..47 remain within the new world range.
+- The surface-height formula is retained, but new biome classification, cave depth,
+  vegetation and water placement can change some generated terrain details. Back up
+  worlds before updating.
+- Dynamic water is deliberately bounded: at most 1,600 frontier entries, 32
+  frontier checks per simulation tick, and 4 water changes per simulation tick
+  (the simulation tick runs every 0.25 seconds). There is no lifetime edit cap.
+  It is not a full infinite-fluid or pressure simulation.
+- Water flow operates in loaded chunks within 36 blocks of the player; it is not
+  intended to simulate the entire world while nobody is near it.
+
+FEATURES STILL PLANNED — NOT INCLUDED IN THIS BUILD
+---------------------------------------------------
+The broader 4.5.0 wishlist is tracked, but the following are not implemented in
+this package yet:
+- Sky Dimension and Deep Dimension.
+- Additional wildlife/mob species and expanded animal AI.
+- New mineshafts, desert temples, mansions and ancient-city structures with loot.
+- Fishing, enchanting, brewing, expanded farming, pets, quests and achievements.
+- Full friends list, private messaging, teams/team chat, player permissions and
+  spectator mode.
+- TNT Run and Survival Games.
+- Further Nether biomes, fortresses, bastions, mobs, resources and recipes.
+
+SOURCE ARCHIVE NOTE
+-------------------
+The uploaded 4.4.0 ZIP was inspected before editing. Its engine.js, index.html and
+win.py did not contain a Nether implementation or Nether-specific assets/strings.
+This package therefore cannot preserve or expand a Nether implementation that is
+present in a different copy of your game. If your current 4.4.0 folder contains a
+Nether that is missing from this uploaded archive, keep that folder and its backup;
+do not overwrite it with this package until the correct source version is supplied.
+
+TESTING LIMITATIONS
+-------------------
+Syntax, static source checks and the Windows host API status endpoint were checked.
+A full browser/WebGL gameplay test, multi-device multiplayer test, mobile browser
+test and physical Raspberry Pi Pico 2 W test were not performed.
