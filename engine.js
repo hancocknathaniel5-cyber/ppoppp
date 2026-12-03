@@ -3834,9 +3834,12 @@
     function setPaused(value) {
       paused = !!value;
       keys.clear();
+      activeActionPointers.clear();
+      activeActionCounts.clear();
       stopBreaking();
       placeHeld = false;
       placeQueued = false;
+      placeRequestHit = null;
       placeDelayRemaining = 0;
       if (paused && document.pointerLockElement === canvas) document.exitPointerLock();
     }
@@ -5744,7 +5747,11 @@
       listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
       listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
       listen(document, 'visibilitychange', () => {
-        if (document.hidden) { activeActionPointers.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; }
+        if (document.hidden) {
+          activeActionPointers.clear(); activeActionCounts.clear(); keys.clear();
+          stopBreaking(); placeHeld = false; placeQueued = false;
+          placeRequestHit = null; placeDelayRemaining = 0;
+        }
       });
       listen(global, 'resize', () => { canvas.width = 0; });
     }
@@ -6084,8 +6091,9 @@
       removeRemotePlayer,
       applyRemoteBlock,
       getStats: () => ({
-        fps, health, hunger, mode, renderingBackend,
-        renderer: threeRenderer ? 'Three.js r187' : renderingBackend, worldTime,
+        fps, health, hunger, mode,
+        renderingBackend: threeRendererActive ? 'Three.js WebGL2' : renderingBackend,
+        renderer: threeRendererActive ? 'Three.js r187' : renderingBackend, worldTime,
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
