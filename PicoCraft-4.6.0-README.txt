@@ -1,28 +1,30 @@
-PicoCraft 4.6.0 – Three.js Renderer (experimental integration)
-===============================================================
+PicoCraft 4.6.0 – Integrated Three.js Renderer (experimental)
+==============================================================
 
-This build adds Three.js r187 as a local, offline-capable rendering backend.
+Three.js r187 is now loaded directly by engine.js from the local ./three/
+folder. There is no separate renderer bridge module.
 
 Architecture:
 - engine.js remains responsible for world generation, collision, physics,
   blocks, inventory, saves, survival, multiplayer and mini-games.
-- three-bridge.js converts the engine's existing chunk mesh arrays into
-  Three.js BufferGeometry and renders them using the existing WebGL2 context.
-- The existing raw WebGL renderer remains the fallback when the Three.js
-  module cannot be loaded or WebGL2 is unavailable.
-- The existing held-item overlay and legacy entity/sprite passes are retained.
+- engine.js owns the Three.js renderer, camera, materials, texture atlas,
+  terrain chunk geometries, water geometries and disposal.
+- Three.js reuses the engine's existing WebGL2 context and canvas.
+- The existing raw WebGL terrain renderer remains active as a fallback and
+  during the safe handover while existing chunks are uploaded to Three.js.
+- Existing entity/sprite rendering and held-item overlays remain in the
+  current engine rendering path.
 
 Performance and compatibility:
-- Three.js requires WebGL2; WebGL1 and file:// module-loading cases fall back
-  to the built-in renderer.
-- Chunk geometry is rebuilt only when the engine completes a chunk mesh.
-- Three.js shadows are disabled in this first integration to avoid a large
-  mobile GPU and battery cost.
-- The vendored Three.js files are from official release r187 and are covered
-  by the included MIT license.
+- Three.js requires WebGL2 and local ES-module loading. If unavailable, the
+  built-in renderer remains available.
+- Three.js shadows are disabled to reduce mobile GPU and battery costs.
+- Chunk geometry is uploaded when a chunk mesh rebuild completes. Chunk
+  geometry is disposed when chunks leave the bounded world cache.
+- Three.js is vendored locally, so the game does not need a CDN connection.
 
-Important test limitation:
+Testing limitation:
 Automated CI checks JavaScript syntax, Python host compilation and source
 regression tests. It does not replace browser gameplay testing on Android,
-desktop browsers, or Raspberry Pi Pico 2 W hardware. Treat this renderer as
-an experimental first integration until those tests are completed.
+desktop browsers, or Raspberry Pi Pico 2 W hardware. This remains an
+experimental renderer integration until those tests are completed.
