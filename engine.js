@@ -143,7 +143,7 @@
       const solidGeometry = makeGeometry(positions, colors, uvs);
       const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
       if (!solidGeometry && !waterGeometry) return;
-      const entry = { solid: null, water: null };
+      const entry = { cx: chunk.cx, cz: chunk.cz, solid: null, water: null };
       if (solidGeometry) { entry.solid = new THREE.Mesh(solidGeometry, solidMaterial); chunkGroup.add(entry.solid); }
       if (waterGeometry) { entry.water = new THREE.Mesh(waterGeometry, waterMaterial); entry.water.renderOrder = 10; chunkGroup.add(entry.water); }
       chunkMeshes.set(chunk.cx + ',' + chunk.cz, entry);
@@ -167,6 +167,21 @@
       const target = frame.targetPos || [cam.x, cam.y, cam.z - 1];
       camera.position.set(cam.x, cam.y, cam.z);
       camera.lookAt(target[0], target[1], target[2]);
+
+      // Keep the Three.js renderer's visible chunks identical to the engine's
+      // circular render-distance limit, excluding cached travel-buffer chunks.
+      const playerPos = frame.playerPos || cam;
+      const chunkSize = Math.max(1, Number(frame.chunkSize) || 16);
+      const pcx = Math.floor(playerPos.x / chunkSize);
+      const pcz = Math.floor(playerPos.z / chunkSize);
+      const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);
+      for (const entry of chunkMeshes.values()) {
+        const dx = entry.cx - pcx, dz = entry.cz - pcz;
+        const visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;
+        if (entry.solid) entry.solid.visible = visible;
+        if (entry.water) entry.water.visible = visible;
+      }
+
       const sky = frame.fogColor || frame.skyMix || [0.34, 0.52, 0.66];
       fog.color.setRGB(sky[0], sky[1], sky[2]);
       fog.near = Math.max(0, Number(frame.fogStart) || 0);
