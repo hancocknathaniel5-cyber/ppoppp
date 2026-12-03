@@ -106,11 +106,23 @@ class EngineRegressionChecks(unittest.TestCase):
             self.assertIn(f'id="{control}"', page)
 
 
-    def test_placement_uses_press_time_target_and_loads_edge_chunk(self):
+    def test_placement_uses_press_time_target_without_sync_chunk_generation(self):
         self.assertIn("let placeRequestHit = null;", ENGINE)
         self.assertIn("placeRequestHit = raycast(MAX_RAY_DISTANCE);", ENGINE)
         self.assertIn("placeBlockNow(queuedHit);", ENGINE)
-        self.assertIn("if (!targetChunk) targetChunk = getChunk(", ENGINE)
+        self.assertIn("if (!targetChunk) { showMessage('That area is still loading'); return; }", ENGINE)
+        self.assertNotIn("targetChunk = getChunk(", ENGINE)
+
+    def test_both_modes_start_empty_and_saved_hotbars_are_cleared(self):
+        self.assertIn("Both modes start with an empty inventory and hotbar.", ENGINE)
+        self.assertIn("function clearPlayerInventory()", ENGINE)
+        self.assertIn("clearPlayerInventory();", ENGINE)
+        self.assertNotIn("const startInventory =", ENGINE)
+        self.assertNotIn("data.inventory.slice(0, 36)", ENGINE)
+
+    def test_creative_empty_hand_cannot_place_catalogue_fallback(self):
+        self.assertIn("const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;", ENGINE)
+        self.assertNotIn("itemSlots[selectedSlot]", ENGINE)
 
     def test_touch_hold_actions_survive_until_last_pointer_release(self):
         self.assertIn("const activeActionCounts = new Map();", ENGINE)
