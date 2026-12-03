@@ -58,8 +58,20 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5", ENGINE)
         self.assertIn("let meshBudget = 1;", ENGINE)
 
-    def test_engine_version_reflects_performance_work(self):
-        self.assertIn("4.5.1-physics-performance", ENGINE)
+    def test_engine_version_reflects_three_renderer_release(self):
+        self.assertIn("4.6.0-three-renderer", ENGINE)
+
+    def test_three_bridge_uses_shared_webgl2_context_and_chunk_meshes(self):
+        self.assertIn("createThreeBridge", ENGINE)
+        self.assertIn("threeBridge.syncChunkMesh(", ENGINE)
+        self.assertIn("threeBridge.renderFrame(", ENGINE)
+        self.assertIn("context: gl", ENGINE)
+        self.assertIn("renderer.resetState()", (ROOT / "three-bridge.js").read_text(encoding="utf-8"))
+
+    def test_three_renderer_is_local_and_keeps_fallback_loader(self):
+        self.assertIn("import('./three-bridge.js')", (ROOT / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("using built-in renderer", (ROOT / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("three.module.js", (ROOT / "three-bridge.js").read_text(encoding="utf-8"))
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)

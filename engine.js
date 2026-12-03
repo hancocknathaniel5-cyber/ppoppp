@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.5.1-physics-performance';
+  const VERSION = '4.6.0-three-renderer';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1208,6 +1208,20 @@
     const blockAtlasAssets = createBlockAtlas(gl);
     const blockAtlas = blockAtlasAssets.texture;
     const blockAtlasCanvas = blockAtlasAssets.canvas;
+    // Three.js is an optional renderer backend. It shares the engine's WebGL2
+    // context, so the existing canvas and input/UI layers remain unchanged.
+    let threeBridge = null;
+    if (isWebGL2 && global.PicoCraftThree && typeof global.PicoCraftThree.createThreeBridge === 'function') {
+      try {
+        threeBridge = global.PicoCraftThree.createThreeBridge({
+          canvas, context: gl, atlasCanvas: blockAtlasCanvas,
+          textureFilter, renderScale
+        });
+      } catch (error) {
+        console.warn('[PicoCraft] Three.js renderer unavailable; using built-in WebGL renderer.', error);
+        threeBridge = null;
+      }
+    }
     function applyBlockTextureFilter(nextFilter) {
       gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
       if (isWebGL2 && nextFilter === 'enhanced') {
@@ -2204,6 +2218,15 @@
         chunk.meshBuild = null;
         chunk.needsMesh = true;
         return false;
+      }
+
+      if (threeBridge) {
+        threeBridge.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+        chunk.vertexCount = positions.length / 3;
+        chunk.waterVertexCount = waterPositions.length / 3;
+        chunk.meshBuild = null;
+        chunk.needsMesh = false;
+        return true;
       }
 
       if (!chunk.buffer) chunk.buffer = gl.createBuffer();
@@ -5067,6 +5090,26 @@
       const mvp = mat4Multiply(projection, view);
       currentMVP = mvp;
 
+      if (threeBridge) {
+        threeBridge.renderFrame({
+          width: canvas.width,
+          height: canvas.height,
+          fov: fieldOfView,
+          camPos: renderCamera,
+          targetPos: targetPoint,
+          playerPos: player,
+          skyMix,
+          fogColor: activeFogColor,
+          fogStart: activeFogStart,
+          fogEnd: activeFogEnd,
+          worldTime,
+          daylight,
+          renderDistance,
+          chunkSize: CHUNK_SIZE,
+          breakTarget: breakHeld ? breakTarget : null
+        });
+      }
+
       gl.useProgram(program);
       gl.uniformMatrix4fv(uniformMVP, false, mvp);
       gl.activeTexture(gl.TEXTURE0);
@@ -5090,13 +5133,15 @@
       for (const chunk of chunks.values()) {
         const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
         if (dx * dx + dz * dz <= renderDistance * renderDistance + 2 &&
-            ((chunk.buffer && chunk.vertexCount) || (chunk.waterBuffer && chunk.waterVertexCount))) visible.push(chunk);
+            ((threeBridge && (chunk.vertexCount || chunk.waterVertexCount)) ||
+             (chunk.buffer && chunk.vertexCount) || (chunk.waterBuffer && chunk.waterVertexCount))) visible.push(chunk);
       }
       visible.sort((a, b) => {
         const da = (a.cx - pcx) ** 2 + (a.cz - pcz) ** 2;
         const db = (b.cx - pcx) ** 2 + (b.cz - pcz) ** 2;
         return da - db;
       });
+      if (!threeBridge) {
       gl.uniform1f(uniformMaterialAlpha, 1.0);
       gl.disable(gl.BLEND);
       for (const chunk of visible) {
@@ -5127,6 +5172,13 @@
         gl.depthMask(true);
         gl.disable(gl.BLEND);
       }
+      }
+      // Three.js and the legacy sprite renderer share one WebGL2 context.
+      // Re-establish the raw GL state required by the existing entity passes.
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
       gl.uniform1f(uniformMaterialAlpha, 1.0);
       renderLocalAvatar();
       renderRemotePlayers();
@@ -5680,6 +5732,10 @@
       if (uiRoot && uiRoot.parentNode) uiRoot.parentNode.removeChild(uiRoot);
       const defaultStyle = document.getElementById('pc-engine-default-style');
       if (defaultStyle) defaultStyle.remove();
+      if (threeBridge) {
+        try { threeBridge.dispose(); } catch (_) {}
+        threeBridge = null;
+      }
       if (program) gl.deleteProgram(program);
     }
 
@@ -5707,7 +5763,8 @@
       removeRemotePlayer,
       applyRemoteBlock,
       getStats: () => ({
-        fps, health, hunger, mode, renderingBackend, worldTime,
+        fps, health, hunger, mode, renderingBackend,
+        renderer: threeBridge ? 'Three.js r187' : renderingBackend, worldTime,
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),

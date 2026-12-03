@@ -1,0 +1,28 @@
+PicoCraft 4.6.0 – Three.js Renderer (experimental integration)
+===============================================================
+
+This build adds Three.js r187 as a local, offline-capable rendering backend.
+
+Architecture:
+- engine.js remains responsible for world generation, collision, physics,
+  blocks, inventory, saves, survival, multiplayer and mini-games.
+- three-bridge.js converts the engine's existing chunk mesh arrays into
+  Three.js BufferGeometry and renders them using the existing WebGL2 context.
+- The existing raw WebGL renderer remains the fallback when the Three.js
+  module cannot be loaded or WebGL2 is unavailable.
+- The existing held-item overlay and legacy entity/sprite passes are retained.
+
+Performance and compatibility:
+- Three.js requires WebGL2; WebGL1 and file:// module-loading cases fall back
+  to the built-in renderer.
+- Chunk geometry is rebuilt only when the engine completes a chunk mesh.
+- Three.js shadows are disabled in this first integration to avoid a large
+  mobile GPU and battery cost.
+- The vendored Three.js files are from official release r187 and are covered
+  by the included MIT license.
+
+Important test limitation:
+Automated CI checks JavaScript syntax, Python host compilation and source
+regression tests. It does not replace browser gameplay testing on Android,
+desktop browsers, or Raspberry Pi Pico 2 W hardware. Treat this renderer as
+an experimental first integration until those tests are completed.
