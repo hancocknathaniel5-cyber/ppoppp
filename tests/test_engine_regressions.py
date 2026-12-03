@@ -4,6 +4,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
+PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
 HOST = (ROOT / "win.py").read_text(encoding="utf-8")
 
 
@@ -59,7 +60,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("let meshBudget = 1;", ENGINE)
 
     def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.6.0-integrated-three-engine", ENGINE)
+        self.assertIn("4.6.1-touch-shader-stability", ENGINE)
 
     def test_three_renderer_is_integrated_directly_into_engine(self):
         self.assertIn("function createThreeRenderer(THREE", ENGINE)
@@ -96,13 +97,33 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("listen(document, 'visibilitychange'", ENGINE)
 
     def test_three_shader_effects_are_independently_configurable(self):
-        for key in ["waterWaves", "waterShimmer", "colorGrading", "warmLighting"]:
+        for key in ["waterWaves", "waterShimmer", "colorGrading", "warmLighting", "terrainDither", "waterTint"]:
             self.assertIn(key, ENGINE)
         self.assertIn("function setEffects(", ENGINE)
         self.assertIn("shaderEffects: { ...shaderEffectsState }", ENGINE)
         page = (ROOT / "index.html").read_text(encoding="utf-8")
-        for control in ["shaderWaterWaves", "shaderWaterShimmer", "shaderColorGrading", "shaderWarmLighting"]:
+        for control in ["shaderWaterWaves", "shaderWaterShimmer", "shaderColorGrading", "shaderWarmLighting", "shaderTerrainDither", "shaderWaterTint"]:
             self.assertIn(f'id="{control}"', page)
+
+
+    def test_placement_uses_press_time_target_and_loads_edge_chunk(self):
+        self.assertIn("let placeRequestHit = null;", ENGINE)
+        self.assertIn("placeRequestHit = raycast(MAX_RAY_DISTANCE);", ENGINE)
+        self.assertIn("placeBlockNow(queuedHit);", ENGINE)
+        self.assertIn("if (!targetChunk) targetChunk = getChunk(", ENGINE)
+
+    def test_touch_hold_actions_survive_until_last_pointer_release(self):
+        self.assertIn("const activeActionCounts = new Map();", ENGINE)
+        self.assertIn("activeActionCounts.set(action, remaining - 1);", ENGINE)
+        self.assertIn("activeActionCounts.clear();", ENGINE)
+
+    def test_extra_shader_effects_are_available_and_disableable(self):
+        self.assertIn("uPcDither", ENGINE)
+        self.assertIn("uPcWaterTint", ENGINE)
+        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", ENGINE)
+        self.assertIn("forceSinglePass: true", ENGINE)
+        for control in ["shaderTerrainDither", "shaderWaterTint"]:
+            self.assertIn(f'id="{control}"', PAGE)
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
