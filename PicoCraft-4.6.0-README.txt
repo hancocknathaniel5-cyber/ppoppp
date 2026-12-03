@@ -1,30 +1,41 @@
 PicoCraft 4.6.0 – Integrated Three.js Renderer (experimental)
 ==============================================================
 
-Three.js r187 is now loaded directly by engine.js from the local ./three/
+Three.js r187 is loaded directly by engine.js from the local ./three/
 folder. There is no separate renderer bridge module.
 
-Architecture:
-- engine.js remains responsible for world generation, collision, physics,
-  blocks, inventory, saves, survival, multiplayer and mini-games.
-- engine.js owns the Three.js renderer, camera, materials, texture atlas,
-  terrain chunk geometries, water geometries and disposal.
-- Three.js reuses the engine's existing WebGL2 context and canvas.
-- The existing raw WebGL terrain renderer remains active as a fallback and
-  during the safe handover while existing chunks are uploaded to Three.js.
-- Existing entity/sprite rendering and held-item overlays remain in the
-  current engine rendering path.
+Renderer architecture:
+- engine.js retains world generation, collision, physics, block interaction,
+  inventory, crafting, saves, survival, multiplayer and mini-game logic.
+- Three.js shares the existing WebGL2 canvas/context for chunk terrain and water.
+- The original WebGL path remains the fallback and is used during handover.
+- Chunk meshes are disposed when chunks leave the bounded cache.
+- The legacy entity, player and held-item rendering passes remain in engine.js.
 
-Performance and compatibility:
-- Three.js requires WebGL2 and local ES-module loading. If unavailable, the
-  built-in renderer remains available.
-- Three.js shadows are disabled to reduce mobile GPU and battery costs.
-- Chunk geometry is uploaded when a chunk mesh rebuild completes. Chunk
-  geometry is disposed when chunks leave the bounded world cache.
-- Three.js is vendored locally, so the game does not need a CDN connection.
+Interaction and stability updates:
+- Voxel picking now uses direction-aware DDA traversal and face normals.
+- Simultaneous grid-boundary crossings are stepped together to avoid selecting
+  blocks that a ray only grazes at an edge.
+- Beds use a smaller hit box and return the actual face normal for placement.
+- Touch buttons retain pointer capture and no longer cancel actions just
+  because a finger drifts outside a button; blur and tab hiding release inputs.
 
-Testing limitation:
-Automated CI checks JavaScript syntax, Python host compilation and source
-regression tests. It does not replace browser gameplay testing on Android,
-desktop browsers, or Raspberry Pi Pico 2 W hardware. This remains an
-experimental renderer integration until those tests are completed.
+Shader controls:
+- Animated water vertex ripples.
+- Water surface shimmer.
+- Terrain colour grading and contrast.
+- Warm daylight tint.
+Each effect can be switched independently in Settings > Graphics. These are
+small material shader changes rather than a multi-pass post-processing chain,
+which avoids the extra render targets and bandwidth of a full EffectComposer.
+
+Performance:
+- No real-time shadow maps are enabled by default.
+- Effects run on the client GPU; Pico 2 W continues to host/synchronise the game.
+- Render scale, chunk work budgets and render distance remain bounded.
+
+Validation limitations:
+GitHub Actions checks JavaScript syntax, Python host compilation, source
+regressions and ZIP packaging. It does not replace browser gameplay testing on
+Android/desktop or physical Raspberry Pi Pico 2 W hardware. This renderer is
+still experimental until those tests are completed.
