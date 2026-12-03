@@ -2228,6 +2228,20 @@ body[data-theme="sunset"] {
         </div>
         <input type="checkbox" id="shaderWarmLighting" checked>
       </div>
+      <div class="setting">
+        <div>
+          <strong>Terrain dithering shader</strong>
+          <small>Very subtle pixel-level dithering to soften colour banding.</small>
+        </div>
+        <input type="checkbox" id="shaderTerrainDither" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Water tint shader</strong>
+          <small>Add a cool blue-green tint to water surfaces.</small>
+        </div>
+        <input type="checkbox" id="shaderWaterTint" checked>
+      </div>
 
       <div class="setting">
         <div>
@@ -2622,6 +2636,8 @@ function startGame(gameOptions = null) {
         waterShimmer: savedGameSettings.shaderWaterShimmer !== false,
         colorGrading: savedGameSettings.shaderColorGrading !== false,
         warmLighting: savedGameSettings.shaderWarmLighting !== false,
+        terrainDither: savedGameSettings.shaderTerrainDither !== false,
+        waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
         playerCombat: true,
         onPlayerAttack: attack => {
@@ -3716,6 +3732,8 @@ function loadSettings() {
     $("shaderWaterShimmer").checked = saved.shaderWaterShimmer !== false;
     $("shaderColorGrading").checked = saved.shaderColorGrading !== false;
     $("shaderWarmLighting").checked = saved.shaderWarmLighting !== false;
+    $("shaderTerrainDither").checked = saved.shaderTerrainDither !== false;
+    $("shaderWaterTint").checked = saved.shaderWaterTint !== false;
   } catch (error) {
     console.warn("Could not load GUI settings:", error);
   }
@@ -3741,7 +3759,9 @@ function saveSettings() {
     shaderWaterWaves: $("shaderWaterWaves").checked,
     shaderWaterShimmer: $("shaderWaterShimmer").checked,
     shaderColorGrading: $("shaderColorGrading").checked,
-    shaderWarmLighting: $("shaderWarmLighting").checked
+    shaderWarmLighting: $("shaderWarmLighting").checked,
+    shaderTerrainDither: $("shaderTerrainDither").checked,
+    shaderWaterTint: $("shaderWaterTint").checked
   };
 
   try {
@@ -3791,7 +3811,9 @@ function applySettings() {
       waterWaves: $("shaderWaterWaves").checked,
       waterShimmer: $("shaderWaterShimmer").checked,
       colorGrading: $("shaderColorGrading").checked,
-      warmLighting: $("shaderWarmLighting").checked
+      warmLighting: $("shaderWarmLighting").checked,
+      terrainDither: $("shaderTerrainDither").checked,
+      waterTint: $("shaderWaterTint").checked
     });
   }
 }
@@ -3813,7 +3835,9 @@ function applySettings() {
   "shaderWaterWaves",
   "shaderWaterShimmer",
   "shaderColorGrading",
-  "shaderWarmLighting"
+  "shaderWarmLighting",
+  "shaderTerrainDither",
+  "shaderWaterTint"
 ].forEach(id => {
   $(id).addEventListener("change", saveSettings);
   $(id).addEventListener("input", () => {
@@ -3839,6 +3863,8 @@ $("resetSettings").addEventListener("click", () => {
   $("shaderWaterShimmer").checked = true;
   $("shaderColorGrading").checked = true;
   $("shaderWarmLighting").checked = true;
+  $("shaderTerrainDither").checked = true;
+  $("shaderWaterTint").checked = true;
 
   saveSettings();
   showToast("Settings reset.");
