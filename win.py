@@ -334,8 +334,8 @@ def process_message(pid, data):
                     "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                     "dead": bool(p.get("dead", False)),
                     "selected": max(0, min(8, int(p.get("selected", 0)))),
-                    "held": max(0, min(73, int(p.get("held", 0)))),
-                    "offhand": max(0, min(73, int(p.get("offhand", 0))))
+                    "held": max(0, min(130, int(p.get("held", 0)))),
+                    "offhand": max(0, min(130, int(p.get("offhand", 0))))
                 }
             except (TypeError, ValueError):
                 return
@@ -499,8 +499,8 @@ def process_message(pid, data):
                         "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                         "dead": bool(p.get("dead", False)),
                         "selected": max(0, min(8, int(p.get("selected", 0)))),
-                        "held": max(0, min(73, int(p.get("held", 0)))),
-                        "offhand": max(0, min(73, int(p.get("offhand", 0)))),
+                        "held": max(0, min(130, int(p.get("held", 0)))),
+                        "offhand": max(0, min(130, int(p.get("offhand", 0)))),
                         "team": max(-1, min(1, int(p.get("team", -1))))
                     }
                 }
