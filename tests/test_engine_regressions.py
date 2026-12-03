@@ -212,5 +212,10 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('id="debugButton"', PAGE)
         self.assertIn('$("debugButton").addEventListener("click"', PAGE)
 
+    def test_stability_build_packages_current_release_notes(self):
+        workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("PicoCraft-4.6.2-README.txt", workflow)
+        self.assertIn("PicoCraft-4.6.2-stability-diagnostics.zip", workflow)
+
 if __name__ == "__main__":
     unittest.main()
