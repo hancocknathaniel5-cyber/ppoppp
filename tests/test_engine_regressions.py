@@ -63,8 +63,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
-        self.assertIn("WORLD_MIN_Y", HOST)
-        self.assertIn("WORLD_MAX_Y", HOST)
+        self.assertIn('"min_world_y": -100', HOST)
+        self.assertIn('"max_world_y": 60', HOST)
 
     def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
         self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
