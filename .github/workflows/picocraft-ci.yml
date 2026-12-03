@@ -6,6 +6,10 @@ on:
       - main
       - "fix/**"
       - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - "fix/**"
   workflow_dispatch:
 
 jobs:
