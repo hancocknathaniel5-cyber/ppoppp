@@ -69,6 +69,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
         self.assertIn("renderer.resetState()", ENGINE)
         self.assertIn("if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);", ENGINE)
+        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", ENGINE)
+        self.assertIn("entry.solid.visible = visible", ENGINE)
         self.assertNotIn("threeBridge", ENGINE)
 
     def test_separate_bridge_script_is_removed_from_page(self):
