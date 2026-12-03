@@ -53,6 +53,22 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("WORLD_MIN_Y", HOST)
         self.assertIn("WORLD_MAX_Y", HOST)
 
+    def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
+        self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
+        self.assertIn("send_queue.put_nowait(packet)", HOST)
+        self.assertIn("def websocket_sender(", HOST)
+        self.assertIn("sender.start()", HOST)
+        self.assertIn("except queue.Full:", HOST)
+
+    def test_slow_client_queue_is_bounded_and_disconnectable(self):
+        self.assertIn('queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)', HOST)
+        self.assertIn("if not info or not ws_send(info[\"sock\"]", HOST)
+        self.assertIn("dead.append(pid)", HOST)
+
+    def test_newer_block_ids_can_be_shown_in_held_and_offhand_slots(self):
+        self.assertEqual(HOST.count('min(130, int(p.get("held", 0)))'), 2)
+        self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
