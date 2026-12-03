@@ -48,6 +48,19 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("WORLD_MIN_Y = -100", ENGINE)
         self.assertIn("WORLD_MAX_Y = 60", ENGINE)
 
+    def test_chunk_work_adapts_to_recent_frame_time(self):
+        self.assertIn("let chunkWorkScale = 1;", ENGINE)
+        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;", ENGINE)
+
+    def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 10;", ENGINE)
+        self.assertIn("chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5", ENGINE)
+        self.assertIn("let meshBudget = 1;", ENGINE)
+
+    def test_engine_version_reflects_performance_work(self):
+        self.assertIn("4.5.1-physics-performance", ENGINE)
+
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
         self.assertIn("WORLD_MIN_Y", HOST)
