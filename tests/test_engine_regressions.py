@@ -136,6 +136,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("listen(document, 'visibilitychange'", ENGINE)
         self.assertIn("placeQueued = false;", ENGINE)
 
+
+    def test_torches_can_be_targeted_for_mining(self):
+        self.assertIn("if (id && !isWaterBlock(id))", ENGINE)
+        self.assertNotIn("id !== 12 && !isWaterBlock(id)", ENGINE)
+
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
         self.assertIn('"min_world_y": -100', HOST)
