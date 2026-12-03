@@ -60,7 +60,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("let meshBudget = 1;", ENGINE)
 
     def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.6.1-touch-shader-stability", ENGINE)
+        self.assertIn("4.6.2-stability-diagnostics", ENGINE)
 
     def test_three_renderer_is_integrated_directly_into_engine(self):
         self.assertIn("function createThreeRenderer(THREE", ENGINE)
