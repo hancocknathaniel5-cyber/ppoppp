@@ -125,6 +125,17 @@ class EngineRegressionChecks(unittest.TestCase):
         for control in ["shaderTerrainDither", "shaderWaterTint"]:
             self.assertIn(f'id="{control}"', PAGE)
 
+
+    def test_three_renderer_handover_ignores_cached_offscreen_chunks(self):
+        self.assertIn("const inActiveView = dx * dx + dz * dz <= renderDistance * renderDistance + 2;", ENGINE)
+        self.assertIn("if (inActiveView && (chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced)", ENGINE)
+
+    def test_pause_and_visibility_cancel_queued_touch_actions(self):
+        self.assertIn("placeRequestHit = null;", ENGINE)
+        self.assertIn("activeActionPointers.clear(); activeActionCounts.clear();", ENGINE)
+        self.assertIn("listen(document, 'visibilitychange'", ENGINE)
+        self.assertIn("placeQueued = false;", ENGINE)
+
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
         self.assertIn('"min_world_y": -100', HOST)
