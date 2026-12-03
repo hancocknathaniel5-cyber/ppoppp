@@ -1,41 +1,30 @@
-PicoCraft 4.6.0 – Integrated Three.js Renderer (experimental)
-==============================================================
+PicoCraft 4.6.1 – Touch, Placement, Shader and Renderer Stability Patch
+=======================================================================
 
-Three.js r187 is loaded directly by engine.js from the local ./three/
-folder. There is no separate renderer bridge module.
+This patch continues the 4.6 integrated Three.js work.
 
-Renderer architecture:
-- engine.js retains world generation, collision, physics, block interaction,
-  inventory, crafting, saves, survival, multiplayer and mini-game logic.
-- Three.js shares the existing WebGL2 canvas/context for chunk terrain and water.
-- The original WebGL path remains the fallback and is used during handover.
-- Chunk meshes are disposed when chunks leave the bounded cache.
-- The legacy entity, player and held-item rendering passes remain in engine.js.
+Renderer and shader changes:
+- Three.js remains integrated directly into engine.js and uses the existing
+  WebGL2 context; the legacy renderer remains the fallback.
+- Added optional low-cost terrain dithering and water tint shader effects.
+- All six shader effects can be independently disabled in Graphics settings.
+- Water's double-sided transparent material uses a single pass to reduce
+  unnecessary draw calls on mobile GPUs.
+- Fog can be disabled independently without changing the selected fog range.
 
-Interaction and stability updates:
-- Voxel picking now uses direction-aware DDA traversal and face normals.
-- Simultaneous grid-boundary crossings are stepped together to avoid selecting
-  blocks that a ray only grazes at an edge.
-- Beds use a smaller hit box and return the actual face normal for placement.
-- Touch buttons retain pointer capture and no longer cancel actions just
-  because a finger drifts outside a button; blur and tab hiding release inputs.
+Input and block interaction changes:
+- Placement captures the block face at the moment the user presses Place,
+  preventing the short placement delay from shifting the target while the
+  camera moves.
+- Adjacent target chunks can be created on demand when placing across a
+  chunk boundary.
+- Placement requests are cleared when gameplay is paused, hidden or blurred.
+- Multi-pointer touch actions keep held actions active until the last pointer
+  is released, avoiding premature Mine/Place/Jump release during multitouch.
 
-Shader controls:
-- Animated water vertex ripples.
-- Water surface shimmer.
-- Terrain colour grading and contrast.
-- Warm daylight tint.
-Each effect can be switched independently in Settings > Graphics. These are
-small material shader changes rather than a multi-pass post-processing chain,
-which avoids the extra render targets and bandwidth of a full EffectComposer.
-
-Performance:
-- No real-time shadow maps are enabled by default.
-- Effects run on the client GPU; Pico 2 W continues to host/synchronise the game.
-- Render scale, chunk work budgets and render distance remain bounded.
-
-Validation limitations:
-GitHub Actions checks JavaScript syntax, Python host compilation, source
-regressions and ZIP packaging. It does not replace browser gameplay testing on
-Android/desktop or physical Raspberry Pi Pico 2 W hardware. This renderer is
-still experimental until those tests are completed.
+Testing:
+- CI checks JavaScript syntax, Python host compilation, regression tests and
+  packaging. It does not replace browser gameplay on Android/desktop or a
+  physical Raspberry Pi Pico 2 W test.
+- This patch remains on a feature branch until the new build is manually
+  tested and approved.
