@@ -186,8 +186,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_water_biome_height_limits_match_their_water_surfaces(self):
         self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });", ENGINE)
-        self.assertIn("elevation <= WATER_BIOME_LEVELS.river", ENGINE)
-        self.assertIn("elevation <= WATER_BIOME_LEVELS.lake", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
 
     def test_water_frontier_prioritises_nearby_cells_and_rescans_loaded_chunks(self):
