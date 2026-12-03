@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.6.1-touch-shader-stability';
+  const VERSION = '4.6.2-stability-diagnostics';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1349,6 +1349,85 @@
     const MAX_WATER_CHECKS_PER_TICK = 32;
     const MAX_WATER_CHANGES_PER_TICK = 4;
     const WATER_ACTIVE_DISTANCE = 36;
+    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });
+    const WATER_SEED_COLUMNS_PER_TICK = 32;
+    let waterSeedChunks = [];
+    let waterSeedChunkIndex = 0;
+    let waterSeedColumnIndex = 0;
+    let waterSeedLastX = NaN;
+    let waterSeedLastZ = NaN;
+
+    function waterQueueDistance(key) {
+      const p = key.split(',').map(Number);
+      return Math.max(Math.abs(p[0] - player.x), Math.abs(p[2] - player.z));
+    }
+
+    function queueWaterCell(x, y, z) {
+      x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+      if (y < WORLD_MIN_Y || y > WORLD_MAX_Y ||
+          Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
+          Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) return false;
+      const key = key3(x, y, z);
+      if (waterFrontier.has(key)) return true;
+      if (waterFrontier.size >= MAX_WATER_FRONTIER) {
+        let farthestKey = null;
+        let farthestDistance = Math.max(Math.abs(x - player.x), Math.abs(z - player.z));
+        for (const queuedKey of waterFrontier) {
+          const distance = waterQueueDistance(queuedKey);
+          if (distance > farthestDistance) {
+            farthestDistance = distance;
+            farthestKey = queuedKey;
+          }
+        }
+        if (!farthestKey) return false;
+        waterFrontier.delete(farthestKey);
+      }
+      waterFrontier.add(key);
+      return true;
+    }
+
+    function refreshNearbyWaterSeedScan() {
+      const moved = !Number.isFinite(waterSeedLastX) ||
+        Math.hypot(player.x - waterSeedLastX, player.z - waterSeedLastZ) >= 8;
+      if (!moved) return;
+      waterSeedLastX = player.x;
+      waterSeedLastZ = player.z;
+      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      waterSeedChunks = Array.from(chunks.values()).filter(chunk =>
+        Math.abs(chunk.cx - pcx) <= 3 && Math.abs(chunk.cz - pcz) <= 3
+      );
+      waterSeedChunkIndex = 0;
+      waterSeedColumnIndex = 0;
+    }
+
+    function updateNearbyWaterSeedScan(budget = WATER_SEED_COLUMNS_PER_TICK) {
+      refreshNearbyWaterSeedScan();
+      while (budget > 0 && waterSeedChunkIndex < waterSeedChunks.length) {
+        const chunk = waterSeedChunks[waterSeedChunkIndex];
+        const column = waterSeedColumnIndex++;
+        const lx = column % CHUNK_SIZE;
+        const lz = Math.floor(column / CHUNK_SIZE);
+        const wx = chunk.cx * CHUNK_SIZE + lx;
+        const wz = chunk.cz * CHUNK_SIZE + lz;
+        for (const y of [WATER_BIOME_LEVELS.river, WATER_BIOME_LEVELS.lake, WATER_BIOME_LEVELS.ocean]) {
+          const id = chunk.blocks[chunkIndex(lx, y, lz)];
+          if (isWaterBlock(id) && !isWaterBlock(getLoadedBlock(wx, y + 1, wz))) {
+            queueWaterCell(wx, y, wz);
+          }
+        }
+        budget--;
+        if (waterSeedColumnIndex >= CHUNK_SIZE * CHUNK_SIZE) {
+          waterSeedChunkIndex++;
+          waterSeedColumnIndex = 0;
+        }
+      }
+      if (waterSeedChunkIndex >= waterSeedChunks.length) {
+        waterSeedChunks = [];
+        waterSeedChunkIndex = 0;
+        waterSeedColumnIndex = 0;
+      }
+    }
     const inventory = Array.from({ length: 36 }, () => ({ id: 0, count: 0 }));
     const craftingGrid = Array.from({ length: 9 }, () => ({ id: 0, count: 0 }));
     let selectedCraftSlot = 0;
@@ -1515,6 +1594,13 @@
     gl.disable(gl.CULL_FACE);
 
     let uiRoot = null;
+    let debugOverlayElement = null;
+    let diagnosticsVisible = false;
+    let lastDebugRefresh = 0;
+    let engineErrorCount = 0;
+    let lastEngineError = null;
+    let lastErrorLogAt = 0;
+    let lastFrameMs = 0;
     let hotbarElement = null;
     let inventoryElement = null;
     let statusElement = null;
@@ -1579,10 +1665,10 @@
 
       // Water sub-biomes are evaluated before climate regions, so rivers can
       // naturally pass through forests, plains and mountain foothills.
-      if (oceanField < 0.315 && elevation <= 13 && distanceFromSpawn > 42) return 'ocean';
-      if (riverStrength > 0.69 && elevation <= 14 && distanceFromSpawn > 35 &&
+      if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (riverStrength > 0.69 && elevation <= WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
-      if (lakeStrength > 0.70 && elevation <= 13 && distanceFromSpawn > 32 &&
+      if (lakeStrength > 0.70 && elevation <= WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
       if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
 
@@ -1707,8 +1793,7 @@
           const biome = biomeAt(x, z, top);
           const riverStrength = riverStrengthAt(x, z);
           const beach = top <= 10;
-          const seaLevel = 12;
-          const waterLevel = biome === 'river' ? 10 : biome === 'lake' ? 11 : 13;
+          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
           const isShore = biome === 'beach' || top <= 10;
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
@@ -1771,7 +1856,7 @@
             for (let waterY = top + 1; waterY <= waterLevel; waterY++) {
               chunk.blocks[chunkIndex(lx, waterY, lz)] = 64;
             }
-            if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, waterLevel, z));
+            queueWaterCell(x, waterLevel, z);
             const inOcean = biome === 'ocean';
             if (inOcean && top <= 9) {
               const reef = hash2(x, z, seed ^ 0x0cea);
@@ -2113,15 +2198,11 @@
       if (old === id) return false;
       chunk.blocks[idx] = id;
       edits.set(key3(x, y, z), id);
-      if (isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, y, z));
-      if (!isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) {
+      if (isWaterBlock(id)) queueWaterCell(x, y, z);
+      if (!isWaterBlock(id)) {
         for (const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
           const neighbourId = getLoadedBlock(x + dx, y + dy, z + dz);
-          if (isWaterBlock(neighbourId)) {
-            const neighbourKey = key3(x + dx, y + dy, z + dz);
-            waterFrontier.add(neighbourKey);
-            if (waterFrontier.size >= MAX_WATER_FRONTIER) break;
-          }
+          if (isWaterBlock(neighbourId)) queueWaterCell(x + dx, y + dy, z + dz);
         }
       }
       markChunkMeshDirty(chunk);
@@ -2140,58 +2221,47 @@
     }
 
     function simulateWater(dt) {
-      if (voidWorld || !waterFrontier.size) return;
+      if (voidWorld) return;
       waterTickTimer += dt;
       if (waterTickTimer < 0.25) return;
       waterTickTimer = 0;
+      if (!waterFrontier.size) return;
 
       let changes = 0;
       const directions = [[1,0],[-1,0],[0,1],[0,-1]];
-      const pending = Array.from(waterFrontier).slice(0, MAX_WATER_CHECKS_PER_TICK);
+      const pending = Array.from(waterFrontier)
+        .sort((a, b) => waterQueueDistance(a) - waterQueueDistance(b))
+        .slice(0, MAX_WATER_CHECKS_PER_TICK);
 
       for (const key of pending) {
         waterFrontier.delete(key);
-        if (changes >= MAX_WATER_CHANGES_PER_TICK) {
-          if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key);
-          continue;
-        }
-
         const parts = key.split(',').map(Number);
         const x = parts[0], y = parts[1], z = parts[2];
-        if (Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
-            Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) {
-          if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key);
+        if (changes >= MAX_WATER_CHANGES_PER_TICK) {
+          queueWaterCell(x, y, z);
           continue;
         }
+        if (Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
+            Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) continue;
 
         const id = getLoadedBlock(x, y, z);
         if (!isWaterBlock(id)) continue;
         const level = waterLevelOf(id);
-        if (level >= 7) continue; // puddles are the final, non-spreading state
+        if (level >= 7) continue;
 
         const above = getLoadedBlock(x, y + 1, z);
         const below = getLoadedBlock(x, y - 1, z);
         const belowIsSolid = !!(BLOCKS[below] && BLOCKS[below].solid);
-
-        // A water column only has one active surface. Underwater cells do not
-        // independently spread sideways, which previously made oceans behave
-        // like thousands of full-strength sources beneath the seabed.
         const coveredByWater = isWaterBlock(above);
 
-        // Falling water keeps a flowing state (not a new source block) and is
-        // queued one cell lower. This creates a continuous waterfall column.
         if (below === 0 && y > WORLD_MIN_Y) {
           const fallId = waterBlockForLevel(Math.max(1, level));
           if (setBlock(x, y - 1, z, fallId)) {
             changes++;
-            const fallKey = key3(x, y - 1, z);
-            if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(fallKey);
+            queueWaterCell(x, y - 1, z);
           }
           continue;
         }
-
-        // Covered water may spread only at the foot of a waterfall, where it
-        // meets solid ground. Regular ocean columns stay calm below the surface.
         if (coveredByWater && !belowIsSolid) continue;
 
         const nextLevel = Math.min(7, level + 1);
@@ -2204,7 +2274,6 @@
           if (Math.abs(nx - player.x) > WATER_ACTIVE_DISTANCE ||
               Math.abs(nz - player.z) > WATER_ACTIVE_DISTANCE) continue;
 
-          // Never generate a new terrain chunk from the fluid update loop.
           const targetChunk = chunks.get(key2(floorDiv(nx, CHUNK_SIZE), floorDiv(nz, CHUNK_SIZE)));
           if (!targetChunk) { waitingForChunk = true; continue; }
 
@@ -2231,12 +2300,7 @@
             }
           }
         }
-
-        // Revisit active edges over later ticks. There is no lifetime cap; only
-        // the small per-frame and per-tick budgets limit the work performed.
-        if ((spread || waitingForChunk) && nextLevel < 7 && waterFrontier.size < MAX_WATER_FRONTIER) {
-          waterFrontier.add(key);
-        }
+        if ((spread || waitingForChunk) && nextLevel < 7) queueWaterCell(x, y, z);
       }
     }
 
@@ -4025,7 +4089,12 @@
             <button type="button" data-action="attack" aria-label="Attack player" style="display:none">Hit</button>
             <button type="button" data-action="fly" aria-label="Toggle flight" style="display:none">Fly</button>
           </div>
-        </div>`;
+        </div>
+        <section id="pc-debug-overlay" class="pc-debug-overlay" hidden>
+          <div class="pc-debug-head"><strong>PICOCRAFT DIAGNOSTICS</strong><button type="button" id="pc-debug-close" aria-label="Close diagnostics">×</button></div>
+          <pre id="pc-debug-data">Waiting for diagnostics…</pre>
+          <div class="pc-debug-actions"><button type="button" id="pc-debug-run">Run checks</button><span id="pc-debug-results">Not run</span></div>
+        </section>`;
       parent.appendChild(uiRoot);
       hotbarElement = uiRoot.querySelector('#pc-hotbar');
       inventoryPanel = uiRoot.querySelector('#pc-inventory');
@@ -4040,11 +4109,17 @@
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
       joystick = uiRoot.querySelector('.pc-joystick');
+      debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
 
       const styleElement = document.createElement('style');
       styleElement.id = 'pc-engine-default-style';
       styleElement.textContent = `
         .pc-engine-ui{position:absolute;inset:0;z-index:15;pointer-events:none;font-family:Arial,sans-serif;color:#fff;text-shadow:0 2px 3px #000;}
+        .pc-debug-overlay{position:absolute;top:56px;right:10px;z-index:95;width:min(360px,calc(100vw - 20px));max-height:54vh;overflow:auto;padding:10px;background:#07110fee;border:1px solid #a6c59b;border-radius:9px;box-shadow:0 8px 30px #000b;pointer-events:auto;text-shadow:none;color:#e8f4e4;font:11px/1.5 ui-monospace,monospace;}
+        .pc-debug-overlay[hidden]{display:none!important}.pc-debug-head{display:flex;align-items:center;justify-content:space-between;font:800 11px Arial,sans-serif;letter-spacing:1px;}
+        .pc-debug-head button{width:26px;height:26px;border:1px solid #78906f;border-radius:5px;background:#243a2a;color:white;font-size:18px;}
+        .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
+        .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
         .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
         .pc-crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px Arial;color:white;opacity:.9;}
@@ -4067,6 +4142,15 @@
         @media(max-width:650px){.pc-status{top:max(7px,env(safe-area-inset-top));left:7px;font-size:10px;gap:7px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
       `;
       parent.appendChild(styleElement);
+      uiRoot.querySelector('#pc-debug-close').addEventListener('click', () => setDiagnosticsVisible(false));
+      uiRoot.querySelector('#pc-debug-run').addEventListener('click', () => {
+        const results = runLocalDiagnostics();
+        const passed = results.filter(result => result.ok).length;
+        const target = uiRoot.querySelector('#pc-debug-results');
+        target.textContent = passed + '/' + results.length + ' checks passed';
+        target.title = results.map(result => (result.ok ? 'PASS ' : 'FAIL ') + result.name + (result.detail ? ': ' + result.detail : '')).join('\n');
+        updateDebugOverlay(true);
+      });
 
       for (let i = 0; i < 9; i++) {
         const slot = document.createElement('div');
@@ -5282,6 +5366,7 @@
         updateAnimalSpawning(dt);
       }
       updateFurnace(dt);
+      updateNearbyWaterSeedScan();
       simulateWater(dt);
       updateRemotePlayers(dt);
       updateItemDrops(dt);
@@ -5509,26 +5594,131 @@
       endGpuTimer(gpuTimerActive);
     }
 
+    function reportEngineError(stage, error) {
+      engineErrorCount++;
+      const message = error && error.message ? String(error.message) : String(error);
+      const stack = error && error.stack ? String(error.stack) : message;
+      lastEngineError = { stage, message: message.slice(0, 240), stack: stack.slice(0, 1200), at: Date.now() };
+      const now = Date.now();
+      if (now - lastErrorLogAt > 1200) {
+        lastErrorLogAt = now;
+        try { console.error('[PicoCraft] ' + stage + ' failed:', error); } catch (_) {}
+      }
+    }
+
+    function setDiagnosticsVisible(value) {
+      diagnosticsVisible = !!value;
+      if (debugOverlayElement) debugOverlayElement.hidden = !diagnosticsVisible;
+      if (diagnosticsVisible) updateDebugOverlay(true);
+      return diagnosticsVisible;
+    }
+
+    function toggleDiagnostics() {
+      return setDiagnosticsVisible(!diagnosticsVisible);
+    }
+
+    function cycleCameraView() {
+      cameraViewMode = (cameraViewMode + 1) % 3;
+      const labels = ['First person', 'Third person (rear)', 'Third person (front)'];
+      showMessage('Camera: ' + labels[cameraViewMode]);
+      return cameraViewMode;
+    }
+
+    function runLocalDiagnostics() {
+      const results = [];
+      const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
+      check('Player and camera positions are finite',
+        [player.x, player.y, player.z, camera.x, camera.y, camera.z].every(Number.isFinite));
+      check('Camera view mode is valid', cameraViewMode >= 0 && cameraViewMode <= 2);
+      check('Water level IDs round-trip',
+        Array.from({ length: 8 }, (_, level) => waterLevelOf(waterBlockForLevel(level)) === level).every(Boolean));
+      check('Water frontier stays within its cap', waterFrontier.size <= MAX_WATER_FRONTIER);
+
+      const savedFrontier = Array.from(waterFrontier);
+      let priorityStressPassed = false;
+      try {
+        waterFrontier.clear();
+        const px = Math.floor(player.x), pz = Math.floor(player.z), py = Math.floor(player.y);
+        let added = 0;
+        for (let dx = -WATER_ACTIVE_DISTANCE; dx <= WATER_ACTIVE_DISTANCE && added < MAX_WATER_FRONTIER; dx++) {
+          for (let dz = -WATER_ACTIVE_DISTANCE; dz <= WATER_ACTIVE_DISTANCE && added < MAX_WATER_FRONTIER; dz++) {
+            if (queueWaterCell(px + dx, py, pz + dz)) added++;
+          }
+        }
+        const nearKey = key3(px, py, pz);
+        queueWaterCell(px, py, pz);
+        priorityStressPassed = waterFrontier.size <= MAX_WATER_FRONTIER && waterFrontier.has(nearKey);
+      } catch (_) {
+        priorityStressPassed = false;
+      } finally {
+        waterFrontier.clear();
+        for (const key of savedFrontier) waterFrontier.add(key);
+      }
+      check('Water queue prioritises nearby sources under load', priorityStressPassed);
+
+      const expectedChunkLength = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
+      const chunksValid = Array.from(chunks.values()).every(chunk =>
+        chunk.blocks && chunk.blocks.length === expectedChunkLength
+      );
+      check('Loaded chunk storage is valid', chunksValid);
+      return results;
+    }
+
+    function updateDebugOverlay(force = false) {
+      if (!diagnosticsVisible || !debugOverlayElement) return;
+      const now = Date.now();
+      if (!force && now - lastDebugRefresh < 500) return;
+      lastDebugRefresh = now;
+      let pendingMeshes = 0;
+      for (const chunk of chunks.values()) if (chunk.needsMesh || chunk.meshBuild) pendingMeshes++;
+      const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      const scanProgress = waterSeedChunks.length
+        ? (waterSeedChunkIndex * CHUNK_SIZE * CHUNK_SIZE + waterSeedColumnIndex) + '/' + (waterSeedChunks.length * CHUNK_SIZE * CHUNK_SIZE)
+        : 'idle';
+      const lines = [
+        'FPS: ' + fps + '   Frame: ' + lastFrameMs.toFixed(1) + ' ms',
+        'Position: ' + player.x.toFixed(2) + ', ' + player.y.toFixed(2) + ', ' + player.z.toFixed(2),
+        'Chunk: ' + cx + ', ' + cz + '   Loaded: ' + chunks.size,
+        'Mesh rebuilds: ' + pendingMeshes,
+        'Water queue: ' + waterFrontier.size + '/' + MAX_WATER_FRONTIER + '   Scan: ' + scanProgress,
+        'Entities: animals ' + animals.length + ' · remote ' + remotePlayers.size + ' · drops ' + itemDrops.length,
+        'Renderer: ' + (threeRendererActive ? 'Three.js WebGL2' : renderingBackend),
+        'Errors: ' + engineErrorCount + (lastEngineError ? '   Last: ' + lastEngineError.stage + ' — ' + lastEngineError.message : '')
+      ];
+      debugOverlayElement.querySelector('#pc-debug-data').textContent = lines.join('\n');
+    }
+
     function frame(time) {
       if (!running) return;
-      const rawFrameMs = lastFrame ? Math.max(0, time - lastFrame) : 16;
-      const dt = Math.min(0.05, rawFrameMs / 1000);
-      lastFrame = time;
-      // Use recent frame time as a simple CPU budget signal. This avoids
-      // stacking chunk generation on top of a frame that is already late.
-      chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;
-      frameCounter++;
-      fpsFrames++;
-      fpsTime += dt;
-      if (fpsTime >= 0.5) {
-        fps = Math.round(fpsFrames / fpsTime);
-        fpsFrames = 0;
-        fpsTime = 0;
+      try {
+        const rawFrameMs = lastFrame ? Math.max(0, time - lastFrame) : 16;
+        const dt = Math.min(0.05, rawFrameMs / 1000);
+        lastFrame = time;
+        lastFrameMs = rawFrameMs;
+        chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;
+        frameCounter++;
+        fpsFrames++;
+        fpsTime += dt;
+        if (fpsTime >= 0.5) {
+          fps = Math.round(fpsFrames / fpsTime);
+          fpsFrames = 0;
+          fpsTime = 0;
+        }
+        try { update(dt); } catch (error) { reportEngineError('update', error); }
+        try { render(); } catch (error) { reportEngineError('render', error); }
+        if (frameCounter % 15 === 0) {
+          try { updateUI(); } catch (error) { reportEngineError('ui', error); }
+        }
+        if (diagnosticsVisible) updateDebugOverlay();
+      } catch (error) {
+        reportEngineError('frame', error);
+      } finally {
+        if (running) {
+          try { animationFrame = global.requestAnimationFrame(frame); }
+          catch (error) { reportEngineError('scheduler', error); }
+        }
       }
-      update(dt);
-      render();
-      if (frameCounter % 15 === 0) updateUI();
-      animationFrame = global.requestAnimationFrame(frame);
     }
 
     function tradeWithNearbyVillager() {
@@ -5600,16 +5790,13 @@
       const target = event.target;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''))) return;
       const key = event.key.toLowerCase();
-      if (key === 'f5') event.preventDefault();
+      if (key === 'f5' && event.cancelable) event.preventDefault();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if (key === ' ' || key === 'w' || key === 'a' || key === 's' || key === 'd') ensureAudio();
       keys.add(key);
       if (/^[1-9]$/.test(key)) selectSlot(Number(key) - 1);
-      if (!event.repeat && key === 'f5') {
-        cameraViewMode = (cameraViewMode + 1) % 3;
-        const labels = ['First person', 'Third person (rear)', 'Third person (front)'];
-        showMessage('Camera: ' + labels[cameraViewMode]);
-      }
+      if (!event.repeat && (key === 'f5' || key === 'c')) cycleCameraView();
+      if (!event.repeat && key === 'f3') toggleDiagnostics();
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
       if (!event.repeat && key === 'r') { if (dead) respawn(); else if (!tradeWithNearbyVillager()) showMessage('No villager nearby.'); }
       if (!event.repeat && key === 'v') interactEngineeringBlock();
@@ -5883,7 +6070,10 @@
           if (!Number.isInteger(id) || id < 0 || !BLOCKS[id] || p.length !== 3 ||
               !p.every(Number.isFinite) || p[1] < WORLD_MIN_Y || p[1] > WORLD_MAX_Y) continue;
           edits.set(entry[0], id);
-          if (isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(entry[0]);
+          if (isWaterBlock(id)) {
+            const p = entry[0].split(',').map(Number);
+            queueWaterCell(p[0], p[1], p[2]);
+          }
         }
         // Chunks may have been generated before IndexedDB finished loading.
         // Apply saved edits to those live chunks as well as future chunks.
@@ -6093,11 +6283,22 @@
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
         shaderEffects: { ...shaderEffectsState },
+        loadedChunks: chunks.size,
+        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.needsMesh || chunk.meshBuild).length,
+        activeWaterCells: waterFrontier.size,
+        activeAnimals: animals.length,
+        remotePlayers: remotePlayers.size,
+        itemDrops: itemDrops.length,
+        engineErrors: engineErrorCount,
+        lastEngineError: lastEngineError ? { stage: lastEngineError.stage, message: lastEngineError.message } : null,
         extensions: { ...extensionInfo }, gpuTimeMs
       }),
       setInputMode(nextMode) {
         return applyInputMode(nextMode);
       },
+      cycleCameraView,
+      toggleDiagnostics,
+      runDiagnostics: runLocalDiagnostics,
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 8);
