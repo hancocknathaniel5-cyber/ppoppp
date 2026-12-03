@@ -197,7 +197,6 @@
       fog.near = Math.max(0, Number(frame.fogStart) || 0);
       fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
       scene.fog = frame.fogEnabled === false ? null : fog;
-      scene.fog = frame.fogEnabled === false ? null : fog;
       const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
       const brightness = frame.brightnessMode === 'darker' ? 0.88 : frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
       solidMaterial.color.setRGB((0.28 + daylight * 0.72) * brightness, (0.30 + daylight * 0.70) * brightness, (0.38 + daylight * 0.62) * brightness);
