@@ -1354,10 +1354,8 @@
     let selectedCraftSlot = 0;
     let activeCraftMatch = null;
     const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid);
-    const startInventory = mode === 'creative'
-      ? itemSlots.slice(0, 9).map(id => ({ id, count: 64 }))
-      : [{ id: 1, count: 16 }, { id: 2, count: 24 }, { id: 3, count: 24 }, { id: 4, count: 8 }, { id: 9, count: 8 }, { id: 18, count: 8 }, { id: 8, count: 8 }, { id: 10, count: 8 }, { id: 6, count: 8 }];
-    startInventory.forEach((slot, i) => { inventory[i] = { id: slot.id, count: slot.count }; });
+    // Both modes start with an empty inventory and hotbar.
+    // Creative items are deliberately added from the Creative Items catalogue.
     const ARMOR_SLOT_FOR_ITEM = { 41: 'head', 42: 'chest', 43: 'legs', 44: 'feet' };
     const equippedArmor = {
       head: { id: 0, count: 0 }, chest: { id: 0, count: 0 },
@@ -1389,14 +1387,12 @@
     }
     function armorSlotForItem(id) { return ARMOR_SLOT_FOR_ITEM[id] || null; }
 
-    function fillCreativeInventory() {
-      // Creative starts with an empty hotbar/inventory. Items are selected
-      // deliberately from the creative catalogue instead of being preloaded.
-      for (let i = 0; i < inventory.length; i++) {
-        inventory[i] = { id: 0, count: 0 };
-      }
+    function clearPlayerInventory() {
+      for (let i = 0; i < inventory.length; i++) inventory[i] = { id: 0, count: 0 };
+      for (let i = 0; i < craftingGrid.length; i++) craftingGrid[i] = { id: 0, count: 0 };
+      offhandSlot = { id: 0, count: 0 };
     }
-    if (mode === 'creative') fillCreativeInventory();
+    clearPlayerInventory();
 
     let health = 20;
     let hunger = 20;
@@ -3684,14 +3680,16 @@
         return;
       }
       const target = inventory[selectedSlot];
-      const blockId = target && target.id ? target.id : (mode === 'creative' ? itemSlots[selectedSlot] : 0);
+      const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;
       if (!blockId || !BLOCKS[blockId] || (!BLOCKS[blockId].solid && !BLOCKS[blockId].placeable)) return;
       const x = hit.px, y = hit.py, z = hit.pz;
       if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y) return;
-      let targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      // A face on a chunk edge can point into the neighbouring, not-yet-loaded chunk.
-      if (!targetChunk) targetChunk = getChunk(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE));
-      if (!targetChunk || getLoadedBlock(x, y, z) !== 0) return;
+      const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
+      // Never generate terrain synchronously from a touch/place event. A missing
+      // chunk is still being streamed in; retrying after it loads avoids a
+      // large makeChunk() call on the mobile input thread.
+      if (!targetChunk) { showMessage('That area is still loading'); return; }
+      if (getLoadedBlock(x, y, z) !== 0) return;
       if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
           y + 1 > player.y && y < player.y + player.height &&
           z + 1 > player.z - player.radius && z < player.z + player.radius) return;
@@ -5948,19 +5946,9 @@
       activeFurnaceKey = typeof data.activeFurnaceKey === 'string' ? data.activeFurnaceKey : 'default';
       if (furnaceStates.has(activeFurnaceKey)) furnaceState = furnaceStates.get(activeFurnaceKey);
       else furnaceStates.set(activeFurnaceKey, furnaceState);
-      if (mode === 'creative') fillCreativeInventory();
-      if (data.offhand && Number.isFinite(data.offhand.id) && Number.isFinite(data.offhand.count)) {
-        const offhandId = Math.floor(clamp(data.offhand.id, 0, 130));
-        offhandSlot = { id: BLOCKS[offhandId] ? offhandId : 0, count: clamp(data.offhand.count, 0, 64) };
-      }
-      if (Array.isArray(data.inventory) && mode !== 'creative') {
-        data.inventory.slice(0, 36).forEach((slot, i) => {
-          if (slot && Number.isFinite(slot.id) && Number.isFinite(slot.count)) {
-            const id = Math.floor(clamp(slot.id, 0, 130));
-            inventory[i] = { id: BLOCKS[id] ? id : 0, count: clamp(slot.count, 0, 64) };
-          }
-        });
-      }
+      // Existing saves may contain the old pre-filled hotbar. Clear it on load
+      // so both Survival and Creative follow the new empty-inventory rule.
+      clearPlayerInventory();
       if (data.player) {
         player.x = Number.isFinite(Number(data.player.x)) ? clamp(Number(data.player.x), -10000, 10000) : 0.5;
         player.z = Number.isFinite(Number(data.player.z)) ? clamp(Number(data.player.z), -10000, 10000) : 0.5;
@@ -6135,8 +6123,8 @@
       setMode(nextMode) {
         mode = nextMode === 'creative' ? 'creative' : 'survival';
         fly = mode === 'creative';
+        clearPlayerInventory();
         if (mode === 'creative') {
-          fillCreativeInventory();
           health = 20;
           hunger = 20;
           dead = false;
@@ -6190,7 +6178,7 @@
       eatSelectedFood,
       showMessage,
       setSoundEnabled(value) { soundEnabled = !!value; if (!soundEnabled && audioMaster) audioMaster.gain.value = 0; else if (audioMaster) audioMaster.gain.value = 0.42; },
-      setCreativeInventory() { fillCreativeInventory(); updateUI(); },
+      setCreativeInventory() { clearPlayerInventory(); updateUI(); },
       getWorldBlock: getBlock,
       setWorldBlock: setBlock,
       isVoidWorld: voidWorld,
