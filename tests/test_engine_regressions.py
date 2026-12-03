@@ -77,6 +77,31 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("PicoCraftThreeReady", page)
         self.assertIn('<script src="engine.js"></script>', page)
 
+
+    def test_block_raycast_uses_face_normal_for_placement(self):
+        self.assertIn("function rayAabbHit(", ENGINE)
+        self.assertIn("px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z", ENGINE)
+        self.assertIn("const startCell = (value, direction)", ENGINE)
+        self.assertIn("const crossX = Math.abs(maxX - nextDistance) <= epsilon;", ENGINE)
+        self.assertIn("const crossY = Math.abs(maxY - nextDistance) <= epsilon;", ENGINE)
+        self.assertIn("const crossZ = Math.abs(maxZ - nextDistance) <= epsilon;", ENGINE)
+
+    def test_touch_action_release_survives_pointer_leaving_button(self):
+        self.assertIn("button.addEventListener('lostpointercapture', up)", ENGINE)
+        self.assertNotIn("button.addEventListener('pointerleave', up)", ENGINE)
+        self.assertIn("listen(global, 'pointerup'", ENGINE)
+        self.assertIn("listen(canvas, 'touchcancel', onTouchLookEnd", ENGINE)
+        self.assertIn("listen(document, 'visibilitychange'", ENGINE)
+
+    def test_three_shader_effects_are_independently_configurable(self):
+        for key in ["waterWaves", "waterShimmer", "colorGrading", "warmLighting"]:
+            self.assertIn(key, ENGINE)
+        self.assertIn("function setEffects(", ENGINE)
+        self.assertIn("shaderEffects: { ...shaderEffectsState }", ENGINE)
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        for control in ["shaderWaterWaves", "shaderWaterShimmer", "shaderColorGrading", "shaderWarmLighting"]:
+            self.assertIn(f'id="{control}"', page)
+
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
         self.assertIn('"min_world_y": -100', HOST)
