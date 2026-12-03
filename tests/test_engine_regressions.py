@@ -1,0 +1,87 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
+HOST = (ROOT / "win.py").read_text(encoding="utf-8")
+
+
+class EngineRegressionChecks(unittest.TestCase):
+    def test_unloaded_chunks_have_a_distinct_collision_state(self):
+        self.assertIn("const COLLISION_UNLOADED = -1;", ENGINE)
+        self.assertRegex(ENGINE, r"if\s*\(!chunk\)\s*return COLLISION_UNLOADED;")
+        self.assertIn("if (blockId === COLLISION_UNLOADED) return true;", ENGINE)
+
+    def test_spawn_recovery_is_not_disabled_in_creative(self):
+        start = ENGINE.index("function liftPlayerOutOfBlocks()")
+        end = ENGINE.index("\n    function toggleCreativeFlight()", start)
+        body = ENGINE[start:end]
+        self.assertNotIn("mode === 'creative'", body)
+        self.assertIn("heightAt(Math.floor(player.x), Math.floor(player.z))", body)
+        self.assertIn("verticalVelocity = 0;", body)
+
+    def test_keyboard_and_touch_flight_use_same_transition(self):
+        self.assertIn("action === 'fly' && mode === 'creative') toggleCreativeFlight()", ENGINE)
+        self.assertIn("key === 'f' && mode === 'creative') toggleCreativeFlight()", ENGINE)
+
+    def test_landing_uses_a_real_top_face(self):
+        self.assertIn("function findLandingSurface(", ENGINE)
+        self.assertIn("findLandingSurface(player.x, player.z, previousY, candidateY)", ENGINE)
+        self.assertIn("function hasGroundSupport(", ENGINE)
+
+    def test_mesh_edits_do_not_discard_in_progress_build_each_time(self):
+        start = ENGINE.index("function markChunkMeshDirty(")
+        end = ENGINE.index("\n    }", start)
+        body = ENGINE[start:end]
+        self.assertIn("chunk.meshBuild.stale = true", body)
+        self.assertNotIn("chunk.meshBuild = null", body)
+        self.assertIn("if (build.stale)", ENGINE)
+
+    def test_non_solid_building_blocks_are_placeable(self):
+        expected = [12, 94, 95, 102, 103, 104, 105, 106, 113]
+        for block_id in expected:
+            match = re.search(rf"\b{block_id}:\s*\{{[^\n}}]*placeable:\s*true", ENGINE)
+            self.assertIsNotNone(match, f"Block ID {block_id} should be explicitly placeable")
+
+    def test_vertical_world_bounds_remain_explicit(self):
+        self.assertIn("WORLD_MIN_Y = -100", ENGINE)
+        self.assertIn("WORLD_MAX_Y = 60", ENGINE)
+
+    def test_chunk_work_adapts_to_recent_frame_time(self):
+        self.assertIn("let chunkWorkScale = 1;", ENGINE)
+        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;", ENGINE)
+
+    def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 10;", ENGINE)
+        self.assertIn("chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5", ENGINE)
+        self.assertIn("let meshBudget = 1;", ENGINE)
+
+    def test_engine_version_reflects_performance_work(self):
+        self.assertIn("4.5.1-physics-performance", ENGINE)
+
+    def test_host_still_has_expected_world_api(self):
+        self.assertIn("/api/status", HOST)
+        self.assertIn("WORLD_MIN_Y", HOST)
+        self.assertIn("WORLD_MAX_Y", HOST)
+
+    def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
+        self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
+        self.assertIn("send_queue.put_nowait(packet)", HOST)
+        self.assertIn("def websocket_sender(", HOST)
+        self.assertIn("sender.start()", HOST)
+        self.assertIn("except queue.Full:", HOST)
+
+    def test_slow_client_queue_is_bounded_and_disconnectable(self):
+        self.assertIn('queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)', HOST)
+        self.assertIn("if not info or not ws_send(info[\"sock\"]", HOST)
+        self.assertIn("dead.append(pid)", HOST)
+
+    def test_newer_block_ids_can_be_shown_in_held_and_offhand_slots(self):
+        self.assertEqual(HOST.count('min(130, int(p.get("held", 0)))'), 2)
+        self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

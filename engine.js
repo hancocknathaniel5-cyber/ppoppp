@@ -6,7 +6,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '4.5.0-stability-hotfix1';
+  const VERSION = '4.5.1-physics-performance';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -27,7 +27,7 @@
     9: { name: 'Planks', solid: true, color: [0.67, 0.48, 0.27] },
     10: { name: 'Cobblestone', solid: true, color: [0.40, 0.42, 0.43] },
     11: { name: 'Glass', solid: true, transparent: true, color: [0.58, 0.78, 0.82] },
-    12: { name: 'Torch', solid: false, color: [0.95, 0.72, 0.30] },
+    12: { name: 'Torch', solid: false, placeable: true, color: [0.95, 0.72, 0.30] },
     13: { name: 'Iron Ore', solid: true, color: [0.66, 0.52, 0.43] },
     14: { name: 'Gold Ore', solid: true, color: [0.91, 0.72, 0.22] },
     15: { name: 'Diamond Ore', solid: true, color: [0.25, 0.84, 0.83] },
@@ -109,26 +109,26 @@
     91: { name: 'Purple Coral Block', solid: true, color: [0.58, 0.39, 0.69] },
     92: { name: 'Prismarine', solid: true, color: [0.36, 0.61, 0.56] },
     93: { name: 'Sea Lantern', solid: true, color: [0.62, 0.75, 0.65] },
-    94: { name: 'Seagrass', solid: false, color: [0.22, 0.48, 0.34] },
-    95: { name: 'Kelp', solid: false, color: [0.18, 0.39, 0.28] },
+    94: { name: 'Seagrass', solid: false, placeable: true, color: [0.22, 0.48, 0.34] },
+    95: { name: 'Kelp', solid: false, placeable: true, color: [0.18, 0.39, 0.28] },
     96: { name: 'Sponge', solid: true, color: [0.78, 0.69, 0.31] },
     97: { name: 'Shell', solid: false, color: [0.87, 0.77, 0.65] },
     98: { name: 'Bookshelf', solid: true, color: [0.55, 0.34, 0.19] },
     99: { name: 'Barrel', solid: true, color: [0.58, 0.39, 0.22] },
     100: { name: 'Composter', solid: true, color: [0.48, 0.34, 0.20] },
     101: { name: 'Bell', solid: true, color: [0.85, 0.65, 0.22] },
-    102: { name: 'Lantern', solid: false, color: [0.92, 0.70, 0.34] },
-    103: { name: 'Chain', solid: false, color: [0.48, 0.50, 0.53] },
-    104: { name: 'Lever', solid: false, color: [0.52, 0.43, 0.31] },
-    105: { name: 'Stone Button', solid: false, color: [0.55, 0.57, 0.59] },
-    106: { name: 'Pressure Plate', solid: false, color: [0.62, 0.52, 0.38] },
+    102: { name: 'Lantern', solid: false, placeable: true, color: [0.92, 0.70, 0.34] },
+    103: { name: 'Chain', solid: false, placeable: true, color: [0.48, 0.50, 0.53] },
+    104: { name: 'Lever', solid: false, placeable: true, color: [0.52, 0.43, 0.31] },
+    105: { name: 'Stone Button', solid: false, placeable: true, color: [0.55, 0.57, 0.59] },
+    106: { name: 'Pressure Plate', solid: false, placeable: true, color: [0.62, 0.52, 0.38] },
     107: { name: 'Piston', solid: true, color: [0.58, 0.48, 0.34] },
     108: { name: 'Sticky Piston', solid: true, color: [0.32, 0.55, 0.34] },
     109: { name: 'Copper Lamp', solid: true, color: [0.72, 0.43, 0.28] },
     110: { name: 'Oak Door', solid: true, color: [0.57, 0.38, 0.22] },
     111: { name: 'Oak Stairs', solid: true, color: [0.62, 0.43, 0.25] },
     112: { name: 'Oak Slab', solid: true, color: [0.66, 0.47, 0.28] },
-    113: { name: 'Powered Lever', solid: false, color: [0.78, 0.57, 0.30] },
+    113: { name: 'Powered Lever', solid: false, placeable: true, color: [0.78, 0.57, 0.30] },
     114: { name: 'Lit Copper Lamp', solid: true, color: [0.95, 0.69, 0.30] },
     115: { name: 'Extended Piston', solid: true, color: [0.67, 0.57, 0.41] },
     116: { name: 'Flowing Water 1', solid: false, transparent: true, liquid: true, color: [0.18, 0.48, 0.78] },
@@ -1065,6 +1065,8 @@
     let animationFrame = 0;
     let lastFrame = 0;
     let frameCounter = 0;
+    // Scale background chunk work down when the previous frame was expensive.
+    let chunkWorkScale = 1;
     let fps = 0;
     let fpsFrames = 0;
     let fpsTime = 0;
@@ -1784,9 +1786,10 @@
     function markChunkMeshDirty(chunk) {
       if (!chunk) return;
       chunk.needsMesh = true;
-      // A new edit invalidates any partially built mesh so no stale half-mesh
-      // can replace the latest world state.
-      chunk.meshBuild = null;
+      // Preserve current incremental work. Once it finishes, discard the stale
+      // snapshot and rebuild from the latest block data instead of restarting
+      // from Y=-100 after every block placement.
+      if (chunk.meshBuild) chunk.meshBuild.stale = true;
     }
 
     function getChunk(cx, cz) {
@@ -2054,14 +2057,15 @@
       }
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 12;
+    const MESH_Y_LAYERS_PER_FRAME = 10;
 
     function rebuildChunkMesh(chunk) {
       if (!chunk.meshBuild) {
         chunk.meshBuild = {
           positions: [], colors: [], uvs: [],
           waterPositions: [], waterColors: [], waterUVs: [],
-          nextY: WORLD_MIN_Y
+          nextY: WORLD_MIN_Y,
+          stale: false
         };
       }
       const build = chunk.meshBuild;
@@ -2087,7 +2091,8 @@
         }
       }
 
-      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + MESH_Y_LAYERS_PER_FRAME - 1);
+      const layerBudget = chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME;
+      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
           for (let x = 0; x < CHUNK_SIZE; x++) {
@@ -2193,6 +2198,14 @@
       build.nextY = sliceEndY + 1;
       if (build.nextY <= WORLD_MAX_Y) return false;
 
+      // Keep the previous GPU mesh visible if edits occurred during this build.
+      // Discard the mixed snapshot and queue one clean rebuild.
+      if (build.stale) {
+        chunk.meshBuild = null;
+        chunk.needsMesh = true;
+        return false;
+      }
+
       if (!chunk.buffer) chunk.buffer = gl.createBuffer();
       const data = new Float32Array(positions.length + colors.length + uvs.length);
       data.set(positions, 0);
@@ -2231,10 +2244,10 @@
       }
       candidates.sort((a, b) => a.distanceSq - b.distanceSq);
 
-      // Higher view distances prepare a few chunks per frame rather than
-      // generating and meshing the entire horizon in one blocking operation.
-      let generationBudget = 1;
-      let meshBudget = 2;
+      // Chunk generation is synchronous terrain work; pause it briefly when
+      // frame time is already high. Mesh work is sliced more finely instead.
+      let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;
+      let meshBudget = 1;
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
@@ -3215,20 +3228,28 @@
       });
     }
 
+    const COLLISION_UNLOADED = -1;
+
     function getCollisionBlock(x, y, z) {
       x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      if (!chunk) return 7;
+      // Keep "not generated yet" distinct from bedrock. Movement treats an
+      // unloaded footprint as temporarily blocked, never as a real floor.
+      if (!chunk) return COLLISION_UNLOADED;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
+    }
+
+    function blockCollisionTop(blockId, blockY) {
+      if (blockId === 57) return blockY + 0.62;
+      if (blockId === 112) return blockY + 0.50;
+      return blockY + 1;
     }
 
     function collidesAt(x, y, z) {
       const minX = Math.floor(x - player.radius);
       const maxX = Math.floor(x + player.radius);
-      // A tiny positive epsilon prevents floating-point rounding from treating
-      // feet resting exactly on a block top as intersecting that block.
       const minY = Math.floor(y + 0.001);
       const maxY = Math.floor(y + player.height - 0.05);
       const minZ = Math.floor(z - player.radius);
@@ -3237,10 +3258,14 @@
         for (let bz = minZ; bz <= maxZ; bz++) {
           for (let bx = minX; bx <= maxX; bx++) {
             const blockId = getCollisionBlock(bx, by, bz);
-            if (BLOCKS[blockId] && BLOCKS[blockId].solid) {
-              if (blockId === 57) {
-                if (y < by + 0.62 && y + player.height > by + 0.09) return true;
-              } else return true;
+            if (blockId === COLLISION_UNLOADED) return true;
+            if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+            if (blockId === 57) {
+              if (y < by + 0.62 && y + player.height > by + 0.09) return true;
+            } else if (blockId === 112) {
+              if (y < by + 0.50 && y + player.height > by) return true;
+            } else {
+              return true;
             }
           }
         }
@@ -3248,27 +3273,100 @@
       return false;
     }
 
-    // Spawn/teleport safety: if a non-Creative player is placed inside a solid
-    // block, lift them exactly one block when that position is clear. Creative
-    // deliberately bypasses this correction so free-flight/building is unchanged.
+    // Find a real top face crossed during downward movement. A side-wall
+    // overlap must not be mistaken for a landing surface.
+    function findLandingSurface(x, z, fromY, toY) {
+      const minX = Math.floor(x - player.radius);
+      const maxX = Math.floor(x + player.radius);
+      const minZ = Math.floor(z - player.radius);
+      const maxZ = Math.floor(z + player.radius);
+      const minY = Math.max(WORLD_MIN_Y, Math.floor(toY) - 1);
+      const maxY = Math.min(WORLD_MAX_Y, Math.floor(fromY));
+      let highestTop = null;
+      for (let by = minY; by <= maxY; by++) {
+        for (let bz = minZ; bz <= maxZ; bz++) {
+          for (let bx = minX; bx <= maxX; bx++) {
+            const blockId = getCollisionBlock(bx, by, bz);
+            if (blockId === COLLISION_UNLOADED) continue;
+            if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+            const top = blockCollisionTop(blockId, by);
+            if (top <= fromY + 0.002 && top >= toY - 0.002 &&
+                (highestTop === null || top > highestTop)) highestTop = top;
+          }
+        }
+      }
+      return highestTop;
+    }
+
+    function hasGroundSupport(x = player.x, y = player.y, z = player.z) {
+      const by = Math.floor(y - 0.045);
+      const minX = Math.floor(x - player.radius + 0.04);
+      const maxX = Math.floor(x + player.radius - 0.04);
+      const minZ = Math.floor(z - player.radius + 0.04);
+      const maxZ = Math.floor(z + player.radius - 0.04);
+      for (let bz = minZ; bz <= maxZ; bz++) {
+        for (let bx = minX; bx <= maxX; bx++) {
+          const blockId = getCollisionBlock(bx, by, bz);
+          if (blockId === COLLISION_UNLOADED) continue;
+          if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+          const top = blockCollisionTop(blockId, by);
+          if (top >= y - 0.11 && top <= y + 0.035) return true;
+        }
+      }
+      return false;
+    }
+
+    // Spawn/teleport/flight recovery works in both modes. Creative mode used to
+    // skip this path, so players could disable flight while inside terrain.
     function liftPlayerOutOfBlocks() {
-      if (mode === 'creative' || !collidesAt(player.x, player.y, player.z)) return false;
-      // Recover from old saves / terrain edits by searching upward in small
-      // increments instead of moving one block into another ceiling.
-      for (let offset = 0.25; offset <= 4.0; offset += 0.25) {
-        const candidateY = player.y + offset;
+      const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      if (!chunks.has(key2(cx, cz))) getChunk(cx, cz);
+      if (!collidesAt(player.x, player.y, player.z)) {
+        onGround = hasGroundSupport();
+        return false;
+      }
+
+      const originalY = player.y;
+      for (let offset = 0.25; offset <= 12.0; offset += 0.25) {
+        const candidateY = originalY + offset;
         if (candidateY > WORLD_MAX_Y - player.height) break;
         if (!collidesAt(player.x, candidateY, player.z)) {
           player.y = candidateY;
           verticalVelocity = 0;
-          onGround = false;
+          onGround = hasGroundSupport();
           camera.x = player.x;
           camera.y = player.y + 1.62;
           camera.z = player.z;
           return true;
         }
       }
+
+      const surfaceY = Math.min(WORLD_MAX_Y - player.height, heightAt(Math.floor(player.x), Math.floor(player.z)) + 2);
+      if (!collidesAt(player.x, surfaceY, player.z)) {
+        player.y = surfaceY;
+        verticalVelocity = 0;
+        onGround = hasGroundSupport();
+        camera.x = player.x;
+        camera.y = player.y + 1.62;
+        camera.z = player.z;
+        return true;
+      }
       return false;
+    }
+
+    function toggleCreativeFlight() {
+      if (mode !== 'creative') return;
+      const disabling = fly;
+      fly = !fly;
+      verticalVelocity = 0;
+      if (disabling) {
+        liftPlayerOutOfBlocks();
+        onGround = hasGroundSupport();
+      } else {
+        onGround = false;
+      }
+      showMessage(fly ? 'Flight enabled' : 'Flight disabled');
     }
 
     function placeBlockNow() {
@@ -3738,7 +3836,7 @@
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
           if (action === 'inventory') toggleInventory();
           if (action === 'attack') tryAttackRemotePlayer();
-          if (action === 'fly' && mode === 'creative') { fly = !fly; verticalVelocity = 0; showMessage(fly ? 'Flight enabled' : 'Flight disabled'); }
+          if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
         };
         const up = event => {
           event.preventDefault();
@@ -4800,10 +4898,11 @@
           verticalVelocity = Math.max(-28, verticalVelocity - 19 * dt);
         }
         const verticalDelta = verticalVelocity * dt;
-        const verticalSteps = Math.max(1, Math.ceil(Math.abs(verticalDelta) / 0.35));
+        const verticalSteps = Math.max(1, Math.ceil(Math.abs(verticalDelta) / 0.25));
         let verticalCollision = false;
         for (let step = 0; step < verticalSteps; step++) {
-          const candidateY = player.y + verticalDelta / verticalSteps;
+          const previousY = player.y;
+          const candidateY = previousY + verticalDelta / verticalSteps;
           if (!collidesAt(player.x, candidateY, player.z)) {
             player.y = candidateY;
             continue;
@@ -4811,22 +4910,19 @@
 
           verticalCollision = true;
           if (verticalVelocity < 0) {
-            // Snap feet to the upper face of the block that stopped the fall.
-            const landingBlockY = Math.floor(candidateY + 0.001);
-            let snappedY = landingBlockY + 1;
-            if (collidesAt(player.x, snappedY, player.z)) {
-              // Check adjacent tops in case the player's footprint touches a
-              // higher block at the edge of a slope.
-              for (let rise = 0.25; rise <= 1.25; rise += 0.25) {
-                if (!collidesAt(player.x, snappedY + rise, player.z)) {
-                  snappedY += rise;
-                  break;
-                }
-              }
+            // Only a top face crossed during this downward step can ground the
+            // player. Side-wall overlap must not snap feet onto another block.
+            const landingY = findLandingSurface(player.x, player.z, previousY, candidateY);
+            if (landingY !== null && !collidesAt(player.x, landingY, player.z)) {
+              player.y = landingY;
+              onGround = true;
+            } else {
+              player.y = previousY;
+              onGround = false;
             }
-            if (!collidesAt(player.x, snappedY, player.z)) player.y = snappedY;
-            onGround = true;
           } else {
+            // Ceiling collision: stop at the last clear position.
+            player.y = previousY;
             onGround = false;
           }
           verticalVelocity = 0;
@@ -5042,8 +5138,12 @@
 
     function frame(time) {
       if (!running) return;
-      const dt = Math.min(0.05, lastFrame ? (time - lastFrame) / 1000 : 0.016);
+      const rawFrameMs = lastFrame ? Math.max(0, time - lastFrame) : 16;
+      const dt = Math.min(0.05, rawFrameMs / 1000);
       lastFrame = time;
+      // Use recent frame time as a simple CPU budget signal. This avoids
+      // stacking chunk generation on top of a frame that is already late.
+      chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;
       frameCounter++;
       fpsFrames++;
       fpsTime += dt;
@@ -5140,7 +5240,7 @@
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
       if (!event.repeat && key === 'r') { if (dead) respawn(); else if (!tradeWithNearbyVillager()) showMessage('No villager nearby.'); }
       if (!event.repeat && key === 'v') interactEngineeringBlock();
-      if (!event.repeat && key === 'f' && mode === 'creative') { fly = !fly; verticalVelocity = 0; showMessage(fly ? 'Flight enabled' : 'Flight disabled'); }
+      if (!event.repeat && key === 'f' && mode === 'creative') toggleCreativeFlight();
       if (!event.repeat && key === 'g' && !inventoryOpen) { const selected = inventory[selectedSlot]; inventory[selectedSlot] = { ...offhandSlot }; offhandSlot = { ...selected }; updateUI(); scheduleSave(); showMessage('Offhand swapped'); }
       if (key === ' ') ensureAudio();
 
@@ -5641,6 +5741,12 @@
           hunger = 20;
           dead = false;
           verticalVelocity = 0;
+          onGround = false;
+        } else {
+          fly = false;
+          verticalVelocity = 0;
+          liftPlayerOutOfBlocks();
+          onGround = hasGroundSupport();
         }
         const creativeTab = uiRoot && uiRoot.querySelector('[data-pc-tab="creative"]');
         if (creativeTab) creativeTab.style.display = mode === 'creative' ? '' : 'none';
