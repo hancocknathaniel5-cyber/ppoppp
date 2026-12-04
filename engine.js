@@ -166,7 +166,12 @@
     141: { name: 'Dead Bush', solid: false, placeable: true, model: 'plant', color: [0.56, 0.39, 0.22] },
     142: { name: 'Lily Pad', solid: false, placeable: true, model: 'plant', color: [0.22, 0.51, 0.27] },
     143: { name: 'Small Flower Mix', solid: false, placeable: true, model: 'plant', color: [0.88, 0.58, 0.72] },
-    144: { name: 'Lava', solid: false, placeable: true, liquid: true, color: [1.00, 0.28, 0.055] }
+    144: { name: 'Lava', solid: false, placeable: true, liquid: true, color: [1.00, 0.28, 0.055] },
+    145: { name: 'Diamond', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    146: { name: 'Diamond Pickaxe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    147: { name: 'Diamond Sword', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    148: { name: 'Diamond Axe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' }
   };
 
   const registeredMods = new Map();
@@ -434,6 +439,7 @@
       34: '#777a7d', 35: '#bfc5cc', 36: '#e7ba39', 37: '#bd7245',
       98: '#8a603c', 99: '#946a3e', 100: '#80603b', 101: '#d8a83d', 102: '#e8b85b',
       134: '#9aa5ae', 135: '#3e83b5',
+      145: '#35d5d0', 146: '#35d5d0', 147: '#35d5d0', 148: '#35d5d0', 149: '#35d5d0',
       136: '#4d8c3d', 137: '#397b46', 138: '#d83c36', 139: '#e8e4cf',
       140: '#5d91d1', 141: '#8b6940', 142: '#40864e', 143: '#d98bb5',
       103: '#777d83', 104: '#8b7659', 105: '#8b8e91', 106: '#a18a64', 107: '#9a805c',
@@ -634,20 +640,20 @@
         rect(ox + 3, oy + 4, 10, 8, '#a87941');
         rect(ox + 4, oy + 5, 8, 6, '#d0a05b');
         rect(ox + 6, oy + 6, 4, 4, '#80512d');
-      } else if ([19,20,21,25,26,27,58,59,60,61,62,63].includes(id)) {
+      } else if ([19,20,21,25,26,27,58,59,60,61,62,63,146,147,148,149].includes(id)) {
         // Clear, classic pixel-art tool silhouettes: dark wooden handle,
         // shaped head/blade, and restrained highlights (no rounded blobs).
-        const tier = ([19,25,58,61].includes(id) ? 1 : [20,26,59,62].includes(id) ? 2 : 3);
+        const tier = ([19,25,58,61].includes(id) ? 1 : [20,26,59,62].includes(id) ? 2 : [146,147,148,149].includes(id) ? 4 : 3);
         const wood = '#80512e';
         const woodLight = '#b27b45';
         const woodDark = '#51331f';
-        const head = tier === 1 ? '#c28a4b' : tier === 2 ? '#858d94' : '#cbd3da';
-        const headLight = tier === 1 ? '#e0b36b' : tier === 2 ? '#c0c6ca' : '#ffffff';
-        const headDark = tier === 1 ? '#80552e' : tier === 2 ? '#555d64' : '#78838d';
-        const isSword = id >= 25 && id <= 27;
-        const isPick = id >= 19 && id <= 21;
-        const isAxe = id >= 58 && id <= 60;
-        const isShovel = id >= 61 && id <= 63;
+        const head = tier === 1 ? '#c28a4b' : tier === 2 ? '#858d94' : tier === 4 ? '#35d5d0' : '#cbd3da';
+        const headLight = tier === 1 ? '#e0b36b' : tier === 2 ? '#c0c6ca' : tier === 4 ? '#bafff7' : '#ffffff';
+        const headDark = tier === 1 ? '#80552e' : tier === 2 ? '#555d64' : tier === 4 ? '#137d88' : '#78838d';
+        const isSword = (id >= 25 && id <= 27) || id === 147;
+        const isPick = (id >= 19 && id <= 21) || id === 146;
+        const isAxe = (id >= 58 && id <= 60) || id === 148;
+        const isShovel = (id >= 61 && id <= 63) || id === 149;
         if (isSword) {
           // Diagonal blade with a distinct guard, grip and pommel.
           for (let k = 0; k < 8; k++) rect(ox + 3 + k, oy + 2 + k, 2, 2, head);
@@ -794,6 +800,15 @@
           if (r > 0.83) rect(ox + x, oy + y, 1, 1, id === 67 ? '#80674d' : '#b0aea5');
           else if (r < 0.12) rect(ox + x, oy + y, 1, 1, id === 67 ? '#30271f' : '#5d5c57');
         }
+      } else if (id === 145) {
+        // A faceted cyan diamond item, distinct from diamond ore seams.
+        rect(ox+5,oy+1,6,2,'#d7fffb');
+        rect(ox+3,oy+3,10,3,'#8ef4ec');
+        rect(ox+2,oy+6,12,4,'#39c9ca');
+        rect(ox+4,oy+10,8,3,'#168f9c');
+        rect(ox+6,oy+13,4,2,'#0e6475');
+        rect(ox+5,oy+3,2,6,'#efffff');
+        rect(ox+9,oy+5,2,5,'#b4fff7');
       } else if (id === 69) {
         // Emerald shard: crisp green facets for the Bedwars currency icon.
         rect(ox + 5, oy + 2, 6, 2, '#b8ffcf');
@@ -1381,13 +1396,13 @@
     const ITEM_CATEGORIES = {
       blocks: new Set([1,2,3,4,5,6,7,9,10,11,17,28,29,30,31,32,33,34,45,46,47,48,49,50,51,52,53,54,55,56,57,65,66,67,68,70,71,72,73,144]),
       nature: new Set([1,4,5,6,28,30,31,33,45,46,47,48,49,50,51,52,53,54,55,56,57,64,65,66,67,68,70,71,72,73]),
-      ores: new Set([8,13,14,15,16,35,36,37,79,80,81,82,83,84,85,86]),
-      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63,134,135]),
+      ores: new Set([8,13,14,15,16,35,36,37,79,80,81,82,83,84,85,86,145]),
+      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63,134,135,146,147,148,149]),
       food: new Set([22,23,24,38,39,40]),
       gear: new Set([41,42,43,44])
     };
     function isUnstackable(id) {
-      return (id >= 19 && id <= 21) || (id >= 25 && id <= 27) || (id >= 41 && id <= 44) || (id >= 58 && id <= 63);
+      return (id >= 19 && id <= 21) || (id >= 25 && id <= 27) || (id >= 41 && id <= 44) || (id >= 58 && id <= 63) || (id >= 146 && id <= 149);
     }
     function armorPoints() {
       return (equippedArmor.head.id ? 1 : 0) + (equippedArmor.chest.id ? 3 : 0) +
@@ -2480,8 +2495,10 @@
       }
     }
 
+    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130; }
+
     function isOpaque(id) {
-      if (!id || isWaterBlock(id)) return false;
+      if (!id || isWaterBlock(id) || isLeafBlock(id)) return false;
       const def = BLOCKS[id];
       // Lava is visually opaque for face culling, but remains non-solid for
       // player movement so it behaves like a liquid volume.
@@ -2838,7 +2855,12 @@
             for (let f = 0; f < FACE_DATA.length; f++) {
               const face = FACE_DATA[f];
               const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
-              if (isOpaque(neighbor) || neighbor === 87 || (isGlass && neighbor === 11)) continue;
+              // Cut-out foliage must not hide an opaque neighbour: the alpha gaps
+              // in a leaf tile would otherwise expose the missing face behind it.
+              // Connected leaf clusters still cull their shared internal faces.
+              if (isOpaque(neighbor) || neighbor === 87 ||
+                  (isLeafBlock(id) && isLeafBlock(neighbor)) ||
+                  (isGlass && neighbor === 11)) continue;
               const color = isGlass ? [0.92, 0.98, 1.0] : faceColor(id, face.s, wx, y, wz, f);
               for (let i = 0; i < 6; i++) {
                 const corner = order[i];
@@ -3100,24 +3122,75 @@
     }
 
     function spawnItemDrop(id, amount, x = player.x, y = player.y + 0.35, z = player.z, networkId = null) {
-      if (!id || amount <= 0 || !BLOCKS[id] || mode === 'creative') return null;
+      if (!id || amount <= 0 || !BLOCKS[id]) return null;
       const drop = { uid: networkId || ('drop-' + String(options.localPlayerId || 'local') + '-' + Date.now().toString(36) + '-' + (++dropSequence).toString(36)), id, count: Math.min(64, amount),
         x: Number(x), y: Number(y), z: Number(z), vx: (Math.random() - .5) * 1.8, vy: 2.2, vz: (Math.random() - .5) * 1.8, age: 0 };
       itemDrops.push(drop);
       if (typeof options.onItemDrop === 'function' && !networkId) { try { options.onItemDrop({ uid: drop.uid, id: drop.id, count: drop.count, x: drop.x, y: drop.y, z: drop.z }); } catch (_) {} }
       return drop;
     }
+    function dropSelectedItem(dropStack = false) {
+      if (paused || inventoryOpen || dead) return false;
+      const slot = inventory[selectedSlot];
+      if (!slot || !slot.id || slot.count <= 0 || !BLOCKS[slot.id]) {
+        showMessage('Nothing to drop');
+        return false;
+      }
+      const id = slot.id;
+      const amount = dropStack ? slot.count : 1;
+      const direction = getDirection();
+      const drop = spawnItemDrop(id, amount,
+        player.x + direction[0] * 0.55,
+        player.y + 0.72,
+        player.z + direction[2] * 0.55);
+      if (!drop) return false;
+      slot.count -= amount;
+      if (slot.count <= 0) inventory[selectedSlot] = { id: 0, count: 0 };
+      updateUI();
+      if (inventoryOpen) populateRecipes();
+      scheduleSave();
+      playSound('pickup', id);
+      showMessage('Dropped ' + amount + ' × ' + BLOCKS[id].name);
+      return true;
+    }
+
     function setRemoteItemDrop(drop) {
       if (!drop || !drop.uid || !Number.isFinite(Number(drop.id))) return;
       if (itemDrops.some(d => d.uid === String(drop.uid))) return;
       spawnItemDrop(Number(drop.id), Math.max(1, Math.min(64, Number(drop.count) || 1)), Number(drop.x) || 0, Number(drop.y) || 0, Number(drop.z) || 0, String(drop.uid));
     }
     function removeItemDrop(uid) { itemDrops = itemDrops.filter(d => d.uid !== String(uid)); }
+    function addDroppedItems(id, amount) {
+      if (mode !== 'creative') return addItem(id, amount);
+      if (!BLOCKS[id] || amount <= 0) return false;
+      let remaining = Math.floor(amount);
+      const maxStack = itemMaxStack(id);
+      for (const slot of inventory) {
+        if (slot.id === id && slot.count < maxStack && remaining > 0) {
+          const take = Math.min(maxStack - slot.count, remaining);
+          slot.count += take;
+          remaining -= take;
+        }
+      }
+      for (const slot of inventory) {
+        if ((!slot.id || slot.count <= 0) && remaining > 0) {
+          const take = Math.min(maxStack, remaining);
+          slot.id = id;
+          slot.count = take;
+          remaining -= take;
+        }
+      }
+      updateUI();
+      if (inventoryOpen) populateRecipes();
+      scheduleSave();
+      return remaining === 0;
+    }
+
     function confirmItemPickup(uid) {
       const index = itemDrops.findIndex(d => d.uid === String(uid));
       if (index < 0) return false;
       const d = itemDrops[index];
-      if (!canAddItem(d.id, d.count) || !addItem(d.id, d.count)) { d.pending = false; return false; }
+      if (!canAddItem(d.id, d.count) || !addDroppedItems(d.id, d.count)) { d.pending = false; return false; }
       playSound('pickup', d.id); itemDrops.splice(index, 1); return true;
     }
     function denyItemPickup(uid) { const d = itemDrops.find(entry => entry.uid === String(uid)); if (d) d.pending = false; }
@@ -3137,7 +3210,7 @@
             if (typeof options.onItemPickup === 'function') {
               d.pending = true;
               try { options.onItemPickup({ uid:d.uid }); } catch (_) { d.pending = false; }
-            } else if (addItem(d.id, d.count)) { playSound('pickup', d.id); itemDrops.splice(i,1); }
+            } else if (addDroppedItems(d.id, d.count)) { playSound('pickup', d.id); itemDrops.splice(i,1); }
           }
         }
         if (d.age > 600) itemDrops.splice(i,1);
@@ -3343,7 +3416,10 @@
         60: { kind: 'axe', tier: 3, name: 'Iron Axe' },
         61: { kind: 'shovel', tier: 1, name: 'Wooden Shovel' },
         62: { kind: 'shovel', tier: 2, name: 'Stone Shovel' },
-        63: { kind: 'shovel', tier: 3, name: 'Iron Shovel' }
+        63: { kind: 'shovel', tier: 3, name: 'Iron Shovel' },
+        146: { kind: 'pickaxe', tier: 4, name: 'Diamond Pickaxe' },
+        148: { kind: 'axe', tier: 4, name: 'Diamond Axe' },
+        149: { kind: 'shovel', tier: 4, name: 'Diamond Shovel' }
       };
       return tools[id] || null;
     }
@@ -3375,9 +3451,9 @@
       let speed = 1;
       if (kind && tool && tool.kind === kind) {
         const speeds = {
-          pickaxe: [0, 1.65, 2.45, 3.35],
-          axe: [0, 1.75, 2.65, 3.60],
-          shovel: [0, 1.85, 2.75, 3.75]
+          pickaxe: [0, 1.65, 2.45, 3.35, 4.25],
+          axe: [0, 1.75, 2.65, 3.60, 4.45],
+          shovel: [0, 1.85, 2.75, 3.75, 4.65]
         };
         speed = speeds[kind][tool.tier] || 1;
       }
@@ -3406,7 +3482,7 @@
         setBlock(hit.x, doorLowerY + 1, hit.z, AIR);
       }
       if (setBlock(hit.x, hit.y, hit.z, AIR, true) || isDoorPart) {
-        const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : current;
+        const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : (current === 15 || current === 82) ? 145 : current;
         const harvestBlockId = isDoorPart ? 110 : current;
         const requiredTier = minimumPickaxeTier(harvestBlockId);
         const tool = heldToolInfo();
@@ -3525,14 +3601,18 @@
       { name: 'Wooden Pickaxe', pattern: [[9,9,9], [0,18,0], [0,18,0]], output: { id: 19, count: 1 } },
       { name: 'Stone Pickaxe', pattern: [[10,10,10], [0,18,0], [0,18,0]], output: { id: 20, count: 1 } },
       { name: 'Iron Pickaxe', pattern: [[35,35,35], [0,18,0], [0,18,0]], output: { id: 21, count: 1 } },
+      { name: 'Diamond Pickaxe', pattern: [[145,145,145], [0,18,0], [0,18,0]], output: { id: 146, count: 1 } },
       { name: 'Wooden Axe', pattern: [[9,9], [9,18], [0,18]], output: { id: 58, count: 1 } },
       { name: 'Stone Axe', pattern: [[10,10], [10,18], [0,18]], output: { id: 59, count: 1 } },
       { name: 'Iron Axe', pattern: [[35,35], [35,18], [0,18]], output: { id: 60, count: 1 } },
+      { name: 'Diamond Axe', pattern: [[145,145], [145,18], [0,18]], output: { id: 148, count: 1 } },
       { name: 'Wooden Shovel', pattern: [[9], [18], [18]], output: { id: 61, count: 1 } },
       { name: 'Stone Shovel', pattern: [[10], [18], [18]], output: { id: 62, count: 1 } },
       { name: 'Iron Shovel', pattern: [[35], [18], [18]], output: { id: 63, count: 1 } },
+      { name: 'Diamond Shovel', pattern: [[145], [18], [18]], output: { id: 149, count: 1 } },
       { name: 'Stone Sword', pattern: [[10], [10], [18]], output: { id: 26, count: 1 } },
       { name: 'Iron Sword', pattern: [[35], [35], [18]], output: { id: 27, count: 1 } },
+      { name: 'Diamond Sword', pattern: [[145], [145], [18]], output: { id: 147, count: 1 } },
       { name: 'Torches', pattern: [[8], [18]], output: { id: 12, count: 4 } },
       { name: 'Furnace', pattern: [[10,10,10], [10,0,10], [10,10,10]], output: { id: 34, count: 1 } },
       { name: 'Iron Helmet', pattern: [[35,35,35], [35,0,35]], output: { id: 41, count: 1 } },
@@ -4637,6 +4717,7 @@
             <button type="button" data-action="interact" aria-label="Interact with door or block">Use</button>
             <button type="button" data-action="sneak" aria-label="Sneak">Sneak</button>
             <button type="button" data-action="inventory" aria-label="Open inventory">Bag</button>
+            <button type="button" data-action="drop" aria-label="Drop selected item">Drop</button>
             <button type="button" data-action="attack" aria-label="Attack player" style="display:none">Hit</button>
             <button type="button" data-action="fly" aria-label="Toggle flight" style="display:none">Fly</button>
           </div>
@@ -4811,6 +4892,7 @@
           if (action === 'break') { ensureAudio(); beginBreaking(); }
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
           if (action === 'inventory') toggleInventory();
+          if (action === 'drop') dropSelectedItem(false);
           if (action === 'attack') tryAttackRemotePlayer();
           if (action === 'interact') interactEngineeringBlock();
           if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
@@ -6300,6 +6382,7 @@
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
       if (!event.repeat && key === 'r') { if (dead) respawn(); else if (!tradeWithNearbyVillager()) showMessage('No villager nearby.'); }
       if (!event.repeat && key === 'v') interactEngineeringBlock();
+      if (!event.repeat && key === 'x' && !inventoryOpen) dropSelectedItem(!!event.shiftKey);
       if (!event.repeat && key === 'f' && mode === 'creative') toggleCreativeFlight();
       if (!event.repeat && key === 'g' && !inventoryOpen) { const selected = inventory[selectedSlot]; inventory[selectedSlot] = { ...offhandSlot }; offhandSlot = { ...selected }; updateUI(); scheduleSave(); showMessage('Offhand swapped'); }
       if (key === ' ') ensureAudio();
@@ -6869,6 +6952,7 @@
         scheduleSave();
       },
       setSelectedSlot: selectSlot,
+      dropSelectedItem,
       addItem,
       removeItems,
       countItems,
