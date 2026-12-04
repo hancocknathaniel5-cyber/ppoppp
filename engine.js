@@ -160,12 +160,14 @@
 
   const registeredMods = new Map();
   let nextModBlockId = 200;
+  let modRegistryLocked = false;
   function normalizeModColor(value) {
     if (Array.isArray(value) && value.length >= 3) return value.slice(0,3).map(v => clamp(Number(v) > 1 ? Number(v)/255 : Number(v),0,1));
     if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255);
     return [0.62,0.62,0.66];
   }
   function registerMod(definition) {
+    if (modRegistryLocked) throw new Error('Load PicoCraft mods before creating a world. Reload the game to change the mod set.');
     if (!definition || typeof definition !== 'object') throw new TypeError('A mod must export a definition object.');
     const id=String(definition.id||'').trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(id)) throw new Error('Invalid mod id.');
@@ -911,6 +913,7 @@
   }
 
   function create(config) {
+    modRegistryLocked = true;
     const options = config && typeof config === 'object' && !('getContext' in config)
       ? config
       : { canvas: config };
@@ -2136,7 +2139,7 @@
 
     function blockUV(id) {
       const textureId = (id >= 116 && id <= 122) ? 64 : id;
-      const tile = Math.max(0, Math.min(135, textureId - 1));
+      const tile = Math.max(0, Math.min(254, textureId - 1));
       const col = tile % 8;
       const row = Math.floor(tile / 8);
       const atlasW = 256;
