@@ -943,7 +943,7 @@
     }
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
-    let renderDistance = clamp(Number(options.renderDistance) || 8, 1, 16);
+    let renderDistance = clamp(Number(options.renderDistance) || 16, 1, 16);
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
     let fieldOfView = clamp(Number(options.fieldOfView) || 70, 60, 100);
     let fogMode = ['off', 'light', 'balanced', 'dense'].includes(options.fogMode) ? options.fogMode : 'balanced';
