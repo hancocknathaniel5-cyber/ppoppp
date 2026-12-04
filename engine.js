@@ -4796,20 +4796,26 @@
       }
       const positions = [], colors = [], uvs = [];
       const now = performance.now() * 0.006;
-      const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
-      const stride = moving ? Math.sin(now) * 0.18 : 0;
-      const bob = moving ? Math.abs(Math.sin(now)) * 0.025 : 0;
-      const shirt = [0.20, 0.47, 0.69];
-      const skin = [0.79, 0.61, 0.47];
-      const pants = [0.22, 0.26, 0.34];
-      appendRemoteBox([player.x, player.y + 1.49 + bob, player.z, .48, .48, .34, yaw], skin, positions, colors, uvs);
-      appendRemoteBox([player.x, player.y + 1.70 + bob, player.z, .50, .15, .36, yaw], [.16,.12,.09], positions, colors, uvs);
-      appendRemoteBox([player.x, player.y + .91 + bob, player.z, .62, .72, .34, yaw], shirt, positions, colors, uvs);
-      appendRemoteBox([player.x - .17*Math.cos(yaw), player.y + .28 + stride, player.z + .17*Math.sin(yaw), .23, .70, .29, yaw], pants, positions, colors, uvs);
-      appendRemoteBox([player.x + .17*Math.cos(yaw), player.y + .28 - stride, player.z - .17*Math.sin(yaw), .23, .70, .29, yaw], pants, positions, colors, uvs);
-      appendRemoteBox([player.x - .40*Math.cos(yaw), player.y + .99 + stride, player.z + .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
-      appendRemoteBox([player.x + .40*Math.cos(yaw), player.y + .99 - stride, player.z - .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
-      if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', positions, colors, uvs);
+      const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') ||
+        keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
+      const stride = moving ? Math.sin(now) * .23 : 0;
+      const armSwing = moving ? Math.sin(now + Math.PI) * .20 : 0;
+      const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
+      const shirt = [.20,.47,.69], shirtLight = [.30,.58,.79];
+      const skin = [.79,.61,.47], pants = [.22,.26,.34];
+      // Distinct head, hair, face, collar, torso, sleeves and legs give the
+      // third-person body a recognisable voxel-player silhouette.
+      appendRemoteBox([player.x,player.y+1.49+bob,player.z,.48,.48,.34,yaw],skin,positions,colors,uvs);
+      appendRemoteBox([player.x,player.y+1.70+bob,player.z,.50,.15,.36,yaw],[.16,.12,.09],positions,colors,uvs);
+      appendRemoteBox([player.x-.12*Math.cos(yaw),player.y+1.51+bob,player.z+.12*Math.sin(yaw),.055,.065,.035,yaw],[.08,.08,.07],positions,colors,uvs);
+      appendRemoteBox([player.x+.12*Math.cos(yaw),player.y+1.51+bob,player.z-.12*Math.sin(yaw),.055,.065,.035,yaw],[.08,.08,.07],positions,colors,uvs);
+      appendRemoteBox([player.x,player.y+.91+bob,player.z,.62,.72,.34,yaw],shirt,positions,colors,uvs);
+      appendRemoteBox([player.x,player.y+1.23+bob,player.z,.63,.12,.35,yaw],shirtLight,positions,colors,uvs);
+      appendRemoteBox([player.x-.17*Math.cos(yaw),player.y+.28+stride,player.z+.17*Math.sin(yaw),.23,.70,.29,yaw],pants,positions,colors,uvs);
+      appendRemoteBox([player.x+.17*Math.cos(yaw),player.y+.28-stride,player.z-.17*Math.sin(yaw),.23,.70,.29,yaw],pants,positions,colors,uvs);
+      appendRemoteBox([player.x-.40*Math.cos(yaw),player.y+.99+armSwing,player.z+.40*Math.sin(yaw),.22,.62,.25,yaw+armSwing*.35],shirt,positions,colors,uvs);
+      appendRemoteBox([player.x+.40*Math.cos(yaw),player.y+.99-armSwing,player.z-.40*Math.sin(yaw),.22,.62,.25,yaw-armSwing*.35],shirt,positions,colors,uvs);
+      if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar',positions,colors,uvs);
     }
 
     function renderLocalHeldItem() {
