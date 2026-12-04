@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PicoCraft Companion",
   "short_name": "PicoCraft",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "description": "Play PicoCraft locally on your PC. Connect to a PicoCraft host only for multiplayer and online mini games.",
   "action": {
     "default_title": "Launch PicoCraft"
