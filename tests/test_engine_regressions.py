@@ -212,6 +212,15 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('id="debugButton"', PAGE)
         self.assertIn('$("debugButton").addEventListener("click"', PAGE)
 
+    def test_windows_host_supports_optional_tls_for_secure_context_testing(self):
+        self.assertIn("import ssl", HOST)
+        self.assertIn("def configure_tls(server):", HOST)
+        self.assertIn("ssl.PROTOCOL_TLS_SERVER", HOST)
+        self.assertIn("ssl.TLSVersion.TLSv1_2", HOST)
+        self.assertIn('PICOCRAFT_TLS_CERT', HOST)
+        self.assertIn('PICOCRAFT_TLS_KEY', HOST)
+        self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
+
     def test_stability_build_packages_current_release_notes(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
         self.assertIn("PicoCraft-4.6.2-README.txt", workflow)
