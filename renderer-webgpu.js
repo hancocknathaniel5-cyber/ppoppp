@@ -319,12 +319,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   oreGlowAtlas.magFilter = THREE.NearestFilter;
   oreGlowAtlas.minFilter = THREE.NearestFilter;
   oreGlowAtlas.generateMipmaps = false;
-  atlas.magFilter = THREE.LinearFilter;
-  // Each 16x16 tile has an 8px extruded gutter, allowing smooth mipmapping
-  // and anisotropic filtering without neighbouring block textures bleeding.
-  atlas.minFilter = THREE.LinearMipmapLinearFilter;
-  atlas.generateMipmaps = true;
-  atlas.anisotropy = Math.min(8, Number(device.limits.maxSamplerAnisotropy) || 4);
+  // Block textures are pixel art: keep texels crisp at every distance.
+  // Linear filtering and mipmapped anisotropy made the 16x16 atlas look soft.
+  atlas.magFilter = THREE.NearestFilter;
+  atlas.minFilter = THREE.NearestFilter;
+  atlas.generateMipmaps = false;
+  atlas.anisotropy = 1;
   atlas.needsUpdate = true;
 
   const animalAtlas = new CORE.CanvasTexture(animalAtlasCanvas);
@@ -956,12 +956,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }for(const [key,group]of animalActors)if(!active.has(key)){scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);}
   }
 
-  function setTextureFilter(mode) {
-    const pixel = mode === 'pixel';
-    atlas.magFilter = pixel ? THREE.NearestFilter : THREE.LinearFilter;
-    atlas.minFilter = pixel ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
-    atlas.generateMipmaps = !pixel;
-    atlas.anisotropy = pixel ? 1 : Math.min(8, Number(device.limits.maxSamplerAnisotropy) || 4);
+  function setTextureFilter(_mode) {
+    // PicoCraft's block atlas is authored as pixel art; do not blur it.
+    atlas.magFilter = THREE.NearestFilter;
+    atlas.minFilter = THREE.NearestFilter;
+    atlas.generateMipmaps = false;
+    atlas.anisotropy = 1;
     atlas.needsUpdate = true;
   }
 
