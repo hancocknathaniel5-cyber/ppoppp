@@ -5599,10 +5599,10 @@
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
           id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
-          shirtColor:entry.shirtColor||shirt,pantsColor:entry.pantsColor||null
+          shirtColor:entry.shirtColor||shirt,pantsColor:entry.pantsColor||null,
+          held:Number(entry.held)||0,offhand:Number(entry.offhand)||0,
+          mainMaterial:String(entry.material||''),offhandMaterial:String(entry.offhandMaterial||'')
         });
-        appendHeldTool(entry,positions,colors,uvs);
-        if (entry.offhand) appendHeldTool(entry,positions,colors,uvs,entry.offhand,-1);
         const clipX=currentMVP[0]*x+currentMVP[4]*(y+2.05)+currentMVP[8]*z+currentMVP[12];
         const clipY=currentMVP[1]*x+currentMVP[5]*(y+2.05)+currentMVP[9]*z+currentMVP[13];
         const clipW=currentMVP[3]*x+currentMVP[7]*(y+2.05)+currentMVP[11]*z+currentMVP[15];
@@ -5631,7 +5631,10 @@
       const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
       threeRenderer.setPlayerActorLayer('local', [{
         id:'local', x:player.x, y:player.y, z:player.z, yaw,
-        skin:String(options.playerSkin || 'classic'), stride, armSwing, bob
+        skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
+        held:mainHeldId,offhand:offHeldId,
+        mainMaterial:BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].material||'',
+        offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||''
       }]);
     }
     function renderLocalHeldItem() {
