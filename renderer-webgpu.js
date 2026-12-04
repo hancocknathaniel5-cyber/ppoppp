@@ -81,8 +81,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   renderer.setPixelRatio(1);
   renderer.autoClear = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.toneMappingExposure = 1;
+  // Match the stable WebGPU reference pipeline: filmic output keeps the sun
+  // bright while retaining detail in textured blocks and cloud highlights.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.setClearColor(0x91cafa, 1);
   // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
   // so the feature remains practical on integrated GPUs and low-power devices.
@@ -126,19 +128,21 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
-  const skyFill = new THREE.HemisphereLight(0xd9efff, 0x806d55, 0.95);
+  const skyFill = new THREE.HemisphereLight(0xdff4ff, 0x5c4b37, 0.88);
   scene.add(skyFill);
-  const sunLight = new THREE.DirectionalLight(0xfff7e8, 2.4);
+  const sunLight = new THREE.DirectionalLight(0xfff3d1, 2.25);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 115;
-  sunLight.shadow.camera.left = -42;
-  sunLight.shadow.camera.right = 42;
-  sunLight.shadow.camera.top = 42;
-  sunLight.shadow.camera.bottom = -42;
-  sunLight.shadow.bias = -0.00008;
-  sunLight.shadow.normalBias = 0.018;
+  // Keep the shadow camera close to the player so its 2048px map has
+  // enough texel density for crisp voxel edges.
+  sunLight.shadow.camera.left = -28;
+  sunLight.shadow.camera.right = 28;
+  sunLight.shadow.camera.top = 28;
+  sunLight.shadow.camera.bottom = -28;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.02;
   sunLight.shadow.radius = 2;
   scene.add(sunLight);
   scene.add(sunLight.target);
@@ -174,20 +178,22 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // Terrain uses Three.js' native NodeMaterial texture/vertex-colour path.
   // This avoids a hand-built fragment-colour shader and lets the WebGPU
   // lighting model handle sunlight and shadows exactly once.
-  const solidMaterial = new THREE.MeshLambertNodeMaterial({
+  const solidMaterial = new THREE.MeshStandardNodeMaterial({
     map: atlas,
     side: THREE.DoubleSide,
-    vertexColors: true
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.01
   });
 
   // Native Three.js Phong material gives the blue water a real specular
   // highlight from the moving sun without a hand-written fragment shader.
   const waterMaterial = new THREE.MeshPhongNodeMaterial({
-    color: 0x145f96,
-    specular: 0xa6ddff,
-    shininess: 92,
+    color: 0x1b6396,
+    specular: 0x91cfff,
+    shininess: 68,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.76,
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexColors: true
@@ -340,12 +346,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   function updateShaderState(frame) {
     const time = Number(frame.shaderTime) || 0;
-    waterMaterial.color.setHex(effects.waterTint ? 0x145f96 : 0x254c68);
-    waterMaterial.opacity = effects.waterTint ? 0.72 : 0.58;
+    waterMaterial.color.setHex(effects.waterTint ? 0x1b6396 : 0x254c68);
+    waterMaterial.opacity = effects.waterTint ? 0.76 : 0.60;
     waterMaterial.shininess = effects.waterShimmer
-      ? 82 + (effects.waterWaves ? Math.sin(time * 1.7) * 13 : 0)
-      : 12;
-    waterMaterial.specular.setHex(effects.waterShimmer ? 0xa6ddff : 0x416781);
+      ? 68 + (effects.waterWaves ? Math.sin(time * 1.7) * 9 : 0)
+      : 14;
+    waterMaterial.specular.setHex(effects.waterShimmer ? 0x91cfff : 0x416781);
     sunLight.color.setHex(effects.warmLighting ? 0xffefcf : 0xfff8e9);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
@@ -398,9 +404,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const sunZ = -Math.sin(sunAngle * 0.72);
     const sunDistance = 78;
     sunLight.position.set(
-      cam.x + sunX * sunDistance,
-      cam.y + sunHeight * 0.30 * sunDistance,
-      cam.z + sunZ * sunDistance * 0.72
+      cam.x + sunX * 28,
+      cam.y + Math.max(8, sunHeight * 42),
+      cam.z + sunZ * 22
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     sunOrb.position.set(
@@ -412,8 +418,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
       frame.brightnessMode === 'balanced' ? 0.94 : 1;
     // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
-    sunLight.intensity = (0.04 + daylight * 3.10) * brightnessScale;
-    skyFill.intensity = (0.48 + daylight * 1.45) * brightnessScale;
+    sunLight.intensity = (0.015 + daylight * 2.25) * brightnessScale;
+    skyFill.intensity = (0.42 + daylight * 0.88) * brightnessScale;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
