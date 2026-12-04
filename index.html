@@ -2498,7 +2498,7 @@ function refreshGraphicsInfo() {
     return;
   }
   $("graphicsRendererLabel").textContent = "WebGPU ready";
-  status.textContent = "WebGPU available · Three.js r187 · TSL shaders · strict mode (no WebGL fallback).";
+  status.textContent = "WebGPU available · Three.js r187 · native materials · strict mode (no alternate backend).";
 }
 $("refreshGraphicsInfo").addEventListener("click", refreshGraphicsInfo);
 refreshGraphicsInfo();
@@ -2636,9 +2636,9 @@ function startGame(gameOptions = null) {
         renderScale: savedGameSettings.renderScale || 100,
         waterWaves: savedGameSettings.shaderWaterWaves !== false,
         waterShimmer: savedGameSettings.shaderWaterShimmer !== false,
-        colorGrading: savedGameSettings.shaderColorGrading !== false,
-        warmLighting: savedGameSettings.shaderWarmLighting !== false,
-        terrainDither: savedGameSettings.shaderTerrainDither !== false,
+        colorGrading: savedGameSettings.shaderColorGrading === true,
+        warmLighting: savedGameSettings.shaderWarmLighting === true,
+        terrainDither: savedGameSettings.shaderTerrainDither === true,
         waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
         playerCombat: true,
