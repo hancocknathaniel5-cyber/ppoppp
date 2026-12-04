@@ -135,6 +135,64 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   scene.background = new THREE.Color(0x56aaf5);
   const fog = new CORE.Fog(0x56aaf5, 8, 48);
   scene.fog = fog;
+
+  // A lightweight field of smooth, high-altitude cumulus clouds. Each cloud is
+  // a small group of overlapping spheres rather than block voxels.
+  const cloudRoot = new THREE.Group();
+  scene.add(cloudRoot);
+  const cloudSphereGeometry = new CORE.SphereGeometry(1, 18, 12);
+  const cloudTopMaterial = new THREE.MeshStandardNodeMaterial({
+    color: 0xf6f9ff, roughness: 1, metalness: 0, fog: false
+  });
+  const cloudUnderMaterial = new THREE.MeshStandardNodeMaterial({
+    color: 0xc5d4e5, roughness: 1, metalness: 0, fog: false
+  });
+  let cloudRegionKey = '';
+  function cloudNoise(x, z, salt = 0) {
+    let n = Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263) ^ Math.imul(salt | 0, 2246822519);
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  }
+  function rebuildCloudField(playerPos) {
+    const gx = Math.floor((Number(playerPos.x) || 0) / 112);
+    const gz = Math.floor((Number(playerPos.z) || 0) / 112);
+    const regionKey = gx + ',' + gz;
+    if (regionKey === cloudRegionKey) return;
+    cloudRegionKey = regionKey;
+    cloudRoot.clear();
+    for (let cz = gz - 2; cz <= gz + 2; cz++) {
+      for (let cx = gx - 2; cx <= gx + 2; cx++) {
+        const roll = cloudNoise(cx, cz, 0x6a11);
+        if (roll < 0.24) continue;
+        const cloud = new THREE.Group();
+        const phase = cloudNoise(cx, cz, 0x6a12) * Math.PI * 2;
+        cloud.position.set(
+          (cx + 0.5) * 112 + (cloudNoise(cx, cz, 0x6a13) - 0.5) * 48,
+          68 + cloudNoise(cx, cz, 0x6a14) * 8,
+          (cz + 0.5) * 112 + (cloudNoise(cx, cz, 0x6a15) - 0.5) * 48
+        );
+        cloud.userData.baseX = cloud.position.x;
+        cloud.userData.baseZ = cloud.position.z;
+        cloud.userData.phase = phase;
+        const puffs = [
+          [0,0,0,7.8,2.4,4.9], [-5,-0.25,0.1,5.2,2.1,4.0],
+          [4.5,-0.18,0.2,5.7,2.5,4.5], [0.8,1.0,-0.8,4.7,2.7,3.9],
+          [-1.4,-0.58,2.5,4.8,1.8,3.2], [6.8,-0.65,-1.7,3.4,1.6,2.8]
+        ];
+        for (let p = 0; p < puffs.length; p++) {
+          const spec = puffs[p];
+          const mesh = new THREE.Mesh(cloudSphereGeometry, p === 4 ? cloudUnderMaterial : cloudTopMaterial);
+          const scale = 0.78 + cloudNoise(cx + p, cz - p, 0x6a20) * 0.42;
+          mesh.position.set(spec[0] * scale, spec[1] * scale, spec[2] * scale);
+          mesh.scale.set(spec[3] * scale, spec[4] * scale, spec[5] * scale);
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          cloud.add(mesh);
+        }
+        cloudRoot.add(cloud);
+      }
+    }
+  }
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 420);
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
@@ -225,11 +283,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // Native Three.js Phong material gives the blue water a real specular
   // highlight from the moving sun without a hand-written fragment shader.
   const waterMaterial = new THREE.MeshPhongNodeMaterial({
-    color: 0x1b6396,
-    specular: 0x91cfff,
-    shininess: 68,
+    color: 0x2d7eb8,
+    specular: 0xbdeaff,
+    shininess: 92,
     transparent: true,
-    opacity: 0.76,
+    opacity: 0.60,
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexColors: true
@@ -432,11 +490,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   function updateShaderState(frame) {
     const time = Number(frame.shaderTime) || 0;
-    waterMaterial.color.setHex(effects.waterTint ? 0x1b6396 : 0x254c68);
-    waterMaterial.opacity = effects.waterTint ? 0.76 : 0.60;
+    waterMaterial.color.setHex(effects.waterTint ? 0x2d7eb8 : 0x32627e);
+    waterMaterial.opacity = effects.waterTint ? 0.60 : 0.48;
     waterMaterial.shininess = effects.waterShimmer
-      ? 68 + (effects.waterWaves ? Math.sin(time * 1.7) * 9 : 0)
-      : 14;
+      ? 92 + (effects.waterWaves ? Math.sin(time * 1.35) * 12 : 0)
+      : 22;
     waterMaterial.specular.setHex(effects.waterShimmer ? 0x91cfff : 0x416781);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
@@ -460,6 +518,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     camera.lookAt(target[0], target[1], target[2]);
 
     const playerPos = frame.playerPos || cam;
+    rebuildCloudField(playerPos);
+    const cloudTime = Number(frame.shaderTime) || 0;
+    for (const cloud of cloudRoot.children) {
+      const drift = cloudTime * 0.008 + cloud.userData.phase;
+      cloud.position.x = cloud.userData.baseX + Math.sin(drift) * 1.8;
+      cloud.position.z = cloud.userData.baseZ + Math.cos(drift * 0.7) * 1.1;
+    }
     const chunkSize = Math.max(1, Number(frame.chunkSize) || 16);
     const pcx = Math.floor(playerPos.x / chunkSize);
     const pcz = Math.floor(playerPos.z / chunkSize);
@@ -582,6 +647,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
     atlas.dispose();
     animalAtlas.dispose();
+    cloudSphereGeometry.dispose();
+    cloudTopMaterial.dispose();
+    cloudUnderMaterial.dispose();
+    scene.remove(cloudRoot);
     solidMaterial.dispose();
     glassMaterial.dispose();
     sunOrb.geometry.dispose();
