@@ -279,6 +279,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     if (solidGeometry) solidGeometry.computeVertexNormals();
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
     const glassGeometry = makeGeometry(glassPositions, glassColors, glassUVs);
+    if (glassGeometry) glassGeometry.computeVertexNormals();
     // Phong water needs valid face normals for specular sunlight reflections.
     if (waterGeometry) waterGeometry.computeVertexNormals();
     if (!solidGeometry && !waterGeometry && !glassGeometry) return;
