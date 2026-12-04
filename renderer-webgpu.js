@@ -124,7 +124,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   scene.background = new THREE.Color(0x56aaf5);
   const fog = new CORE.Fog(0x56aaf5, 8, 48);
   scene.fog = fog;
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 420);
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
@@ -415,7 +415,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const chunkSize = Math.max(1, Number(frame.chunkSize) || 16);
     const pcx = Math.floor(playerPos.x / chunkSize);
     const pcz = Math.floor(playerPos.z / chunkSize);
-    const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);
+    const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 16);
     for (const entry of chunks.values()) {
       // Chunk coordinates are stored on their key to avoid retaining world objects.
       for (const mesh of [entry.solid, entry.glass, entry.water]) {
