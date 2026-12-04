@@ -414,13 +414,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       kind === 'pickaxe' || kind === 'axe' ? elementIndex === 0 :
       kind === 'shovel' ? elementIndex < 4 : false;
     if (woodPart) return heldDarkMaterial;
-    let variant = ['wood','stone','iron','gold','diamond'].includes(String(materialOverride).toLowerCase()) ? String(materialOverride).toLowerCase() : 'wood';
+    let variant = ['wood','stone','iron','gold','diamond','emerald'].includes(String(materialOverride).toLowerCase()) ? String(materialOverride).toLowerCase() : 'wood';
+    if ([145,146,147,148,149].includes(id)) variant = 'diamond';
     if (variant === 'wood' && ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63))) {
       variant = id === 20 || id === 26 || id === 59 || id === 62 ? 'stone' : 'iron';
     }
     const colors = {
       wood: 0x9a6a37, stone: 0x777d82, iron: 0xc5cbd1,
-      gold: 0xf2c230, diamond: 0x42d8c8
+      gold: 0xf2c230, diamond: 0x42d8c8, emerald: 0x23c87c
     };
     const key = variant;
     if (!toolVariantMaterials.has(key)) {
@@ -561,20 +562,19 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       head:addPart('head',[-5,28,-5,6,38,5],[0,28,-4],skin)
     };
     makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
-    const attachTool = (arm, itemId, materialName) => {
+    const attachHeldItem = (arm, itemId, materialName, isBlock) => {
       const id=Number(itemId)||0;
-      const kind=id>=19&&id<=21?'pickaxe':id>=25&&id<=27?'sword':id>=58&&id<=60?'axe':id>=61&&id<=63?'shovel':null;
-      if (!kind) return;
-      const toolRoot=new THREE.Group();
-      if (buildBlockbenchTool(kind,id,toolRoot,materialName)) {
-        toolRoot.position.set(0,-.10,.08);
-        toolRoot.scale.setScalar(19/16);
-        toolRoot.rotation.set(.18,0,-.18);
-        arm.add(toolRoot);
+      if (!id) return;
+      const heldRoot=new THREE.Group();
+      if (buildHeldItem(id,heldRoot,materialName,!!isBlock)) {
+        heldRoot.position.set(0,-.10,.08);
+        heldRoot.scale.setScalar(1.0);
+        heldRoot.rotation.set(.18,0,-.18);
+        arm.add(heldRoot);
       }
     };
-    attachTool(rig.rightArm,actor.held,actor.mainMaterial);
-    attachTool(rig.leftArm,actor.offhand,actor.offhandMaterial);
+    attachHeldItem(rig.rightArm,actor.held,actor.mainMaterial,actor.mainIsBlock);
+    attachHeldItem(rig.leftArm,actor.offhand,actor.offhandMaterial,actor.offhandIsBlock);
     const bootMaterial = new THREE.MeshStandardNodeMaterial({color:0x28231f,roughness:.98});
     makePlayerPart(group,[-2,0,-5,3,3,0],[0,0,-4],bootMaterial);
     makePlayerPart(group,[-2,0,0,3,3,5],[0,0,2],bootMaterial);
@@ -608,10 +608,16 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       group.scale.setScalar(1);
       const rig=group.userData.rig;
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
-      rig.leftLeg.rotation.x=stride;
-      rig.rightLeg.rotation.x=-stride;
-      rig.leftArm.rotation.x=armSwing;
-      rig.rightArm.rotation.x=-armSwing;
+      // The rig faces along Z; rotate around Z to swing limbs across the
+      // player's left/right sides rather than pitching them forward/back.
+      rig.leftLeg.rotation.x=0;
+      rig.rightLeg.rotation.x=0;
+      rig.leftArm.rotation.x=0;
+      rig.rightArm.rotation.x=0;
+      rig.leftLeg.rotation.z=stride;
+      rig.rightLeg.rotation.z=-stride;
+      rig.leftArm.rotation.z=armSwing;
+      rig.rightArm.rotation.z=-armSwing;
     }
     for (const [key,group] of current) if (!active.has(key)) {
       scene.remove(group);
@@ -629,11 +635,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
     if(group.parent)group.parent.remove(group);
   }
-  function buildHeldItem(id,parent,materialOverride = '') {
+  function buildHeldItem(id,parent,materialOverride = '',isBlock = false) {
     if(!id)return null;
     const group=new THREE.Group();parent.add(group);
-    const tool=(id>=19&&id<=21)||(id>=25&&id<=27)||(id>=58&&id<=63);
-    const sword=id>=25&&id<=27,pick=id>=19&&id<=21,axe=id>=58&&id<=60,shovel=id>=61&&id<=63;
+    const tool=(id>=19&&id<=21)||(id>=25&&id<=27)||(id>=58&&id<=63)||(id>=146&&id<=149);
+    const sword=(id>=25&&id<=27)||id===147,pick=(id>=19&&id<=21)||id===146,axe=(id>=58&&id<=60)||id===148,shovel=(id>=61&&id<=63)||id===149;
     const bucket=id===134||id===135,food=[22,23,24,38,39,40].includes(id);
     if(bucket){
       makeHeldBox(103,[.20,.025,.13],[0,-.06,0],group);
@@ -665,16 +671,60 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return group;
     }
     if(food){
+      // Food is a small shaped cut rather than a full cube.
       makeHeldBox(id,[.24,.15,.10],[0,.03,0],group,[0,0,-.22]);
-      makeHeldBox(id,[.06,.05,.04],[.06,.02,.055],group,[0,0,-.18],heldSkinMaterial);
+      makeHeldBox(id,[.08,.035,.035],[.04,.08,.045],group,[0,0,-.18]);
+      return group;
+    }
+    if(id===18){
+      makeHeldBox(18,[.045,.34,.045],[0,-.02,0],group,[0,0,-.42]);
+      return group;
+    }
+    if(id===35||id===36||id===37){
+      // Ingots have a low, bevelled bar silhouette with a raised centre.
+      makeHeldBox(id,[.28,.075,.16],[0,-.035,0],group,[0,0,-.12]);
+      makeHeldBox(id,[.22,.045,.125],[0,.018,0],group,[0,0,-.12]);
+      return group;
+    }
+    if(id===145||id===69){
+      const gemGeometry=new CORE.OctahedronGeometry(id===145?.15:.145,0);
+      const gemMaterial=blockbenchToolMaterial(id,'gem',0,id===145?'diamond':'emerald');
+      const gem=new THREE.Mesh(gemGeometry,gemMaterial);
+      gem.rotation.set(.18,.28,Math.PI/4);
+      gem.position.y=-.015;
+      gem.castShadow=false;gem.receiveShadow=false;
+      group.add(gem);
+      return group;
+    }
+    if(id===41){
+      makeHeldBox(id,[.22,.12,.19],[0,.015,0],group);
+      makeHeldBox(id,[.16,.09,.16],[0,.105,0],group);
+      return group;
+    }
+    if(id===42){
+      makeHeldBox(id,[.23,.25,.11],[0,0,0],group);
+      makeHeldBox(id,[.09,.12,.12],[0,.04,-.015],group);
+      return group;
+    }
+    if(id===43||id===44){
+      makeHeldBox(id,[.10,.23,.11],[-.07,0,0],group);
+      makeHeldBox(id,[.10,.23,.11],[.07,0,0],group);
+      if(id===44) makeHeldBox(id,[.22,.07,.15],[0,-.105,-.02],group);
       return group;
     }
     if(id===12||id===102||id===124){
       makeHeldBox(18,[.045,.30,.045],[0,-.12,0],group);
-      makeHeldBox(id===12?4:id,[.12,.13,.12],[0,.07,0],group);
+      makeHeldBox(id,[id===102?.16:.11,id===102?.16:.12,id===102?.16:.11],[0,.07,0],group);
       return group;
     }
-    makeHeldBox(id,[.25,.25,.25],[0,0,0],group,[.30,.55,0]);
+    if(isBlock){
+      // Solid placeable blocks are held as textured cubes.
+      makeHeldBox(id,[.26,.26,.26],[0,0,0],group,[.30,.55,0]);
+    } else {
+      // Inventory-only items are thin textured models, not generic cubes.
+      makeHeldBox(id,[.19,.25,.045],[0,0,0],group,[.22,.48,0]);
+      makeHeldBox(id,[.12,.045,.018],[0,-.105,.016],group,[.22,.48,0]);
+    }
     return group;
   }
   function updateViewModel(frame) {
@@ -688,8 +738,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const offMaterial=String(held.offhandMaterial||'').toLowerCase();
     if(mainHeldGroup && (mainHeldGroup.userData.itemId!==mainId || mainHeldGroup.userData.materialKey!==mainMaterial)){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
     if(offHeldGroup && (offHeldGroup.userData.itemId!==offId || offHeldGroup.userData.materialKey!==offMaterial)){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
-    if(mainId&&!mainHeldGroup){mainHeldGroup=buildHeldItem(mainId,mainHand,mainMaterial);mainHeldGroup.userData.itemId=mainId;mainHeldGroup.userData.materialKey=mainMaterial;}
-    if(offId&&!offHeldGroup){offHeldGroup=buildHeldItem(offId,offHand,offMaterial);offHeldGroup.userData.itemId=offId;offHeldGroup.userData.materialKey=offMaterial;}
+    if(mainId&&!mainHeldGroup){mainHeldGroup=buildHeldItem(mainId,mainHand,mainMaterial,!!held.mainIsBlock);mainHeldGroup.userData.itemId=mainId;mainHeldGroup.userData.materialKey=mainMaterial;}
+    if(offId&&!offHeldGroup){offHeldGroup=buildHeldItem(offId,offHand,offMaterial,!!held.offhandIsBlock);offHeldGroup.userData.itemId=offId;offHeldGroup.userData.materialKey=offMaterial;}
     if(!mainId&&mainHeldGroup){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
     if(!offId&&offHeldGroup){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
     const action=String(held.action||'idle'),progress=Math.max(0,Math.min(1,Number(held.actionProgress)||0));
