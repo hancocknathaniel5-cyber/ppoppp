@@ -134,8 +134,8 @@
     109: { name: 'Copper Lamp', solid: true, color: [0.72, 0.43, 0.28] },
     110: { name: 'Oak Door', solid: true, color: [0.57, 0.38, 0.22] },
     131: { name: 'Oak Door (upper)', solid: true, color: [0.57, 0.38, 0.22] },
-    132: { name: 'Oak Door (open)', solid: true, color: [0.57, 0.38, 0.22] },
-    133: { name: 'Oak Door (open upper)', solid: true, color: [0.57, 0.38, 0.22] },
+    132: { name: 'Oak Door (open)', solid: false, color: [0.57, 0.38, 0.22] },
+    133: { name: 'Oak Door (open upper)', solid: false, color: [0.57, 0.38, 0.22] },
     111: { name: 'Oak Stairs', solid: true, color: [0.62, 0.43, 0.25] },
     112: { name: 'Oak Slab', solid: true, color: [0.66, 0.47, 0.28] },
     113: { name: 'Powered Lever', solid: false, placeable: true, color: [0.78, 0.57, 0.30] },
@@ -544,20 +544,36 @@
         rect(ox + 6, oy + 6, 4, 4, '#ffd35b');
         rect(ox + 1, oy + 1, 14, 1, '#969b9e');
         rect(ox + 1, oy + 14, 14, 1, '#292d30');
+      } else if (id === 18) {
+        // Tapered stick with alternating bark pixels and a cut end.
+        rect(ox+7,oy+2,3,12,'#684326'); rect(ox+6,oy+3,2,10,'#a87945');
+        rect(ox+8,oy+2,1,11,'#d0a06a'); rect(ox+6,oy+2,4,2,'#d8b27d');
+        rect(ox+6,oy+13,3,1,'#4e321e');
       } else if (id === 35 || id === 36 || id === 37) {
         const metal = id === 35 ? '#d7dde2' : id === 36 ? '#ffe06a' : '#e2925c';
         const shade = id === 35 ? '#7e8992' : id === 36 ? '#a8791e' : '#884a32';
-        rect(ox + 3, oy + 5, 10, 6, shade);
-        rect(ox + 4, oy + 4, 8, 6, metal);
-        rect(ox + 5, oy + 3, 6, 7, metal);
-        rect(ox + 5, oy + 4, 5, 1, '#ffffff');
-        rect(ox + 4, oy + 10, 8, 1, shade);
+        const deep = id === 35 ? '#59636c' : id === 36 ? '#805718' : '#633624';
+        rect(ox+2,oy+6,12,5,deep); rect(ox+3,oy+5,10,6,shade);
+        rect(ox+4,oy+4,8,6,metal); rect(ox+5,oy+3,6,7,metal);
+        rect(ox+5,oy+4,5,1,'#ffffff'); rect(ox+4,oy+10,8,1,shade);
+        rect(ox+3,oy+7,1,2,deep); rect(ox+12,oy+7,1,2,deep);
+        rect(ox+7,oy+5,2,1,id===35?'#f7fbff':id===36?'#fff3a7':'#ffc092');
+        rect(ox+6,oy+11,4,1,deep);
+      } else if (id >= 22 && id <= 24) {
+        // Raw meat cuts have pale fat edges and distinct marbling pixels.
+        const meat = id===22?'#e98b91':id===23?'#a94e49':'#d7837d';
+        rect(ox+3,oy+5,10,7,'#f1d8d0'); rect(ox+4,oy+4,8,8,meat);
+        rect(ox+5,oy+3,6,2,'#f5c5bd'); rect(ox+4,oy+10,8,2,'#8e4544');
+        rect(ox+6,oy+5,2,2,'#f5b0aa'); rect(ox+10,oy+8,2,2,'#f5b0aa');
+        rect(ox+3,oy+7,2,3,'#f7e7dc'); rect(ox+11,oy+4,2,2,'#f7e7dc');
       } else if (id >= 38 && id <= 40) {
         const cooked = id === 38 ? '#b65a37' : id === 39 ? '#743b2d' : '#a85d46';
         rect(ox + 3, oy + 5, 10, 6, '#5c3028');
         rect(ox + 4, oy + 4, 8, 7, cooked);
         rect(ox + 6, oy + 3, 4, 2, '#d88a55');
         rect(ox + 6, oy + 8, 4, 1, '#e0a06b');
+        rect(ox+4,oy+5,2,1,'#f0b37b'); rect(ox+9,oy+9,3,1,'#71392b');
+        rect(ox+7,oy+3,2,1,'#f7c18b');
       } else if (id >= 41 && id <= 44) {
         const metal = '#c5cbd1';
         const shade = '#69737e';
@@ -574,6 +590,8 @@
           rect(ox + 3, oy + 7, 4, 5, metal); rect(ox + 9, oy + 7, 4, 5, metal);
           rect(ox + 2, oy + 11, 6, 2, shade); rect(ox + 8, oy + 11, 6, 2, shade);
         }
+        rect(ox+4,oy+4,2,1,'#f7fbff'); rect(ox+10,oy+4,2,1,'#f7fbff');
+        rect(ox+7,oy+7,2,2,'#7f8b96'); rect(ox+3,oy+13,2,1,'#4f5b66');
       } else if (id === 64 || (id >= 116 && id <= 122)) {
         for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
           const r = rnd(x, y, id);
@@ -2900,10 +2918,11 @@
       }
       if (setBlock(hit.x, hit.y, hit.z, AIR) || isDoorPart) {
         const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : current;
-        const requiredTier = minimumPickaxeTier(current);
+        const harvestBlockId = isDoorPart ? 110 : current;
+        const requiredTier = minimumPickaxeTier(harvestBlockId);
         const tool = heldToolInfo();
         const canHarvest = requiredTier === 0 || (tool && tool.kind === 'pickaxe' && tool.tier >= requiredTier);
-        if (canHarvest && BLOCKS[current] && BLOCKS[current].solid) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
+        if (canHarvest && BLOCKS[harvestBlockId] && (BLOCKS[harvestBlockId].solid || isDoorPart)) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
         playBreakSound(current);
         if (!canHarvest) {
           const requiredName = requiredTier >= 3 ? 'Iron Pickaxe' : requiredTier === 2 ? 'Stone Pickaxe' : 'Wooden Pickaxe';
