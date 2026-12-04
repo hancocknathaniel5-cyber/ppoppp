@@ -2365,6 +2365,11 @@ body[data-theme="sunset"] {
 <script>
 "use strict";
 
+if (location.protocol !== "https:") {
+  document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>PicoCraft requires HTTPS</h1><p>Open PicoCraft using its trusted HTTPS address. Unencrypted HTTP is not supported.</p></main>';
+  throw new Error("PicoCraft requires HTTPS. HTTP is disabled.");
+}
+
 const $ = id => document.getElementById(id);
 
 let currentScreen = "homeScreen";
