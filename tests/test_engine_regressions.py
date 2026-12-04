@@ -6,6 +6,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
 PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
 HOST = (ROOT / "win.py").read_text(encoding="utf-8")
+RENDERER = (ROOT / "renderer-webgpu.js").read_text(encoding="utf-8")
+WEBGPU_BUNDLE = (ROOT / "three" / "three.webgpu.js").read_text(encoding="utf-8")
+TSL_BUNDLE = (ROOT / "three" / "three.tsl.js").read_text(encoding="utf-8")
 
 
 class EngineRegressionChecks(unittest.TestCase):
@@ -60,19 +63,50 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("let meshBudget = 1;", ENGINE)
 
     def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.6.2-stability-diagnostics", ENGINE)
+        self.assertIn("4.7.0-webgpu-strict", ENGINE)
 
-    def test_three_renderer_is_integrated_directly_into_engine(self):
-        self.assertIn("function createThreeRenderer(THREE", ENGINE)
-        self.assertIn("import('./three/three.module.js')", ENGINE)
+    def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
+        self.assertIn("import('./renderer-webgpu.js')", ENGINE)
+        self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
         self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
-        self.assertIn("renderer.resetState()", ENGINE)
-        self.assertIn("if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);", ENGINE)
-        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", ENGINE)
-        self.assertIn("entry.solid.visible = visible", ENGINE)
+        self.assertIn("threeRenderer.setGeometryLayer('remotePlayers'", ENGINE)
+        self.assertIn("threeRenderer.setAnimalLayer(", ENGINE)
+        self.assertIn("threeRenderer.setLineLayer('breakingCracks'", ENGINE)
+        self.assertIn("await renderer.init()", RENDERER)
+        self.assertIn("renderer._getFallback = null", RENDERER)
+        self.assertIn("renderer.backend.isWebGPUBackend !== true", RENDERER)
+        self.assertIn("THREE.REVISION !== '187'", RENDERER)
+        self.assertNotIn("WebGLRenderer", ENGINE)
+        self.assertNotRegex(ENGINE, r"getContext\\s*\\(\\s*['\\\"]webgl")
         self.assertNotIn("threeBridge", ENGINE)
+        self.assertIn("isWebGPUBackend = true", WEBGPU_BUNDLE)
+        self.assertIn("three/three.webgpu.js", RENDERER)
+        self.assertIn("three/three.tsl.js", RENDERER)
+
+
+    def test_webgpu_startup_requires_secure_context_and_navigator_gpu(self):
+        self.assertIn("global.isSecureContext", ENGINE)
+        self.assertIn("global.navigator.gpu", ENGINE)
+        self.assertIn("Trusted HTTPS", ENGINE)
+        self.assertIn("WebGPU is unavailable", ENGINE)
+        self.assertIn("await picoGame.ready;", PAGE)
+        self.assertIn("WebGPU ready", PAGE)
+        self.assertIn("no WebGL fallback", PAGE)
+
+    def test_engine_contains_no_webgl_context_or_gl_commands(self):
+        self.assertNotRegex(ENGINE, r"getContext\\s*\\(\\s*['\\\"](?:webgl2?|experimental-webgl)")
+        self.assertNotRegex(ENGINE, r"\\bgl\\s*\\.")
+        self.assertNotIn("WebGLRenderer", ENGINE)
+        self.assertNotIn("gpuTimerExtension", ENGINE)
+
+    def test_local_three_webgpu_and_tsl_builds_are_pinned_to_r187(self):
+        self.assertIn("REVISION = '187'", WEBGPU_BUNDLE)
+        self.assertIn("from './three.core.js'", WEBGPU_BUNDLE)
+        self.assertIn("from './three.core.js'", TSL_BUNDLE)
+        self.assertIn("TSL.attribute('color', 'vec3')", RENDERER)
+        self.assertIn("TSL.texture(atlas, TSL.uv())", RENDERER)
 
     def test_separate_bridge_script_is_removed_from_page(self):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -99,7 +133,8 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_three_shader_effects_are_independently_configurable(self):
         for key in ["waterWaves", "waterShimmer", "colorGrading", "warmLighting", "terrainDither", "waterTint"]:
             self.assertIn(key, ENGINE)
-        self.assertIn("function setEffects(", ENGINE)
+            self.assertIn(key, RENDERER)
+        self.assertIn("function setEffects(", RENDERER)
         self.assertIn("shaderEffects: { ...shaderEffectsState }", ENGINE)
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         for control in ["shaderWaterWaves", "shaderWaterShimmer", "shaderColorGrading", "shaderWarmLighting", "shaderTerrainDither", "shaderWaterTint"]:
@@ -130,17 +165,20 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("activeActionCounts.clear();", ENGINE)
 
     def test_extra_shader_effects_are_available_and_disableable(self):
-        self.assertIn("uPcDither", ENGINE)
-        self.assertIn("uPcWaterTint", ENGINE)
-        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", ENGINE)
-        self.assertIn("forceSinglePass: true", ENGINE)
+        self.assertIn("const dither = TSL.uniform(0)", RENDERER)
+        self.assertIn("TSL.fract(", RENDERER)
+        self.assertIn("const waterTint = TSL.uniform(1)", RENDERER)
+        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", RENDERER)
+        self.assertIn("renderer._getFallback = null", RENDERER)
         for control in ["shaderTerrainDither", "shaderWaterTint"]:
             self.assertIn(f'id="{control}"', PAGE)
 
 
-    def test_three_renderer_handover_ignores_cached_offscreen_chunks(self):
-        self.assertIn("const inActiveView = dx * dx + dz * dz <= renderDistance * renderDistance + 2;", ENGINE)
-        self.assertIn("if (inActiveView && (chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced)", ENGINE)
+    def test_webgpu_chunk_visibility_is_bounded_by_render_distance(self):
+        self.assertIn("picocraftChunkKey", RENDERER)
+        self.assertIn("mesh.visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;", RENDERER)
+        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", RENDERER)
+        self.assertIn("if (!threeRendererActive || !threeRenderer) return false;", ENGINE)
 
     def test_pause_and_visibility_cancel_queued_touch_actions(self):
         self.assertIn("placeRequestHit = null;", ENGINE)
@@ -223,8 +261,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_stability_build_packages_current_release_notes(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.6.2-README.txt", workflow)
-        self.assertIn("PicoCraft-4.6.2-stability-diagnostics.zip", workflow)
+        self.assertIn("PicoCraft-4.7.0-README.txt", workflow)
+        self.assertIn("PicoCraft-4.7.0-webgpu-preview.zip", workflow)
 
 if __name__ == "__main__":
     unittest.main()
