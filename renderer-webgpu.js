@@ -1,6 +1,6 @@
 /*
  * PicoCraft WebGPU renderer
- * Three.js r187 + TSL. This renderer is intentionally WebGPU-only.
+ * Three.js r187 native NodeMaterials. This renderer is intentionally WebGPU-only.
  * No WebGL fallback is permitted.
  */
 import * as THREE from './three/three.webgpu.js';
@@ -214,9 +214,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     waterWaves: options.waterWaves !== false,
     waterShimmer: options.waterShimmer !== false,
     // Native materials are the baseline. Optional stylising starts disabled.
-    colorGrading: false,
-    warmLighting: false,
-    terrainDither: false,
+    colorGrading: options.colorGrading === true,
+    warmLighting: options.warmLighting === true,
+    terrainDither: options.terrainDither === true,
     waterTint: options.waterTint !== false
   };
 
