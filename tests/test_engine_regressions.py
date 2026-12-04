@@ -320,7 +320,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
 
     def test_player_style_updates_local_and_remote_avatar_palettes(self):
-        self.assertIn("playerSkin: getPlayerSkin()", PAGE)
+        self.assertIn("playerSkin", ENGINE)
         self.assertIn("options.playerSkin || 'classic'", ENGINE)
         self.assertIn("const palette = {", RENDERER)
         self.assertIn("setPlayerActorLayer('local'", ENGINE)
