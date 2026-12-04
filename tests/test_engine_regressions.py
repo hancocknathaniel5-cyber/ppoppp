@@ -107,6 +107,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("from './three.core.js'", WEBGPU_BUNDLE)
         self.assertIn("from './three.core.js'", TSL_BUNDLE)
         self.assertIn("TSL.attribute('color', 'vec3')", RENDERER)
+        self.assertIn("import * as CORE from './three/three.core.js';", RENDERER)
+        for symbol in ["BufferGeometry", "Float32BufferAttribute", "CanvasTexture", "Fog", "LineSegments"]:
+            self.assertIn("CORE." + symbol, RENDERER)
         self.assertIn("TSL.texture(atlas, TSL.uv())", RENDERER)
 
     def test_separate_bridge_script_is_removed_from_page(self):
