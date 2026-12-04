@@ -457,6 +457,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("if (id === 95)", ENGINE)
         self.assertIn("const waterDepth = waterLevel - top;", ENGINE)
         self.assertIn("const kelpHeight = Math.min(", ENGINE)
+        self.assertIn("Math.max(1, waterDepth - 1)", ENGINE)
         self.assertIn("if (isWaterBlock(chunk.blocks[kelpIndex]))", ENGINE)
         self.assertIn("const ribbonA = [", ENGINE)
         self.assertIn("const fronds = [", ENGINE)
