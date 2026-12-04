@@ -1419,10 +1419,12 @@
               chunk.blocks[accentIndex] = hash2(x,z,seed ^ 0xcca3) > 0.55 ? 123 : 124;
             }
           } else {
+            // Search along the whole column for actual cave roof/floor cells.
+            // Sparse random Y samples often miss narrow chambers completely.
             const minCaveY = WORLD_MIN_Y + 9;
-            const caveRange = Math.max(1, top - minCaveY - 5);
-            for (let sample = 0; sample < 3; sample++) {
-              const sampleY = minCaveY + Math.floor(hash3(x, sample, z, seed ^ 0xcca4) * caveRange);
+            const yOffset = Math.floor(hash2(x, z, seed ^ 0xcca4) * 2);
+            let placedDripstone = false;
+            for (let sampleY = minCaveY + yOffset; sampleY < top - 4; sampleY += 2) {
               const sampleIndex = chunkIndex(lx, sampleY, lz);
               if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
               const aboveId = sampleY < WORLD_MAX_Y ? chunk.blocks[chunkIndex(lx, sampleY + 1, lz)] : 0;
@@ -1430,8 +1432,8 @@
               const ceilingSolid = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
               const floorSolid = !!(BLOCKS[belowId] && BLOCKS[belowId].solid);
               const roll = hash3(x, sampleY, z, seed ^ 0xcca5);
-              if (ceilingSolid && roll > 0.73) {
-                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca6) * 3);
+              if (ceilingSolid && roll > 0.91) {
+                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca6) * 4);
                 for (let n = 0; n < length; n++) {
                   const py = sampleY - n;
                   if (py < WORLD_MIN_Y + 1) break;
@@ -1439,8 +1441,11 @@
                   if (chunk.blocks[pi] !== 0 || !isCaveVoxel(x, py, z, top)) break;
                   chunk.blocks[pi] = 126;
                 }
-              } else if (floorSolid && roll > 0.76) {
-                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca7) * 3);
+                placedDripstone = true;
+                break;
+              }
+              if (floorSolid && roll > 0.91) {
+                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca7) * 4);
                 for (let n = 0; n < length; n++) {
                   const py = sampleY + n;
                   if (py >= top - 3) break;
@@ -1448,6 +1453,8 @@
                   if (chunk.blocks[pi] !== 0 || !isCaveVoxel(x, py, z, top)) break;
                   chunk.blocks[pi] = 126;
                 }
+                placedDripstone = true;
+                break;
               }
             }
           }
@@ -2088,54 +2095,54 @@
             }
 
             if (id === 126) {
-              // Find the nearest non-dripstone support. A simple "block above"
-              // test reverses every segment in a floor-grown spike because the
-              // neighbouring dripstone segment is itself solid.
-              let aboveSupport = 99, belowSupport = 99;
-              for (let distance = 1; distance <= 4; distance++) {
-                const aboveId = getLoadedBlock(wx, y + distance, wz);
-                if (aboveSupport === 99 && aboveId !== 126 &&
-                    BLOCKS[aboveId] && BLOCKS[aboveId].solid) aboveSupport = distance;
-                const belowId = getLoadedBlock(wx, y - distance, wz);
-                if (belowSupport === 99 && belowId !== 126 &&
-                    BLOCKS[belowId] && BLOCKS[belowId].solid) belowSupport = distance;
-              }
-              const hanging = aboveSupport <= belowSupport;
+              const aboveId = getLoadedBlock(wx, y + 1, wz);
+              const belowId = getLoadedBlock(wx, y - 1, wz);
+              const attachedToCeiling = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
+              const attachedToFloor = !!(BLOCKS[belowId] && BLOCKS[belowId].solid);
+
+              // Render only the segment touching the supporting stone. The
+              // remaining contiguous ID-126 cells form the length of one spike.
+              if (!attachedToCeiling && !attachedToFloor) continue;
+              const hanging = attachedToCeiling && !attachedToFloor;
+              const length = (() => {
+                let count = 1;
+                if (hanging) {
+                  while (count < 4 && getLoadedBlock(wx, y - count, wz) === 126) count++;
+                } else {
+                  while (count < 4 && getLoadedBlock(wx, y + count, wz) === 126) count++;
+                }
+                return count;
+              })();
+
               const dripUV = blockUV(126);
               const centerX = wx + 0.5, centerZ = wz + 0.5;
               const baseY = hanging ? y + 1 : y;
-              const middleY = hanging ? y + 0.43 : y + 0.57;
-              const tipY = hanging ? y : y + 1;
-              const baseRadius = 0.31, middleRadius = 0.16, tipRadius = 0.025;
+              const tipY = hanging ? y - length + 1 : y + length;
+              const middleY = baseY + (tipY - baseY) * 0.56;
               const rings = [
-                { y: baseY, r: baseRadius },
-                { y: middleY, r: middleRadius },
-                { y: tipY, r: tipRadius }
+                { y: baseY, r: 0.32 },
+                { y: middleY, r: 0.135 },
+                { y: tipY, r: 0.018 }
               ];
-              const dripShade = [0.82, 0.82, 0.82];
+              const dripShade = [0.88, 0.88, 0.88];
+              const sides = 6;
               for (let segment = 0; segment < 2; segment++) {
                 const lower = rings[segment], upper = rings[segment + 1];
-                const lowerRing = [
-                  [centerX-lower.r, lower.y, centerZ-lower.r],
-                  [centerX+lower.r, lower.y, centerZ-lower.r],
-                  [centerX+lower.r, lower.y, centerZ+lower.r],
-                  [centerX-lower.r, lower.y, centerZ+lower.r]
-                ];
-                const upperRing = [
-                  [centerX-upper.r, upper.y, centerZ-upper.r],
-                  [centerX+upper.r, upper.y, centerZ-upper.r],
-                  [centerX+upper.r, upper.y, centerZ+upper.r],
-                  [centerX-upper.r, upper.y, centerZ+upper.r]
-                ];
-                for (let side = 0; side < 4; side++) {
-                  const next = (side + 1) % 4;
-                  appendQuad(positions, colors, uvs, [
-                    lowerRing[side], lowerRing[next], upperRing[next], upperRing[side]
-                  ], dripUV, dripShade);
+                for (let side = 0; side < sides; side++) {
+                  const next = (side + 1) % sides;
+                  const a0 = side / sides * Math.PI * 2;
+                  const a1 = next / sides * Math.PI * 2;
+                  const lowerA = [centerX + Math.cos(a0) * lower.r, lower.y, centerZ + Math.sin(a0) * lower.r];
+                  const lowerB = [centerX + Math.cos(a1) * lower.r, lower.y, centerZ + Math.sin(a1) * lower.r];
+                  const upperB = [centerX + Math.cos(a1) * upper.r, upper.y, centerZ + Math.sin(a1) * upper.r];
+                  const upperA = [centerX + Math.cos(a0) * upper.r, upper.y, centerZ + Math.sin(a0) * upper.r];
+                  appendQuad(positions, colors, uvs,
+                    [lowerA, lowerB, upperB, upperA], dripUV, dripShade);
                 }
               }
               continue;
             }
+
 
             if (id === 129) {
               // Small petals sit just above the ground and do not block movement.
