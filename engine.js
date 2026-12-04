@@ -5677,9 +5677,9 @@
         const animDt = entry.lastAnimTime ? Math.max(0, Math.min(.05, now-entry.lastAnimTime)) : 0;
         entry.lastAnimTime=now;
         entry.walkPhase=(entry.walkPhase||0)+(moving?Math.min(7,speed)*animDt*2.8:0);
-        const stride=moving?Math.sin(entry.walkPhase)*.29:0;
-        const armSwing=moving?Math.sin(entry.walkPhase+Math.PI)*.25:0;
-        const bob=moving?Math.abs(Math.sin(entry.walkPhase))*.035:0;
+        const stride=moving?Math.sin(entry.walkPhase)*.18:0;
+        const armSwing=moving?Math.sin(entry.walkPhase+Math.PI)*.13:0;
+        const bob=moving?Math.abs(Math.sin(entry.walkPhase))*.018:0;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
           id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
@@ -5704,17 +5704,31 @@
         threeRenderer.setPlayerActorLayer('remote',actors);
       }
     }
+    let localAvatarLastPosition = null;
+    let localAvatarWalkPhase = 0;
     function renderLocalAvatar() {
+      // Drive the local walk cycle from actual distance travelled, not held
+      // keyboard keys or wall-clock time. This stops limbs swinging in place
+      // when a key is held against a wall or the player opens a menu.
+      const currentPosition = { x: player.x, z: player.z };
+      let movedDistance = 0;
+      if (localAvatarLastPosition) {
+        movedDistance = Math.hypot(
+          currentPosition.x - localAvatarLastPosition.x,
+          currentPosition.z - localAvatarLastPosition.z
+        );
+        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 10.5;
+        else movedDistance = 0;
+      }
+      localAvatarLastPosition = currentPosition;
       if (!threeRenderer || cameraViewMode === 0) {
         if (threeRenderer) threeRenderer.setPlayerActorLayer('local', []);
         return;
       }
-      const now = performance.now() * 0.006;
-      const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') ||
-        keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
-      const stride = moving ? Math.sin(now) * .29 : 0;
-      const armSwing = moving ? Math.sin(now + Math.PI) * .25 : 0;
-      const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
+      const moving = movedDistance > 0.0008;
+      const stride = moving ? Math.sin(localAvatarWalkPhase) * .18 : 0;
+      const armSwing = moving ? Math.sin(localAvatarWalkPhase + Math.PI) * .13 : 0;
+      const bob = moving ? Math.abs(Math.sin(localAvatarWalkPhase)) * .018 : 0;
       const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
         ? Number(inventory[selectedSlot].id) || 0 : 0;
       const offHeldId = Number(offhandSlot.id) || 0;
