@@ -615,14 +615,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
       // The rig faces along Z; rotate around Z to swing limbs across the
       // player's left/right sides rather than pitching them forward/back.
-      rig.leftLeg.rotation.x=0;
-      rig.rightLeg.rotation.x=0;
-      rig.leftArm.rotation.x=0;
-      rig.rightArm.rotation.x=0;
-      rig.leftLeg.rotation.z=stride;
-      rig.rightLeg.rotation.z=-stride;
-      rig.leftArm.rotation.z=armSwing;
-      rig.rightArm.rotation.z=-armSwing;
+      // This Blockbench rig is laid out with its shoulder/hip width on Z,
+      // so X rotation swings arms and legs laterally. Z rotation tips them
+      // along the forward/back axis and makes the walk look corkscrewed.
+      rig.leftLeg.rotation.z=0;
+      rig.rightLeg.rotation.z=0;
+      rig.leftArm.rotation.z=0;
+      rig.rightArm.rotation.z=0;
+      rig.leftLeg.rotation.x=stride;
+      rig.rightLeg.rotation.x=-stride;
+      rig.leftArm.rotation.x=armSwing;
+      rig.rightArm.rotation.x=-armSwing;
     }
     for (const [key,group] of current) if (!active.has(key)) {
       scene.remove(group);
