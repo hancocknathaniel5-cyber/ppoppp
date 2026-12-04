@@ -7261,6 +7261,36 @@
     });
     const ready = Promise.all([worldReady, rendererReady]).then(() => true);
 
+    function setQABotActor(pose) {
+      if (!threeRenderer || typeof threeRenderer.setGeometryLayer !== 'function') return false;
+      if (!pose || pose.visible === false) {
+        threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []);
+        return true;
+      }
+      const px=Number(pose.x), py=Number(pose.y), pz=Number(pose.z), yawValue=Number(pose.yaw)||0;
+      if (![px,py,pz,yawValue].every(Number.isFinite)) return false;
+      const positions=[], colors=[];
+      const faces=[[0,1,3,0,3,2],[4,6,7,4,7,5],[0,4,5,0,5,1],[2,3,7,2,7,6],[0,2,6,0,6,4],[1,5,7,1,7,3]];
+      const addBox=(cx,cy,cz,sx,sy,sz)=>{
+        const x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
+        const corners=[[x0,y0,z0],[x1,y0,z0],[x0,y1,z0],[x1,y1,z0],[x0,y0,z1],[x1,y0,z1],[x0,y1,z1],[x1,y1,z1]];
+        for(const face of faces) for(const index of face){
+          const point=corners[index],lx=point[0],lz=point[2];
+          positions.push(px+lx*Math.cos(yawValue)+lz*Math.sin(yawValue),py+point[1],pz-lx*Math.sin(yawValue)+lz*Math.cos(yawValue));
+          colors.push(1,1,1);
+        }
+      };
+      const walk=clamp(Number(pose.walk)||0,-1,1), swing=Math.sin(Number(pose.animationTime)||0)*0.18*Math.abs(walk);
+      addBox(0,1.12,0,.52,.70,.30);
+      addBox(0,1.68,0,.46,.46,.46);
+      addBox(-.36,1.12+swing,0,.18,.66,.18);
+      addBox(.36,1.12-swing,0,.18,.66,.18);
+      addBox(-.14,.40-swing,0,.22,.72,.24);
+      addBox(.14,.40+swing,0,.22,.72,.24);
+      threeRenderer.setGeometryLayer('picocraft-qa-bot',positions,colors,[]);
+      return true;
+    }
+
     function getState() {
       return {
         version: VERSION,
@@ -7296,6 +7326,7 @@
       eventHandlers.forEach(remove => { try { remove(); } catch (_) {} });
       threeRendererDisposed = true;
       if (threeRenderer) {
+        try { threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []); } catch (_) {}
         try { threeRenderer.dispose(); } catch (_) {}
         threeRenderer = null;
       }
@@ -7324,6 +7355,7 @@
       openFurnace,
       setPaused,
       getState,
+      setQABotActor,
       setRemotePlayers,
       setRemoteItemDrop,
       removeItemDrop,
