@@ -84,7 +84,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // Match the stable WebGPU reference pipeline: filmic output keeps the sun
   // bright while retaining detail in textured blocks and cloud highlights.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.28;
   renderer.setClearColor(0x56aaf5, 1);
   // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
   // so the feature remains practical on integrated GPUs and low-power devices.
@@ -128,9 +128,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
-  const skyFill = new THREE.HemisphereLight(0xeaf7ff, 0x6a5a46, 1.02);
+  const skyFill = new THREE.HemisphereLight(0xf2faff, 0x75634d, 1.42);
   scene.add(skyFill);
-  const sunLight = new THREE.DirectionalLight(0xfff7e6, 2.45);
+  const sunLight = new THREE.DirectionalLight(0xfff9ed, 3.15);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 0.5;
@@ -163,8 +163,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // A small emissive-looking disc gives the daylight source a visible position
   // in the sky. The directional light remains the source of terrain lighting.
   const sunOrb = new THREE.Mesh(
-    new CORE.SphereGeometry(7.2, 20, 12),
-    new THREE.MeshBasicNodeMaterial({ color: 0xfff2c7, toneMapped: false, fog: false })
+    new CORE.SphereGeometry(9.0, 24, 16),
+    new THREE.MeshBasicNodeMaterial({ color: 0xffffff, toneMapped: false, fog: false })
   );
   sunOrb.frustumCulled = false;
   sunOrb.castShadow = false;
@@ -426,17 +426,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const sunOrbDistance = 95;
     sunOrb.position.set(
       cam.x + sunX * sunOrbDistance,
-      cam.y + sunHeight * 0.78 * sunOrbDistance,
+      cam.y + sunHeight * 0.22 * sunOrbDistance,
       cam.z + sunZ * sunOrbDistance * 0.72
     );
-    sunOrb.visible = sunHeight > 0.005;
-    const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
-      frame.brightnessMode === 'balanced' ? 0.94 : 1;
+    sunOrb.visible = sunHeight > -0.035;
+    const brightnessScale = frame.brightnessMode === 'darker' ? 0.92 :
+      frame.brightnessMode === 'balanced' ? 1.08 : 1.16;
     // Daylight remains broad and bright, but the night baseline is intentionally
     // lower so torches create a visible pool of warm light in caves and at night.
     const daylightFactor = Math.pow(daylight, 1.35);
-    sunLight.intensity = (0.008 + daylightFactor * 2.60) * brightnessScale;
-    skyFill.intensity = (0.18 + Math.pow(daylight, 0.82) * 0.92) * brightnessScale;
+    sunLight.intensity = (0.015 + daylightFactor * 3.05) * brightnessScale;
+    skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;
 
     const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];
     for (let i = 0; i < localLightPool.length; i++) {
