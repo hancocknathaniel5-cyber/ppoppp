@@ -298,7 +298,7 @@ function startGame(gameOptions = null) {
           sendRoom({t:"match_event", event:"player_hit", data:{target:String(attack.id)}});
         },
         onItemDrop: drop => { if (socket && socket.readyState === 1 && (worldRoomCode || (roomCode && roomMatchActive))) sendRoom({t:"item_drop", drop}); },
-        onItemPickup: pickup => { if (socket && socket.readyState === 1 && (worldRoomCode || (roomCode && roomMatchActive))) sendRoom({t:"item_pickup", uid:pickup.uid}); },
+        onItemPickup: pickup => { if (socket && socket.readyState === 1 && (worldRoomCode || (roomCode && roomMatchActive))) sendRoom({t:"item_pickup", uid:pickup.uid}); else if (picoGame && picoGame.confirmItemPickup) picoGame.confirmItemPickup(pickup.uid); },
         canBreakBlock: hit => {
           if (gameOptions && (gameOptions.type === "parkour" || gameOptions.type === "pvp" || gameOptions.type === "hide_seek")) return false;
           if (gameOptions && gameOptions.type === "spleef") return !!hit && hit.id === 28 && hit.y === 18;
