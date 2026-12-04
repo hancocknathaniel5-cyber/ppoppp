@@ -197,8 +197,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.magFilter = THREE.LinearFilter;
-  // Atlas mipmaps mix neighbouring tiles at small scales and can show
-  // coloured seams; use stable per-tile filtering instead.
+  // Each 16x16 tile has an 8px extruded gutter, allowing smooth mipmapping
+  // and anisotropic filtering without neighbouring block textures bleeding.
   atlas.minFilter = THREE.LinearMipmapLinearFilter;
   atlas.generateMipmaps = true;
   atlas.anisotropy = Math.min(8, Number(device.limits.maxSamplerAnisotropy) || 4);
