@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.7.1-webgpu-secure';
+  const VERSION = '4.9.0-webgpu-engine-api';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -158,6 +158,42 @@
     130: { name: 'Autumn Leaves', solid: true, color: [0.72, 0.37, 0.18] }
   };
 
+  const registeredMods = new Map();
+  let nextModBlockId = 200;
+  function normalizeModColor(value) {
+    if (Array.isArray(value) && value.length >= 3) return value.slice(0,3).map(v => clamp(Number(v) > 1 ? Number(v)/255 : Number(v),0,1));
+    if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255);
+    return [0.62,0.62,0.66];
+  }
+  function registerMod(definition) {
+    if (!definition || typeof definition !== 'object') throw new TypeError('A mod must export a definition object.');
+    const id=String(definition.id||'').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(id)) throw new Error('Invalid mod id.');
+    if (registeredMods.has(id)) throw new Error('Mod already registered: '+id);
+    if (definition.apiVersion != null && Number(definition.apiVersion)!==1) throw new Error('Unsupported PicoCraft mod API version.');
+    const allocated=[];
+    for (const source of (Array.isArray(definition.blocks)?definition.blocks:[])) {
+      if (!source || typeof source!=='object' || !String(source.name||'').trim()) continue;
+      while(nextModBlockId<=255 && BLOCKS[nextModBlockId]) nextModBlockId++;
+      if(nextModBlockId>255) throw new Error('PicoCraft mod block limit reached (56 custom blocks).');
+      const blockId=nextModBlockId++;
+      BLOCKS[blockId]={name:String(source.name).slice(0,40),solid:source.solid!==false,transparent:source.transparent===true,placeable:true,color:normalizeModColor(source.color),modId:id};
+      allocated.push({id:blockId,name:BLOCKS[blockId].name});
+    }
+    const record=Object.freeze({id,name:String(definition.name||id).slice(0,60),version:String(definition.version||'1.0.0').slice(0,24),blocks:allocated,onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null});
+    registeredMods.set(id,record);
+    return {id:record.id,name:record.name,version:record.version,blocks:allocated.map(block=>({...block}))};
+  }
+  async function loadMod(url) {
+    if(typeof url!=='string'||!url.trim()) throw new TypeError('loadMod requires a module URL.');
+    const resolved=new URL(url,ENGINE_SCRIPT_URL);
+    if(resolved.origin!==global.location.origin && resolved.protocol!=='chrome-extension:') throw new Error('Mods must be loaded from the same origin or installed extension.');
+    const module=await import(resolved.href);
+    const definition=module.default||module.mod;
+    if(!definition) throw new Error('Mod module must export a default definition or named mod export.');
+    return registerMod(definition);
+  }
+
   const FACE_DATA = [
     // direction, corners, shade
     { d: [ 1, 0, 0], v: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]], s: 0.82 },
@@ -298,7 +334,7 @@
   // A compact 8x8 atlas supplies the original blocks, coloured wool and beds.
   function createBlockAtlas() {
     const cols = 8;
-    const rows = 17;
+    const rows = 32;
     const tile = 16;
     const slot = 32;
     const gutter = 8;
@@ -344,6 +380,10 @@
       131: '#986b40', 132: '#986b40', 133: '#986b40'
     };
 
+    for (const [rawId, block] of Object.entries(BLOCKS)) {
+      const id = Number(rawId);
+      if (id >= 200 && block && Array.isArray(block.color)) base[id] = '#' + block.color.map(channel => Math.round(clamp(channel,0,1)*255).toString(16).padStart(2,'0')).join('');
+    }
     const oreFlecks = {
       8: ['#25282b', '#303438', '#16191b'],
       13: ['#c18b69', '#e0b493', '#9b6a52'],
@@ -365,7 +405,7 @@
       return hash2(x + id * 17, y - id * 31, 0x4f31 + id * 113);
     }
 
-    for (let id = 1; id <= 133; id++) {
+    for (let id = 1; id <= 255; id++) {
       const col = (id - 1) % cols;
       const row = Math.floor((id - 1) / cols);
       const ox = col * tile;
@@ -728,7 +768,7 @@
     if (!atlasCtx || !padCtx) throw new Error('Could not create the filtered block atlas.');
     atlasCtx.imageSmoothingEnabled = false;
     padCtx.imageSmoothingEnabled = false;
-    for (let id = 1; id <= 130; id++) {
+    for (let id = 1; id <= 255; id++) {
       const col = (id - 1) % cols;
       const row = Math.floor((id - 1) / cols);
       const sx = col * tile;
@@ -6283,6 +6323,12 @@
       }
     };
 
+    for (const mod of registeredMods.values()) {
+      if (mod.onWorldReady) ready.then(() => {
+        try { mod.onWorldReady(api); }
+        catch (error) { console.error('[PicoCraft mod:' + mod.id + '] onWorldReady failed:', error); }
+      });
+    }
     return api;
   }
 
@@ -6305,7 +6351,13 @@
 
   global.PicoCraft = {
     version: VERSION,
+    modApiVersion: 1,
     create,
-    inspectGraphicsSupport
+    inspectGraphicsSupport,
+    registerMod,
+    loadMod,
+    getMods() {
+      return Array.from(registeredMods.values(), mod => ({id:mod.id,name:mod.name,version:mod.version,blocks:mod.blocks.map(block=>({...block}))}));
+    }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
