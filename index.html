@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft Companion – 4.12</title>
+<title>PicoCraft Companion – 4.13</title>
 
 <style>
 :root {
@@ -1646,6 +1646,48 @@ body[data-theme="sunset"] {
 @media(max-width:850px){.home-v2-main{grid-template-columns:1fr}.home-v2-hero{min-height:570px}.home-v2-side{display:grid;grid-template-columns:1fr 1fr;gap:8px}.home-v2-side-head,.home-v2-side h2,.home-v2-side>p,.home-v2-divider,.home-v2-system{grid-column:1/-1}.home-v2-features{grid-template-columns:1fr}}
 @media(max-width:560px){.home-v2 .topbar{height:auto;min-height:70px;flex-wrap:wrap;padding:12px 0}.home-v2 .nav{width:100%;overflow:auto}.home-v2 .nav button{padding:8px 10px}.home-v2-hero{min-height:620px}.home-v2-copy{padding:27px 23px}.home-v2-copy h1{font-size:40px}.home-v2-scene{width:100%;height:55%;opacity:.8}.home-v2-stats{gap:9px;left:20px;bottom:14px;font-size:8px}.home-v2-side{display:block}.home-v2-features{grid-template-columns:1fr}}
 
+
+/* 4.13 start-menu content loadout */
+.home-content-manager{margin:8px 0 23px;padding:24px;background:linear-gradient(145deg,#1d3028,#182720);border:1px solid #405a45;border-radius:20px;box-shadow:0 20px 55px #0003}
+.home-content-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:19px}
+.home-content-heading h2{margin:7px 0 5px;font-size:25px;letter-spacing:-.7px}
+.home-content-heading p{margin:0;color:#a9bcad;font-size:12px;line-height:1.55;max-width:570px}
+.home-local-pill{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #5b7757;background:#8ac86712;border-radius:30px;color:#b8e4a0;font-size:9px;font-weight:850;letter-spacing:1px;white-space:nowrap}
+.home-local-pill i{width:7px;height:7px;border-radius:50%;background:#a4e477;box-shadow:0 0 10px #a4e477}
+.home-content-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:17px}
+.home-mod-panel,.home-pack-panel{padding:16px;background:#0c191322;border:1px solid #ffffff15;border-radius:14px;min-width:0}
+.home-content-subhead{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px;color:#dcebdd;font-size:10px;letter-spacing:1.2px}
+.home-content-subhead small{color:#8ba08e;font-size:9px;letter-spacing:.3px}
+.home-mod-toggle{display:flex;align-items:center;gap:11px;padding:11px 9px;margin:6px 0;border:1px solid #ffffff12;background:#ffffff05;border-radius:11px;cursor:pointer;transition:background .15s,border-color .15s}
+.home-mod-toggle:hover{background:#ffffff0c;border-color:#78996d66}
+.home-mod-toggle input{width:16px;height:16px;accent-color:#91ce67;flex:0 0 auto}
+.home-mod-symbol{width:35px;height:35px;display:grid;place-items:center;border-radius:10px;background:#a5d17a1b;color:#b8e889;font-size:20px}
+.home-mod-copy{display:grid;gap:3px;flex:1;min-width:0}
+.home-mod-copy b{font-size:12px;color:#eef6eb}
+.home-mod-copy small{font-size:10px;color:#9bad9e;line-height:1.4}
+.home-mod-toggle em{font-style:normal;color:#98bd83;font-size:8px;font-weight:850;letter-spacing:1px}
+.home-pack-label,.home-custom-pack label{display:block;color:#a9bdab;font-size:10px;font-weight:800;letter-spacing:.8px;margin:13px 0 7px}
+.home-pack-select{width:100%;padding:11px 12px;color:#eef5e9;background:#15251c;border:1px solid #4d6852;border-radius:9px;font:inherit;font-size:12px}
+.home-custom-pack{margin-top:13px;padding-top:12px;border-top:1px solid #ffffff16}
+.home-custom-pack input{width:100%;max-width:100%;color:#c5d3c7;font-size:10px}
+.home-clear-pack{margin-top:8px;padding:7px 9px;background:#ffffff08;border:1px solid #ffffff20;border-radius:7px;color:#c2d0c2;font-size:10px}
+.home-content-status{margin:13px 0 0;padding:9px 10px;background:#8fc76712;border:1px solid #8fc76730;border-radius:8px;color:#bbdda8;font-size:10px}
+#pc-engine-ui .pc-status{left:50%;transform:translateX(-50%);top:12px;gap:12px;padding:10px 16px;background:linear-gradient(135deg,#10251deF,#13212beF);border:1px solid #a1cc8b77;border-radius:13px;box-shadow:0 8px 28px #0007,0 0 0 3px #ffffff08;backdrop-filter:blur(12px);white-space:nowrap}
+#pc-engine-ui .pc-hotbar{gap:5px;padding:7px;background:linear-gradient(180deg,#1a2e25eF,#0d1817f2);border:1px solid #a8c99a88;border-radius:14px;box-shadow:0 10px 30px #0008,0 0 0 3px #ffffff0a;backdrop-filter:blur(10px)}
+#pc-engine-ui .pc-slot{width:47px;height:47px;border:1px solid #b6c4b566;border-radius:8px;background:linear-gradient(145deg,#314237,#15241e);box-shadow:inset 0 1px #ffffff18;transition:transform .12s,border-color .12s,background .12s}
+#pc-engine-ui .pc-slot.selected{border:2px solid #d5f3b1;background:linear-gradient(145deg,#4a6644,#203b2a);box-shadow:0 0 0 2px #101b17,0 0 16px #a7e47c55;transform:translateY(-4px)}
+#pc-engine-ui .pc-slot .pc-item-icon{width:33px;height:33px;filter:drop-shadow(1px 2px 2px #0009)}
+#pc-engine-ui .pc-inventory{background:linear-gradient(145deg,#263a31,#18261f);border:1px solid #8ca681;border-radius:16px;box-shadow:0 25px 80px #000c;color:#ecf4e9;padding:16px}
+#pc-engine-ui .pc-inventory-head{color:#f1f7ed;border-bottom:1px solid #ffffff22}
+#pc-engine-ui .pc-inventory-head button{background:#273c30;color:#f5fff0;border:1px solid #6a8769;border-radius:7px}
+#pc-engine-ui .pc-tabs button{background:#1b2c23;color:#b9cbb9;border:1px solid #4b624d;border-radius:8px}
+#pc-engine-ui .pc-tabs button.active{background:#527b43;color:#fff;border-color:#abd48c}
+#pc-engine-ui .pc-slot-count{color:#fff;text-shadow:1px 1px 3px #000}
+#pc-engine-ui .pc-offhand-slot{background:linear-gradient(145deg,#566c4d,#263a2d);border:1px solid #d1dca2;border-radius:8px;color:#f4f7e9}
+#pc-engine-ui .pc-breakbar{height:8px;width:118px;border-radius:8px;border-color:#e5efdb}
+@media(max-width:850px){.home-content-grid{grid-template-columns:1fr}.home-content-heading{flex-direction:column}.home-local-pill{align-self:flex-start}}
+@media(max-width:560px){.home-content-manager{padding:17px}.home-mod-toggle em{display:none}.home-content-heading h2{font-size:22px}#pc-engine-ui .pc-status{max-width:96vw;gap:7px;padding:7px 9px;font-size:10px;overflow:auto}#pc-engine-ui .pc-slot{width:36px;height:38px}#pc-engine-ui .pc-hotbar{gap:2px;padding:4px;max-width:96vw}}
+
 </style>
 </head>
 
@@ -1657,9 +1699,40 @@ body[data-theme="sunset"] {
 
 <section id="homeScreen" class="screen active"><div class="wrap home-v2">
 <header class="topbar"><div class="brand"><div class="logo"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div>PicoCraft<small>YOUR WORLD. YOUR RULES.</small></div></div><nav class="nav"><button id="navPlay">Play</button><button id="navMulti">Friends</button><button id="navMini">Minigames</button><button id="navSettings">Settings</button></nav></header>
-<main class="home-v2-main"><section class="home-v2-hero"><div class="home-v2-copy"><div class="eyebrow"><span class="home-live-dot"></span> WEBGPU SANDBOX · 4.12</div><h1>MAKE A WORLD<br><span>WORTH GETTING LOST IN.</span></h1><p>Explore a changing block world, build anything you can imagine, or bring friends into your adventure.</p><div class="home-v2-actions"><button class="primary" id="heroPlay">▶ PLAY SINGLEPLAYER</button><button class="panel-button" id="heroMulti">MULTIPLAYER</button></div><button class="home-v2-mini-link" id="heroMini">Explore minigames <span>↗</span></button></div>
+<main class="home-v2-main"><section class="home-v2-hero"><div class="home-v2-copy"><div class="eyebrow"><span class="home-live-dot"></span> WEBGPU SANDBOX · 4.13</div><h1>MAKE A WORLD<br><span>WORTH GETTING LOST IN.</span></h1><p>Explore a changing block world, build anything you can imagine, or bring friends into your adventure.</p><div class="home-v2-actions"><button class="primary" id="heroPlay">▶ PLAY SINGLEPLAYER</button><button class="panel-button" id="heroMulti">MULTIPLAYER</button></div><button class="home-v2-mini-link" id="heroMini">Explore minigames <span>↗</span></button></div>
 <div class="home-v2-scene" aria-hidden="true"><div class="scene-sun"></div><div class="scene-cloud cloud-a"></div><div class="scene-cloud cloud-b"></div><div class="scene-mountain mountain-back"></div><div class="scene-mountain mountain-front"></div><div class="scene-island"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="scene-water"></div><div class="scene-pixel-player"></div></div><div class="home-v2-stats"><span>01 <b>CREATE</b></span><span>02 <b>EXPLORE</b></span><span>03 <b>PLAY TOGETHER</b></span></div></section>
 <aside class="home-v2-side"><div class="home-v2-side-head"><span class="eyebrow">QUICK START</span><span class="home-ready"><i></i> READY</span></div><h2>Start playing</h2><p>Choose how you want to enter your world.</p><button class="home-mode-card" id="quickCreative"><span class="home-mode-icon">▦</span><span><b>Creative</b><small>Build without limits</small></span><strong>→</strong></button><button class="home-mode-card" id="quickSurvival"><span class="home-mode-icon">⚒</span><span><b>Survival</b><small>Gather, craft and survive</small></span><strong>→</strong></button><div class="home-v2-divider"></div><div class="home-v2-system"><span>RENDERER</span><b>Three.js · WebGPU</b></div><div class="home-v2-system"><span>WORLD SAVES</span><b>This device</b></div><div class="home-v2-system"><span>ONLINE PLAY</span><b>PicoCraft host</b></div></aside></main>
+<section class="home-content-manager">
+  <div class="home-content-heading">
+    <div><div class="eyebrow">PERSONALIZE YOUR WORLD</div><h2>Content loadout</h2><p>Choose optional gameplay mods and textures. These selections are applied before a new single-player world starts.</p></div>
+    <span class="home-local-pill"><i></i> LOCAL CONTENT</span>
+  </div>
+  <div class="home-content-grid">
+    <div class="home-mod-panel">
+      <div class="home-content-subhead"><strong>GAMEPLAY MODS</strong><small>API v2 · 3 included</small></div>
+      <label class="home-mod-toggle"><input id="homeModWildGarden" type="checkbox" checked><span class="home-mod-symbol">✿</span><span class="home-mod-copy"><b>Wild Garden</b><small>Meadow flowers, clover and woodland blooms</small></span><em>FLORA</em></label>
+      <label class="home-mod-toggle"><input id="homeModForestLife" type="checkbox" checked><span class="home-mod-symbol">♧</span><span class="home-mod-copy"><b>Forest Life</b><small>Glowcaps, moss sprouts and cave ferns</small></span><em>NATURE</em></label>
+      <label class="home-mod-toggle"><input id="homeModStoneworks" type="checkbox" checked><span class="home-mod-symbol">⬡</span><span class="home-mod-copy"><b>Stoneworks</b><small>Basalt, slate bricks and new recipes</small></span><em>BUILDING</em></label>
+    </div>
+    <div class="home-pack-panel">
+      <div class="home-content-subhead"><strong>RESOURCE PACK</strong><small>Changes block textures</small></div>
+      <label class="home-pack-label" for="homeTexturePack">Choose a texture style</label>
+      <select id="homeTexturePack" class="home-pack-select">
+        <option value="classic">Classic · original PicoCraft</option>
+        <option value="lush">Lush Worlds · green and earthy</option>
+        <option value="sunlit">Sunlit Realms · bright and warm</option>
+        <option value="deepstone">Deepstone · cool and atmospheric</option>
+        <option value="custom">Custom folder</option>
+      </select>
+      <div class="home-custom-pack">
+        <label for="homeCustomResourcePack">Import your own pack folder</label>
+        <input id="homeCustomResourcePack" type="file" webkitdirectory directory multiple accept="image/png,image/webp,image/svg+xml,application/json">
+        <button id="homeClearCustomPack" type="button" class="home-clear-pack">Clear custom selection</button>
+      </div>
+      <p class="home-content-status" id="homeContentStatus">3 mods enabled · Classic textures</p>
+    </div>
+  </div>
+</section>
 <section class="home-v2-features"><article><span>◈</span><div><b>One world, endless builds</b><small>Mine, place, craft and shape the landscape.</small></div></article><article><span>✦</span><div><b>Explore further</b><small>Discover forests, mountains, caves and more.</small></div></article><article><span>⌘</span><div><b>Bring your friends</b><small>Connect to a shared world or minigame.</small></div></article></section><footer>PICOCRAFT · BUILT FOR EXPLORATION</footer></div></section>
 
 <!-- ===================================================== -->
