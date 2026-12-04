@@ -212,6 +212,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     vertexColors: true
   });
 
+  const glassMaterial = new THREE.MeshStandardNodeMaterial({
+    map: atlas,
+    color: 0xbcecf5,
+    transparent: true,
+    opacity: 0.20,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    vertexColors: true,
+    roughness: 0.06,
+    metalness: 0.02
+  });
   const actorMaterial = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
 
   const animalMaterial = new THREE.MeshBasicNodeMaterial({
@@ -253,25 +264,37 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       chunkGroup.remove(entry.water);
       entry.water.geometry.dispose();
     }
+    if (entry.glass) {
+      chunkGroup.remove(entry.glass);
+      entry.glass.geometry.dispose();
+    }
     chunks.delete(key);
   }
 
-  function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs) {
+  function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions = [], glassColors = [], glassUVs = []) {
     if (disposed || deviceLost) return;
     removeChunk(chunk.cx, chunk.cz);
     const solidGeometry = makeGeometry(positions, colors, uvs);
     // Each voxel face has independent vertices, so computed normals stay flat.
     if (solidGeometry) solidGeometry.computeVertexNormals();
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
+    const glassGeometry = makeGeometry(glassPositions, glassColors, glassUVs);
     // Phong water needs valid face normals for specular sunlight reflections.
     if (waterGeometry) waterGeometry.computeVertexNormals();
-    if (!solidGeometry && !waterGeometry) return;
-    const entry = { solid: null, water: null };
+    if (!solidGeometry && !waterGeometry && !glassGeometry) return;
+    const entry = { solid: null, water: null, glass: null };
     if (solidGeometry) {
       entry.solid = new THREE.Mesh(solidGeometry, solidMaterial);
       entry.solid.castShadow = true;
       entry.solid.receiveShadow = true;
       chunkGroup.add(entry.solid);
+    }
+    if (glassGeometry) {
+      entry.glass = new THREE.Mesh(glassGeometry, glassMaterial);
+      entry.glass.castShadow = false;
+      entry.glass.receiveShadow = false;
+      entry.glass.renderOrder = 8;
+      chunkGroup.add(entry.glass);
     }
     if (waterGeometry) {
       entry.water = new THREE.Mesh(waterGeometry, waterMaterial);
@@ -394,7 +417,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);
     for (const entry of chunks.values()) {
       // Chunk coordinates are stored on their key to avoid retaining world objects.
-      for (const mesh of [entry.solid, entry.water]) {
+      for (const mesh of [entry.solid, entry.glass, entry.water]) {
         if (!mesh) continue;
         const key = mesh.userData.picocraftChunkKey || '';
         const parts = key.split(',');
@@ -481,6 +504,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     atlas.dispose();
     animalAtlas.dispose();
     solidMaterial.dispose();
+    glassMaterial.dispose();
     sunOrb.geometry.dispose();
     sunOrb.material.dispose();
     for (const light of localLightPool) {
@@ -496,12 +520,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   // Store coordinates on each chunk mesh for a cheap visibility pass.
   const originalSyncChunkMesh = syncChunkMesh;
-  function syncChunkMeshWithKeys(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs) {
-    originalSyncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+  function syncChunkMeshWithKeys(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs) {
+    originalSyncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs);
     const entry = chunks.get(chunk.cx + ',' + chunk.cz);
     if (entry) {
       if (entry.solid) entry.solid.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
       if (entry.water) entry.water.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
+      if (entry.glass) entry.glass.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
     }
   }
 
