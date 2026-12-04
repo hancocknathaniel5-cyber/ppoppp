@@ -24,6 +24,9 @@ function makeGeometry(positions, colors, uvs, dynamic = false) {
     uvAttribute.setUsage(usage);
     geometry.setAttribute('uv', uvAttribute);
   }
+  // The lit materials need real normals. Chunk faces are emitted as independent
+  // vertices, so this preserves crisp voxel edges while enabling directional light.
+  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -48,6 +51,7 @@ function updateDynamicGeometry(geometry, positions, colors, uvs) {
   updateAttribute(geometry, 'position', positions, 3);
   updateAttribute(geometry, 'color', colors, 3);
   updateAttribute(geometry, 'uv', uvs, 2);
+  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 }
 
@@ -79,6 +83,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // disables that private callback before init, then verifies the backend.
   renderer._getFallback = null;
   renderer.setPixelRatio(1);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.autoClear = true;
   renderer.setClearColor(0x000000, 1);
 
@@ -114,6 +122,26 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const fog = new CORE.Fog(0x5785a8, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
+
+  // Real scene lighting: hemisphere fill keeps shadowed faces readable while
+  // the directional sun creates shape and voxel depth.
+  const hemisphereLight = new THREE.HemisphereLight(0xc9e4ff, 0x526044, 0.82);
+  scene.add(hemisphereLight);
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
+  scene.add(ambientLight);
+  const sunLight = new THREE.DirectionalLight(0xffedcf, 2.15);
+  sunLight.position.set(-35, 55, 24);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.near = 1;
+  sunLight.shadow.camera.far = 150;
+  sunLight.shadow.camera.left = -48;
+  sunLight.shadow.camera.right = 48;
+  sunLight.shadow.camera.top = 48;
+  sunLight.shadow.camera.bottom = -48;
+  sunLight.shadow.bias = -0.00018;
+  sunLight.shadow.normalBias = 0.025;
+  scene.add(sunLight);
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
@@ -156,14 +184,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   ).sub(0.5).mul(dither);
   terrainGraded = terrainGraded.add(ditherNoise).mul(exposure);
 
-  const solidMaterial = new THREE.MeshBasicNodeMaterial({
-    // The previous renderer disabled face culling; keep both sides visible.
+  const solidMaterial = new THREE.MeshStandardNodeMaterial({
+    // Standard lighting is essential: MeshBasicNodeMaterial is intentionally unlit.
     side: THREE.DoubleSide,
+    roughness: 0.94,
+    metalness: 0.0,
     vertexColors: false
   });
   solidMaterial.colorNode = terrainGraded;
+  solidMaterial.roughnessNode = TSL.float(0.94);
 
-  const waterMaterial = new THREE.MeshBasicNodeMaterial({
+  const waterMaterial = new THREE.MeshStandardNodeMaterial({
     transparent: true,
     opacity: 0.66,
     depthWrite: false,
@@ -191,7 +222,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     0
   ));
 
-  const actorMaterial = new THREE.MeshBasicNodeMaterial();
+  const actorMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0.0 });
   actorMaterial.colorNode = TSL.attribute('color', 'vec3');
 
   const animalTextureNode = TSL.texture(animalAtlas, TSL.uv());
@@ -246,10 +277,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const entry = { solid: null, water: null };
     if (solidGeometry) {
       entry.solid = new THREE.Mesh(solidGeometry, solidMaterial);
+      entry.solid.castShadow = true;
+      entry.solid.receiveShadow = true;
       chunkGroup.add(entry.solid);
     }
     if (waterGeometry) {
       entry.water = new THREE.Mesh(waterGeometry, waterMaterial);
+      entry.water.castShadow = false;
+      entry.water.receiveShadow = false;
       entry.water.renderOrder = 10;
       chunkGroup.add(entry.water);
     }
@@ -336,6 +371,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const profileSaturation = profile === 'muted' ? 0.78 : profile === 'vibrant' ? 1.12 : 0.94;
     const brightness = frame.brightnessMode === 'darker' ? 0.88 :
       frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + (Number(frame.daylight) || 0) * 0.04;
+    const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
+    sunLight.intensity = 0.28 + daylight * 2.05;
+    hemisphereLight.intensity = 0.38 + daylight * 0.55;
+    ambientLight.intensity = 0.12 + daylight * 0.16;
+    sunLight.color.setRGB(1, 0.82 + daylight * 0.12, 0.66 + daylight * 0.30);
+    renderer.toneMappingExposure = effects.colorGrading ? (0.92 + daylight * 0.12) : 1.0;
     saturation.value = effects.colorGrading ? profileSaturation : 1;
     contrast.value = effects.colorGrading ? 1.035 : 1;
     warmth.value = effects.warmLighting ? Math.max(0, Math.min(1, Number(frame.daylight) || 0)) * 0.055 : 0;
