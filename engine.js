@@ -6566,6 +6566,7 @@
     };
 
     for (const mod of registeredMods.values()) {
+      if (!activeModIds.has(mod.id)) continue;
       if (mod.onWorldReady) ready.then(() => {
         try { mod.onWorldReady(api); }
         catch (error) { console.error('[PicoCraft mod:' + mod.id + '] onWorldReady failed:', error); }
