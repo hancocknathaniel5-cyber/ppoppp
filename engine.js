@@ -5212,44 +5212,12 @@
       finally { applyingRemoteBlock=false; }
     }
 
-    function renderAnimals(viewYaw) {
-      if (!animals.length) {
-        if (threeRenderer) threeRenderer.setAnimalLayer([], []);
-        return;
-      }
-
-      const positions = [];
-      const uvs = [];
-      const rightX = Math.cos(viewYaw);
-      const rightZ = Math.sin(viewYaw);
-
-      for (const animal of animals) {
-        const width = animal.type === 'cow' ? 0.98 : animal.type === 'villager' ? 0.72 : animal.type === 'cat' ? 0.66 : 0.84;
-        const height = animal.type === 'sheep' ? 0.92 : animal.type === 'villager' ? 1.65 : animal.type === 'dog' ? 0.82 : animal.type === 'cat' ? 0.62 : 0.88;
-        const half = width * 0.5;
-        const lx = animal.x - rightX * half;
-        const lz = animal.z - rightZ * half;
-        const rx = animal.x + rightX * half;
-        const rz = animal.z + rightZ * half;
-        const bottom = animal.y;
-        const top = animal.y + height;
-
-        // Two triangles, facing the camera. Alpha pixels leave transparent gaps.
-        positions.push(
-          lx,bottom,lz, rx,bottom,rz, rx,top,rz,
-          lx,bottom,lz, rx,top,rz, lx,top,lz
-        );
-
-        const region = animal.type === 'pig' ? 0 : animal.type === 'cow' ? 1 : animal.type === 'sheep' ? 2 : animal.type === 'dog' ? 3 : animal.type === 'cat' ? 4 : 5;
-        const u0 = region / 6;
-        const u1 = (region + 1) / 6;
-        uvs.push(
-          u0,0, u1,0, u1,1,
-          u0,0, u1,1, u0,1
-        );
-      }
-
-      if (threeRenderer) threeRenderer.setAnimalLayer(positions, uvs);
+    function renderAnimals() {
+      if (!threeRenderer || !threeRenderer.setAnimalModels) return;
+      threeRenderer.setAnimalModels(animals.map((animal,index)=>({
+        uid: animal.id || animal.uid || (animal.type + '-' + index), type: animal.type,
+        x: animal.x, y: animal.y, z: animal.z, yaw: animal.yaw || 0, walk: animal.walk || 0
+      })));
     }
 
     const CRACK_PATHS = [
