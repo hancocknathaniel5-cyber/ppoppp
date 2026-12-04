@@ -685,7 +685,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return group;
     }
     if(id===18){
-      makeHeldBox(18,[.045,.34,.045],[0,-.02,0],group,[0,0,-.42]);
+      // A slim bark-textured shaft with two tiny natural knots; this reads as
+      // a crafting stick instead of a featureless brown rectangular block.
+      makeHeldBox(18,[.032,.36,.032],[0,-.015,0],group,[0,0,-.34]);
+      makeHeldBox(18,[.046,.045,.038],[.012,.075,0],group,[0,0,-.34]);
+      makeHeldBox(18,[.042,.035,.036],[-.010,-.105,0],group,[0,0,-.34]);
       return group;
     }
     if(id===35||id===36||id===37){
