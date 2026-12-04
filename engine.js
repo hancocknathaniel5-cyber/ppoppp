@@ -1589,7 +1589,7 @@
     }
 
     function isWaterBiome(biome) {
-      return biome === 'ocean' || biome === 'river' || biome === 'lake';
+      return biome === 'ocean' || biome === 'river' || biome === 'lake' || biome === 'mangrove_swamp';
     }
 
     function biomeLabel(biome) {
@@ -2016,6 +2016,18 @@
               }
             }
           }
+        }
+      }
+
+      // Mangrove water has floating lily pads on shallow, calm surface cells.
+      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
+        const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
+        if(biome!=='mangrove_swamp')continue;
+        const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
+        const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
+        const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
+        if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
+          putLocalGenerated(chunk,wx,waterY+1,wz,142);
         }
       }
 
@@ -2521,6 +2533,11 @@
                 if (isOpaque(side.neighbor) || isWaterBlock(side.neighbor)) continue;
                 appendQuad(waterPositions, waterColors, waterUVs, side.verts, waterTileUV, [0.66, 0.84, 0.96]);
               }
+              continue;
+            }
+
+            if (id === 142) {
+              appendMeshBox(wx,y,wz,.04,.025,.04,.96,.075,.96,142,positions,colors,uvs);
               continue;
             }
 
