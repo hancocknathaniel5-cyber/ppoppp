@@ -79,7 +79,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("renderer.backend.isWebGPUBackend !== true", RENDERER)
         self.assertIn("THREE.REVISION !== '187'", RENDERER)
         self.assertNotIn("WebGLRenderer", ENGINE)
-        self.assertNotRegex(ENGINE, r"getContext\\s*\\(\\s*['\\\"]webgl")
+        self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"]webgl")
         self.assertNotIn("threeBridge", ENGINE)
         self.assertIn("isWebGPUBackend = true", WEBGPU_BUNDLE)
         self.assertIn("three/three.webgpu.js", RENDERER)
@@ -96,8 +96,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("no WebGL fallback", PAGE)
 
     def test_engine_contains_no_webgl_context_or_gl_commands(self):
-        self.assertNotRegex(ENGINE, r"getContext\\s*\\(\\s*['\\\"](?:webgl2?|experimental-webgl)")
-        self.assertNotRegex(ENGINE, r"\\bgl\\s*\\.")
+        self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"](?:webgl2?|experimental-webgl)")
+        self.assertNotRegex(ENGINE, r"\bgl\s*\.")
         self.assertNotIn("WebGLRenderer", ENGINE)
         self.assertNotIn("gpuTimerExtension", ENGINE)
 
