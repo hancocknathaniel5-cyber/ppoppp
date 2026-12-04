@@ -567,7 +567,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       if (!id) return;
       const heldRoot=new THREE.Group();
       if (buildHeldItem(id,heldRoot,materialName,!!isBlock)) {
-        heldRoot.position.set(0,-.10,.08);
+        const isTool = (id>=19&&id<=21)||(id>=25&&id<=27)||(id>=58&&id<=63)||(id>=146&&id<=149);
+        // Tool meshes carry their own grip offset; other inventory items sit
+        // lower in the palm instead of floating beside the shoulder pivot.
+        heldRoot.position.set(0,isTool?-.10:-.62,.08);
         heldRoot.scale.setScalar(19/16);
         heldRoot.rotation.set(.18,0,-.18);
         arm.add(heldRoot);
