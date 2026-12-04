@@ -17,7 +17,11 @@
     "60": "iron",
     "61": "wood",
     "62": "stone",
-    "63": "iron"
+    "63": "iron",
+    "146": "diamond",
+    "147": "diamond",
+    "148": "diamond",
+    "149": "diamond"
   },
   "palettes": {
     "wood": {
