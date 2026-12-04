@@ -903,7 +903,7 @@
     }
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
-    let renderDistance = clamp(Number(options.renderDistance) || 3, 1, 8);
+    let renderDistance = clamp(Number(options.renderDistance) || 8, 1, 16);
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
     let fieldOfView = clamp(Number(options.fieldOfView) || 70, 60, 100);
     let fogMode = ['off', 'light', 'balanced', 'dense'].includes(options.fogMode) ? options.fogMode : 'balanced';
@@ -2465,7 +2465,7 @@
 
       // Keep the current view plus a small travel buffer. Chunk generation is
       // incremental, so this cap protects memory during long exploration.
-      const cacheLimit = Math.max(100, Math.min(260, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1))));
+      const cacheLimit = Math.max(100, Math.min(600, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1))));
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
@@ -6175,7 +6175,7 @@
       runDiagnostics: runLocalDiagnostics,
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
-        if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 8);
+        if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
         if (['off', 'light', 'balanced', 'dense'].includes(nextSettings.fogMode)) fogMode = nextSettings.fogMode;
         if (['pixel', 'smooth', 'enhanced'].includes(nextSettings.textureFilter)) {
           textureFilter = nextSettings.textureFilter;
