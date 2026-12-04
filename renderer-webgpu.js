@@ -412,7 +412,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       kind === 'shovel' ? elementIndex < 4 : false;
     if (woodPart) return heldDarkMaterial;
     let variant = ['wood','stone','iron','gold','diamond'].includes(String(materialOverride).toLowerCase()) ? String(materialOverride).toLowerCase() : 'wood';
-    if (variant === 'wood' && ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63)) {
+    if (variant === 'wood' && ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63))) {
       variant = id === 20 || id === 26 || id === 59 || id === 62 ? 'stone' : 'iron';
     }
     const colors = {
