@@ -943,6 +943,7 @@
     let placeRequestHit = null;
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
+    let chunkPrepareTimer = 0;
     const PLACE_DELAY = 0.11;
     const PLACE_REPEAT_DELAY = 0.22;
     let pointerLocked = false;
@@ -2313,9 +2314,11 @@
       }
       candidates.sort((a, b) => a.distanceSq - b.distanceSq);
 
-      // Chunk generation is synchronous terrain work; pause it briefly when
-      // frame time is already high. Mesh work is sliced more finely instead.
-      let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;
+      // Always allow one nearest missing chunk to generate. Pausing all
+      // generation on a slow frame made collision treat the next chunk as a
+      // wall, causing a visible stop/start movement stutter at chunk borders.
+      // Mesh work remains separately sliced to one chunk per preparation pass.
+      let generationBudget = 1;
       let meshBudget = 1;
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
@@ -3493,10 +3496,11 @@
       showMessage(fly ? 'Flight enabled' : 'Flight disabled');
     }
 
-    function placeBlockNow(hitOverride = null) {
-      const hit = hitOverride || raycast(MAX_RAY_DISTANCE);
+    function placeBlockNow() {
+      // Re-raycast when the placement actually executes. A queued touch/mouse
+      // click can outlive a camera turn or a block edit during the short delay.
+      const hit = raycast(MAX_RAY_DISTANCE);
       if (!hit) return;
-      // Do not complete a delayed tap if the block that was aimed at has gone.
       if (getLoadedBlock(hit.x, hit.y, hit.z) !== hit.id) return;
       if (canPlaceBlock && !canPlaceBlock({ x: hit.px, y: hit.py, z: hit.pz, hit })) {
         showMessage('Block placing is disabled in this challenge');
@@ -3542,10 +3546,9 @@
       if (placeQueued) {
         placeDelayRemaining -= dt;
         if (placeDelayRemaining <= 0) {
-          const queuedHit = placeRequestHit;
           placeQueued = false;
           placeRequestHit = null;
-          placeBlockNow(queuedHit);
+          placeBlockNow();
           placeRepeatTimer = PLACE_REPEAT_DELAY;
         }
         return;
@@ -5192,7 +5195,13 @@
       updateRemotePlayers(dt);
       updateItemDrops(dt);
       worldTime = (worldTime + dt / 1200) % 1;
-      prepareVisibleChunks();
+      // Chunk scheduling is throttled rather than repeated on every render
+      // frame; movement and camera updates therefore stay smooth between jobs.
+      chunkPrepareTimer += dt;
+      if (chunkPrepareTimer >= 0.075) {
+        chunkPrepareTimer %= 0.075;
+        prepareVisibleChunks();
+      }
     }
 
     function calculateFogRange() {
@@ -5221,7 +5230,7 @@
       // warmer horizon during dawn and dusk.
       const skyNight = [0.20, 0.30, 0.45];
       // A more saturated, bright blue gives daytime a clear open-sky appearance.
-      const skyDay = [0.36, 0.68, 0.99];
+      const skyDay = [0.48, 0.76, 1.00];
       const skyDawn = [0.94, 0.63, 0.49];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
