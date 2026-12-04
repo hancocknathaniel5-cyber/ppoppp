@@ -2482,23 +2482,23 @@ function refreshGraphicsInfo() {
   const status = $("graphicsStatus");
   if (!status) return;
   if (!window.PicoCraft || typeof window.PicoCraft.inspectGraphicsSupport !== "function") {
+    $("graphicsRendererLabel").textContent = "Renderer unavailable";
     status.textContent = "Graphics inspector unavailable. Check that engine.js is beside index.html.";
     return;
   }
   const info = window.PicoCraft.inspectGraphicsSupport();
-  if (!info.webgl2) {
-    $("graphicsRendererLabel").textContent = "WebGL1 fallback";
-    status.textContent = "WebGL2 is unavailable. PicoCraft will use its WebGL1 compatibility fallback.";
+  if (!info.secureContext) {
+    $("graphicsRendererLabel").textContent = "HTTPS required";
+    status.textContent = "WebGPU is locked on this connection. Use trusted HTTPS on every device; HTTP and untrusted certificates will not work.";
     return;
   }
-  $("graphicsRendererLabel").textContent = "WebGL2 Enhanced";
-  const labels = [];
-  if (info.anisotropy) labels.push("anisotropic filtering up to " + info.maxAnisotropy + "×");
-  if (info.floatColorTargets) labels.push("float colour targets");
-  if (info.gpuTimerQueries) labels.push("GPU timing");
-  status.textContent = labels.length
-    ? "WebGL2 ready · " + labels.join(" · ")
-    : "WebGL2 ready · no optional extensions detected; core rendering remains available.";
+  if (!info.webgpu) {
+    $("graphicsRendererLabel").textContent = "WebGPU unsupported";
+    status.textContent = info.message || "This browser or GPU does not expose WebGPU. PicoCraft has no WebGL fallback.";
+    return;
+  }
+  $("graphicsRendererLabel").textContent = "WebGPU ready";
+  status.textContent = "WebGPU available · Three.js r187 · TSL shaders · strict mode (no WebGL fallback).";
 }
 $("refreshGraphicsInfo").addEventListener("click", refreshGraphicsInfo);
 refreshGraphicsInfo();
@@ -2675,6 +2675,7 @@ function startGame(gameOptions = null) {
           }
         }
       });
+      await picoGame.ready;
       if (worldRoomCode) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
@@ -2710,6 +2711,10 @@ function startGame(gameOptions = null) {
         });
       }
     } catch (error) {
+      if (picoGame) {
+        try { picoGame.stop(); } catch (_) {}
+        picoGame = null;
+      }
       console.error("PicoCraft startup error:", error);
 
       setScreen("playScreen");
