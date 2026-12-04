@@ -3641,6 +3641,16 @@
               if (y < by + 0.62 && y + player.height > by + 0.09) return true;
             } else if (blockId === 112) {
               if (y < by + 0.50 && y + player.height > by) return true;
+            } else if (blockId === 110 || blockId === 131) {
+              // Closed oak doors are thin panels, not full solid cubes.
+              if (y < by + 1 && y + player.height > by &&
+                  z + player.radius > bz + 0.43 && z - player.radius < bz + 0.57) return true;
+            } else if (blockId === 111) {
+              // Stair collision: a full-width lower half plus a raised rear half.
+              const lowerHalf = y < by + 0.50 && y + player.height > by;
+              const raisedHalf = y < by + 1 && y + player.height > by + 0.50 &&
+                z + player.radius > bz + 0.50;
+              if (lowerHalf || raisedHalf) return true;
             } else {
               return true;
             }
