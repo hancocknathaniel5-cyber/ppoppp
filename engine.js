@@ -1,12 +1,19 @@
 /*
- * PicoCraft WebGL 2-first Engine (WebGL 1 fallback)
+ * PicoCraft strict WebGPU voxel engine (Three.js r187 + TSL)
  * A dependency-free voxel engine designed to pair with the PicoCraft menu.
  * Public API: window.PicoCraft.create({ canvas, seed, mode })
  */
 (function (global) {
   'use strict';
 
-  const VERSION = '4.5.0-stability-hotfix1';
+  // Resolve sibling modules against this script's real URL. Dynamic import() in a
+  // classic script loaded cross-origin can otherwise inherit an about:blank base.
+  const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
+    ? global.document.currentScript.src
+    : (global.document ? global.document.baseURI : global.location.href);
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
+
+  const VERSION = '4.7.0-webgpu-strict';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -27,7 +34,7 @@
     9: { name: 'Planks', solid: true, color: [0.67, 0.48, 0.27] },
     10: { name: 'Cobblestone', solid: true, color: [0.40, 0.42, 0.43] },
     11: { name: 'Glass', solid: true, transparent: true, color: [0.58, 0.78, 0.82] },
-    12: { name: 'Torch', solid: false, color: [0.95, 0.72, 0.30] },
+    12: { name: 'Torch', solid: false, placeable: true, color: [0.95, 0.72, 0.30] },
     13: { name: 'Iron Ore', solid: true, color: [0.66, 0.52, 0.43] },
     14: { name: 'Gold Ore', solid: true, color: [0.91, 0.72, 0.22] },
     15: { name: 'Diamond Ore', solid: true, color: [0.25, 0.84, 0.83] },
@@ -109,26 +116,26 @@
     91: { name: 'Purple Coral Block', solid: true, color: [0.58, 0.39, 0.69] },
     92: { name: 'Prismarine', solid: true, color: [0.36, 0.61, 0.56] },
     93: { name: 'Sea Lantern', solid: true, color: [0.62, 0.75, 0.65] },
-    94: { name: 'Seagrass', solid: false, color: [0.22, 0.48, 0.34] },
-    95: { name: 'Kelp', solid: false, color: [0.18, 0.39, 0.28] },
+    94: { name: 'Seagrass', solid: false, placeable: true, color: [0.22, 0.48, 0.34] },
+    95: { name: 'Kelp', solid: false, placeable: true, color: [0.18, 0.39, 0.28] },
     96: { name: 'Sponge', solid: true, color: [0.78, 0.69, 0.31] },
     97: { name: 'Shell', solid: false, color: [0.87, 0.77, 0.65] },
     98: { name: 'Bookshelf', solid: true, color: [0.55, 0.34, 0.19] },
     99: { name: 'Barrel', solid: true, color: [0.58, 0.39, 0.22] },
     100: { name: 'Composter', solid: true, color: [0.48, 0.34, 0.20] },
     101: { name: 'Bell', solid: true, color: [0.85, 0.65, 0.22] },
-    102: { name: 'Lantern', solid: false, color: [0.92, 0.70, 0.34] },
-    103: { name: 'Chain', solid: false, color: [0.48, 0.50, 0.53] },
-    104: { name: 'Lever', solid: false, color: [0.52, 0.43, 0.31] },
-    105: { name: 'Stone Button', solid: false, color: [0.55, 0.57, 0.59] },
-    106: { name: 'Pressure Plate', solid: false, color: [0.62, 0.52, 0.38] },
+    102: { name: 'Lantern', solid: false, placeable: true, color: [0.92, 0.70, 0.34] },
+    103: { name: 'Chain', solid: false, placeable: true, color: [0.48, 0.50, 0.53] },
+    104: { name: 'Lever', solid: false, placeable: true, color: [0.52, 0.43, 0.31] },
+    105: { name: 'Stone Button', solid: false, placeable: true, color: [0.55, 0.57, 0.59] },
+    106: { name: 'Pressure Plate', solid: false, placeable: true, color: [0.62, 0.52, 0.38] },
     107: { name: 'Piston', solid: true, color: [0.58, 0.48, 0.34] },
     108: { name: 'Sticky Piston', solid: true, color: [0.32, 0.55, 0.34] },
     109: { name: 'Copper Lamp', solid: true, color: [0.72, 0.43, 0.28] },
     110: { name: 'Oak Door', solid: true, color: [0.57, 0.38, 0.22] },
     111: { name: 'Oak Stairs', solid: true, color: [0.62, 0.43, 0.25] },
     112: { name: 'Oak Slab', solid: true, color: [0.66, 0.47, 0.28] },
-    113: { name: 'Powered Lever', solid: false, color: [0.78, 0.57, 0.30] },
+    113: { name: 'Powered Lever', solid: false, placeable: true, color: [0.78, 0.57, 0.30] },
     114: { name: 'Lit Copper Lamp', solid: true, color: [0.95, 0.69, 0.30] },
     115: { name: 'Extended Piston', solid: true, color: [0.67, 0.57, 0.41] },
     116: { name: 'Flowing Water 1', solid: false, transparent: true, liquid: true, color: [0.18, 0.48, 0.78] },
@@ -157,81 +164,6 @@
     { d: [ 0, 0, 1], v: [[1,0,1],[1,1,1],[0,1,1],[0,0,1]], s: 0.88 },
     { d: [ 0, 0,-1], v: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]], s: 0.76 }
   ];
-
-  const VERT_SHADER = `
-    attribute vec3 aPosition;
-    attribute vec3 aColor;
-    attribute vec2 aUV;
-    uniform mat4 uMVP;
-    uniform vec3 uCameraPosition;
-    varying vec3 vColor;
-    varying vec2 vUV;
-    varying float vFogDistance;
-    void main() {
-      gl_Position = uMVP * vec4(aPosition, 1.0);
-      vColor = aColor;
-      vUV = aUV;
-      vFogDistance = length(aPosition - uCameraPosition);
-    }
-  `;
-
-  // Fog follows the current sky colour so the horizon blends naturally at dawn,
-  // midday and night. Vertex colour still carries the block face lighting.
-  const FRAG_SHADER = `
-    precision mediump float;
-    uniform sampler2D uBlockAtlas;
-    uniform vec3 uSkyLight;
-    uniform float uColorSaturation;
-    uniform float uExposure;
-    uniform float uMaterialAlpha;
-    uniform vec3 uFogColor;
-    uniform vec2 uFogRange;
-    varying vec3 vColor;
-    varying vec2 vUV;
-    varying float vFogDistance;
-    void main() {
-      vec4 texel = texture2D(uBlockAtlas, vUV);
-      vec3 litColor = texel.rgb * vColor * uSkyLight;
-      float luminance = dot(litColor, vec3(0.2126, 0.7152, 0.0722));
-      litColor = mix(vec3(luminance), litColor, uColorSaturation) * uExposure;
-      litColor = clamp((litColor - 0.5) * 0.98 + 0.5, 0.0, 1.0);
-      float fogAmount = smoothstep(uFogRange.x, uFogRange.y, vFogDistance);
-      gl_FragColor = vec4(mix(litColor, uFogColor, fogAmount), texel.a * uMaterialAlpha);
-    }
-  `;
-
-  const SPRITE_VERT_SHADER = `
-    attribute vec3 aSpritePosition;
-    attribute vec2 aSpriteUV;
-    uniform mat4 uSpriteMVP;
-    uniform vec3 uSpriteCameraPosition;
-    varying vec2 vSpriteUV;
-    varying float vSpriteFogDistance;
-    void main() {
-      gl_Position = uSpriteMVP * vec4(aSpritePosition, 1.0);
-      vSpriteUV = aSpriteUV;
-      vSpriteFogDistance = length(aSpritePosition - uSpriteCameraPosition);
-    }
-  `;
-
-  const SPRITE_FRAG_SHADER = `
-    precision mediump float;
-    uniform sampler2D uAnimalAtlas;
-    uniform float uSpriteSaturation;
-    uniform float uSpriteExposure;
-    uniform vec3 uSpriteFogColor;
-    uniform vec2 uSpriteFogRange;
-    varying vec2 vSpriteUV;
-    varying float vSpriteFogDistance;
-    void main() {
-      vec4 texel = texture2D(uAnimalAtlas, vSpriteUV);
-      if (texel.a < 0.18) discard;
-      float luminance = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
-      vec3 spriteColor = mix(vec3(luminance), texel.rgb, uSpriteSaturation) * uSpriteExposure;
-      float fogAmount = smoothstep(uSpriteFogRange.x, uSpriteFogRange.y, vSpriteFogDistance);
-      gl_FragColor = vec4(mix(spriteColor, uSpriteFogColor, fogAmount), texel.a);
-    }
-  `;
 
   function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
   function floorDiv(value, divisor) { return Math.floor(value / divisor); }
@@ -358,52 +290,8 @@
     return out;
   }
 
-  function compileShader(gl, type, source) {
-    const versionText = String(gl.getParameter(gl.VERSION) || '');
-    const webgl2 = versionText.includes('WebGL 2');
-    if (webgl2) {
-      if (type === gl.VERTEX_SHADER) {
-        source = '#version 300 es\n' + source
-          .replace(/\battribute\b/g, 'in')
-          .replace(/\bvarying\b/g, 'out');
-      } else {
-        source = '#version 300 es\n' + source
-          .replace(/\bvarying\b/g, 'in')
-          .replace(/\btexture2D\b/g, 'texture')
-          .replace(/\bgl_FragColor\b/g, 'pcFragColor');
-        source = source.replace('precision mediump float;', 'precision mediump float;\nout vec4 pcFragColor;');
-      }
-    }
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const message = gl.getShaderInfoLog(shader) || 'Unknown shader error';
-      gl.deleteShader(shader);
-      throw new Error('PicoCraft shader error: ' + message);
-    }
-    return shader;
-  }
-
-  function createProgram(gl) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SHADER);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SHADER);
-    const program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const message = gl.getProgramInfoLog(program) || 'Unknown program link error';
-      gl.deleteProgram(program);
-      throw new Error('PicoCraft WebGL link error: ' + message);
-    }
-    return program;
-  }
-
   // A compact 8x8 atlas supplies the original blocks, coloured wool and beds.
-  function createBlockAtlas(gl) {
+  function createBlockAtlas() {
     const cols = 8;
     const rows = 17;
     const tile = 16;
@@ -780,7 +668,7 @@
     }
 
     // 8-pixel extruded gutters keep neighbouring block tiles from bleeding into
-    // one another when WebGL2 mipmaps and anisotropic filtering are enabled.
+    // one another when atlas filtering is applied by the WebGPU sampler.
     const canvas = document.createElement('canvas');
     canvas.width = cols * slot;       // 256 (power of two)
     canvas.height = 32 * slot;        // 1024 (power of two)
@@ -817,38 +705,12 @@
       atlasCtx.drawImage(paddedTile, col * slot, row * slot);
     }
 
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return { texture, canvas };
+    return { canvas };
   }
 
-  function createAnimalSpriteProgram(gl) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, SPRITE_VERT_SHADER);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, SPRITE_FRAG_SHADER);
-    const program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const message = gl.getProgramInfoLog(program) || 'Unknown sprite shader error';
-      gl.deleteProgram(program);
-      throw new Error('PicoCraft animal sprite shader error: ' + message);
-    }
-    return program;
-  }
-
-  // Make a tiny pixel-art atlas in memory. These are PNG-style transparent
+  // Make a tiny pixel-art atlas in memory.  // Make a tiny pixel-art atlas in memory. These are PNG-style transparent
   // sprites, but no external image files are needed.
-  function createAnimalAtlas(gl) {
+  function createAnimalAtlas() {
     const atlas = document.createElement('canvas');
     atlas.width = 384;
     atlas.height = 64;
@@ -957,16 +819,7 @@
     rect(47,11,14,5,'#6b4d38'); rect(45,24,16,2,'#d4ae8b');
     ctx.restore();
 
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return texture;
+    return atlas;
   }
 
   function create(config) {
@@ -981,43 +834,14 @@
       throw new Error('PicoCraft.create needs a valid canvas element in { canvas }.');
     }
 
-    const contextOptions = {
-      alpha: false,
-      antialias: false,
-      depth: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: false
-    };
-    const gl = canvas.getContext('webgl2', contextOptions) ||
-      canvas.getContext('webgl', contextOptions) ||
-      canvas.getContext('experimental-webgl');
-
-    if (!gl) throw new Error('WebGL 2 / WebGL is unavailable. Enable browser hardware acceleration or update your browser.');
-    const isWebGL2 = String(gl.getParameter(gl.VERSION) || '').includes('WebGL 2');
-    const renderingBackend = isWebGL2 ? 'WebGL2 Enhanced' : 'WebGL1 compatibility fallback';
-    const safeExtension = names => {
-      for (const name of names) {
-        try { const ext = gl.getExtension(name); if (ext) return ext; } catch (_) {}
-      }
-      return null;
-    };
-    const anisotropyExtension = safeExtension([
-      'EXT_texture_filter_anisotropic',
-      'WEBKIT_EXT_texture_filter_anisotropic',
-      'MOZ_EXT_texture_filter_anisotropic'
-    ]);
-    const colorBufferFloatExtension = isWebGL2 ? safeExtension(['EXT_color_buffer_float']) : null;
-    const gpuTimerExtension = isWebGL2 ? safeExtension(['EXT_disjoint_timer_query_webgl2']) : null;
-    let maxAnisotropy = 1;
-    if (anisotropyExtension) {
-      try { maxAnisotropy = Number(gl.getParameter(anisotropyExtension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1; } catch (_) {}
+    if (typeof global.isSecureContext === 'boolean' && !global.isSecureContext) {
+      throw new Error('PicoCraft requires a secure context for WebGPU. Open it using trusted HTTPS on this device.');
     }
-    const extensionInfo = {
-      anisotropicFiltering: isWebGL2 && !!anisotropyExtension,
-      maxAnisotropy: Math.max(1, maxAnisotropy),
-      floatColorTargets: !!colorBufferFloatExtension,
-      gpuTimerQueries: !!gpuTimerExtension
-    };
+    if (!global.navigator || !global.navigator.gpu) {
+      throw new Error('WebGPU is unavailable in this browser. Use a current browser and device with WebGPU support.');
+    }
+    const renderingBackend = 'Three.js r187 WebGPU (strict, no fallback)';
+    const extensionInfo = { webgpu: true, noFallback: true, renderer: 'Three.js r187' };
 
     const seedInput = options.seed == null || options.seed === '' ? Date.now() : options.seed;
     let seedNumber = Number(seedInput);
@@ -1039,11 +863,18 @@
     let brightnessMode = ['adaptive', 'balanced', 'darker'].includes(options.brightnessMode) ? options.brightnessMode : 'adaptive';
     let colorProfile = ['natural', 'muted', 'vibrant'].includes(options.colorProfile) ? options.colorProfile : 'natural';
     let renderScale = clamp(Number(options.renderScale) || 100, 65, 115) / 100;
+    let shaderEffectsState = {
+      waterWaves: options.waterWaves !== false,
+      waterShimmer: options.waterShimmer !== false,
+      colorGrading: options.colorGrading !== false,
+      warmLighting: options.warmLighting !== false,
+      terrainDither: options.terrainDither !== false,
+      waterTint: options.waterTint !== false
+    };
     let activeFogStart = 0;
     let activeFogEnd = 1;
     let activeFogColor = [0.40, 0.66, 0.88];
     let gpuTimeMs = null;
-    let pendingGpuQuery = null;
     const canBreakBlock = typeof options.canBreakBlock === 'function' ? options.canBreakBlock : null;
     const canPlaceBlock = typeof options.canPlaceBlock === 'function' ? options.canPlaceBlock : null;
     let mode = options.mode === 'creative' ? 'creative' : 'survival';
@@ -1065,6 +896,8 @@
     let animationFrame = 0;
     let lastFrame = 0;
     let frameCounter = 0;
+    // Scale background chunk work down when the previous frame was expensive.
+    let chunkWorkScale = 1;
     let fps = 0;
     let fpsFrames = 0;
     let fpsTime = 0;
@@ -1083,8 +916,6 @@
     let inventoryPanel = null;
     let recipeElement = null;
     let inventoryGrid = null;
-    let crackBuffer = null;
-    let animalBuffer = null;
     const animals = [];
     const villagerVillageKeys = new Set();
     let animalClock = 0;
@@ -1092,19 +923,20 @@
     let lastPlayerAttack = 0;
     let placeHeld = false;
     let placeQueued = false;
+    let placeRequestHit = null;
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     const PLACE_DELAY = 0.11;
     const PLACE_REPEAT_DELAY = 0.22;
     let pointerLocked = false;
+    const activeActionPointers = new Map();
+    const activeActionCounts = new Map();
     const deviceHasTouch = () => ('ontouchstart' in global) || Number(navigator.maxTouchPoints || 0) > 0;
     let inputMode = ['auto', 'pc', 'touchscreen'].includes(options.inputMode) ? options.inputMode : 'auto';
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
     let worldDirty = false;
     let saveTimer = 0;
     const remotePlayers = new Map();
-    let remotePlayerBuffer = gl.createBuffer();
-    let remoteWhiteTexture = gl.createTexture();
     let applyingRemoteBlock = false;
     const onBlockChange = typeof options.onBlockChange === 'function' ? options.onBlockChange : null;
     const nameTagLayer = document.createElement('div');
@@ -1117,12 +949,6 @@
     if (getComputedStyle(canvasParent).position === 'static') canvasParent.style.position = 'relative';
     canvasParent.appendChild(nameTagLayer);
     canvasParent.appendChild(heldItemOverlay);
-    gl.bindTexture(gl.TEXTURE_2D, remoteWhiteTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-
     const chunks = new Map();
     const edits = new Map();
     const keys = new Set();
@@ -1134,15 +960,92 @@
     const MAX_WATER_CHECKS_PER_TICK = 32;
     const MAX_WATER_CHANGES_PER_TICK = 4;
     const WATER_ACTIVE_DISTANCE = 36;
+    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });
+    const WATER_SEED_COLUMNS_PER_TICK = 32;
+    let waterSeedChunks = [];
+    let waterSeedChunkIndex = 0;
+    let waterSeedColumnIndex = 0;
+    let waterSeedLastX = NaN;
+    let waterSeedLastZ = NaN;
+
+    function waterQueueDistance(key) {
+      const p = key.split(',').map(Number);
+      return Math.max(Math.abs(p[0] - player.x), Math.abs(p[2] - player.z));
+    }
+
+    function queueWaterCell(x, y, z) {
+      x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+      if (y < WORLD_MIN_Y || y > WORLD_MAX_Y ||
+          Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
+          Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) return false;
+      const key = key3(x, y, z);
+      if (waterFrontier.has(key)) return true;
+      if (waterFrontier.size >= MAX_WATER_FRONTIER) {
+        let farthestKey = null;
+        let farthestDistance = Math.max(Math.abs(x - player.x), Math.abs(z - player.z));
+        for (const queuedKey of waterFrontier) {
+          const distance = waterQueueDistance(queuedKey);
+          if (distance > farthestDistance) {
+            farthestDistance = distance;
+            farthestKey = queuedKey;
+          }
+        }
+        if (!farthestKey) return false;
+        waterFrontier.delete(farthestKey);
+      }
+      waterFrontier.add(key);
+      return true;
+    }
+
+    function refreshNearbyWaterSeedScan() {
+      const moved = !Number.isFinite(waterSeedLastX) ||
+        Math.hypot(player.x - waterSeedLastX, player.z - waterSeedLastZ) >= 8;
+      if (!moved) return;
+      waterSeedLastX = player.x;
+      waterSeedLastZ = player.z;
+      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      waterSeedChunks = Array.from(chunks.values()).filter(chunk =>
+        Math.abs(chunk.cx - pcx) <= 3 && Math.abs(chunk.cz - pcz) <= 3
+      );
+      waterSeedChunkIndex = 0;
+      waterSeedColumnIndex = 0;
+    }
+
+    function updateNearbyWaterSeedScan(budget = WATER_SEED_COLUMNS_PER_TICK) {
+      refreshNearbyWaterSeedScan();
+      while (budget > 0 && waterSeedChunkIndex < waterSeedChunks.length) {
+        const chunk = waterSeedChunks[waterSeedChunkIndex];
+        const column = waterSeedColumnIndex++;
+        const lx = column % CHUNK_SIZE;
+        const lz = Math.floor(column / CHUNK_SIZE);
+        const wx = chunk.cx * CHUNK_SIZE + lx;
+        const wz = chunk.cz * CHUNK_SIZE + lz;
+        for (const y of [WATER_BIOME_LEVELS.river, WATER_BIOME_LEVELS.lake, WATER_BIOME_LEVELS.ocean]) {
+          const id = chunk.blocks[chunkIndex(lx, y, lz)];
+          if (isWaterBlock(id) && !isWaterBlock(getLoadedBlock(wx, y + 1, wz))) {
+            queueWaterCell(wx, y, wz);
+          }
+        }
+        budget--;
+        if (waterSeedColumnIndex >= CHUNK_SIZE * CHUNK_SIZE) {
+          waterSeedChunkIndex++;
+          waterSeedColumnIndex = 0;
+        }
+      }
+      if (waterSeedChunkIndex >= waterSeedChunks.length) {
+        waterSeedChunks = [];
+        waterSeedChunkIndex = 0;
+        waterSeedColumnIndex = 0;
+      }
+    }
     const inventory = Array.from({ length: 36 }, () => ({ id: 0, count: 0 }));
     const craftingGrid = Array.from({ length: 9 }, () => ({ id: 0, count: 0 }));
     let selectedCraftSlot = 0;
     let activeCraftMatch = null;
     const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid);
-    const startInventory = mode === 'creative'
-      ? itemSlots.slice(0, 9).map(id => ({ id, count: 64 }))
-      : [{ id: 1, count: 16 }, { id: 2, count: 24 }, { id: 3, count: 24 }, { id: 4, count: 8 }, { id: 9, count: 8 }, { id: 18, count: 8 }, { id: 8, count: 8 }, { id: 10, count: 8 }, { id: 6, count: 8 }];
-    startInventory.forEach((slot, i) => { inventory[i] = { id: slot.id, count: slot.count }; });
+    // Both modes start with an empty inventory and hotbar.
+    // Creative items are deliberately added from the Creative Items catalogue.
     const ARMOR_SLOT_FOR_ITEM = { 41: 'head', 42: 'chest', 43: 'legs', 44: 'feet' };
     const equippedArmor = {
       head: { id: 0, count: 0 }, chest: { id: 0, count: 0 },
@@ -1174,14 +1077,12 @@
     }
     function armorSlotForItem(id) { return ARMOR_SLOT_FOR_ITEM[id] || null; }
 
-    function fillCreativeInventory() {
-      // Creative starts with an empty hotbar/inventory. Items are selected
-      // deliberately from the creative catalogue instead of being preloaded.
-      for (let i = 0; i < inventory.length; i++) {
-        inventory[i] = { id: 0, count: 0 };
-      }
+    function clearPlayerInventory() {
+      for (let i = 0; i < inventory.length; i++) inventory[i] = { id: 0, count: 0 };
+      for (let i = 0; i < craftingGrid.length; i++) craftingGrid[i] = { id: 0, count: 0 };
+      offhandSlot = { id: 0, count: 0 };
     }
-    if (mode === 'creative') fillCreativeInventory();
+    clearPlayerInventory();
 
     let health = 20;
     let hunger = 20;
@@ -1202,30 +1103,49 @@
     let activeRenderCamera = renderCamera;
     let cameraViewMode = 0; // 0 first-person, 1 third-person rear, 2 third-person front
 
-    const program = createProgram(gl);
-    const blockAtlasAssets = createBlockAtlas(gl);
-    const blockAtlas = blockAtlasAssets.texture;
+    const blockAtlasAssets = createBlockAtlas();
     const blockAtlasCanvas = blockAtlasAssets.canvas;
-    function applyBlockTextureFilter(nextFilter) {
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      if (isWebGL2 && nextFilter === 'enhanced') {
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        if (anisotropyExtension) {
-          gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, maxAnisotropy));
+    const animalAtlasCanvas = createAnimalAtlas();
+    let threeRenderer = null;
+    let threeRendererActive = false;
+    let threeRendererDisposed = false;
+    const rendererReady = import(WEBGPU_RENDERER_URL).then(module =>
+      module.createPicoCraftWebGPURenderer({
+        canvas,
+        atlasCanvas: blockAtlasCanvas,
+        animalAtlasCanvas,
+        textureFilter,
+        ...shaderEffectsState,
+        onDeviceLost: error => {
+          threeRendererActive = false;
+          reportEngineError('webgpu-device-lost', error);
+          showMessage('WebGPU device lost. Reload PicoCraft to continue.');
         }
-      } else {
-        if (isWebGL2) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
-        const filter = nextFilter === 'smooth' ? gl.LINEAR : gl.NEAREST;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        if (anisotropyExtension) gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, 1);
+      })
+    ).then(renderer => {
+      if (threeRendererDisposed) {
+        renderer.dispose();
+        return false;
       }
-      gl.bindTexture(gl.TEXTURE_2D, null);
+      threeRenderer = renderer;
+      threeRendererActive = true;
+      threeRenderer.setTextureFilter(textureFilter);
+      for (const chunk of chunks.values()) {
+        chunk.meshBuild = null;
+        chunk.needsMesh = true;
+        chunk.threeSynced = false;
+      }
+      prepareVisibleChunks();
+      return true;
+    }).catch(error => {
+      threeRendererActive = false;
+      try { console.error('[PicoCraft] Strict WebGPU initialization failed:', error); } catch (_) {}
+      throw error;
+    });
+
+    function applyBlockTextureFilter(nextFilter) {
+      if (threeRenderer) threeRenderer.setTextureFilter(nextFilter);
     }
-    applyBlockTextureFilter(textureFilter);
     const itemIconCache = new Map();
     function itemIconURL(id) {
       if (!id || !BLOCKS[id]) return '';
@@ -1246,37 +1166,14 @@
       const name = escapeHTML(BLOCKS[id].name);
       return `<span class="pc-item-icon ${sizeClass || ''}" title="${name}" aria-label="${name}" style="background-image:url('${itemIconURL(id)}')"></span>`;
     }
-    const spriteProgram = createAnimalSpriteProgram(gl);
-    const animalAtlas = createAnimalAtlas(gl);
-    const spriteBuffer = gl.createBuffer();
-    crackBuffer = gl.createBuffer();
-    animalBuffer = gl.createBuffer();
-    const attribPosition = gl.getAttribLocation(program, 'aPosition');
-    const attribColor = gl.getAttribLocation(program, 'aColor');
-    const attribUV = gl.getAttribLocation(program, 'aUV');
-    const uniformMVP = gl.getUniformLocation(program, 'uMVP');
-    const uniformBlockAtlas = gl.getUniformLocation(program, 'uBlockAtlas');
-    const uniformSkyLight = gl.getUniformLocation(program, 'uSkyLight');
-    const uniformColorSaturation = gl.getUniformLocation(program, 'uColorSaturation');
-    const uniformExposure = gl.getUniformLocation(program, 'uExposure');
-    const uniformMaterialAlpha = gl.getUniformLocation(program, 'uMaterialAlpha');
-    const uniformCameraPosition = gl.getUniformLocation(program, 'uCameraPosition');
-    const uniformFogColor = gl.getUniformLocation(program, 'uFogColor');
-    const uniformFogRange = gl.getUniformLocation(program, 'uFogRange');
-    const spritePositionLocation = gl.getAttribLocation(spriteProgram, 'aSpritePosition');
-    const spriteUVLocation = gl.getAttribLocation(spriteProgram, 'aSpriteUV');
-    const spriteMVPLocation = gl.getUniformLocation(spriteProgram, 'uSpriteMVP');
-    const spriteAtlasLocation = gl.getUniformLocation(spriteProgram, 'uAnimalAtlas');
-    const spriteCameraLocation = gl.getUniformLocation(spriteProgram, 'uSpriteCameraPosition');
-    const spriteFogColorLocation = gl.getUniformLocation(spriteProgram, 'uSpriteFogColor');
-    const spriteSaturationLocation = gl.getUniformLocation(spriteProgram, 'uSpriteSaturation');
-    const spriteExposureLocation = gl.getUniformLocation(spriteProgram, 'uSpriteExposure');
-    const spriteFogRangeLocation = gl.getUniformLocation(spriteProgram, 'uSpriteFogRange');
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.disable(gl.CULL_FACE);
-
     let uiRoot = null;
+    let debugOverlayElement = null;
+    let diagnosticsVisible = false;
+    let lastDebugRefresh = 0;
+    let engineErrorCount = 0;
+    let lastEngineError = null;
+    let lastErrorLogAt = 0;
+    let lastFrameMs = 0;
     let hotbarElement = null;
     let inventoryElement = null;
     let statusElement = null;
@@ -1341,10 +1238,10 @@
 
       // Water sub-biomes are evaluated before climate regions, so rivers can
       // naturally pass through forests, plains and mountain foothills.
-      if (oceanField < 0.315 && elevation <= 13 && distanceFromSpawn > 42) return 'ocean';
-      if (riverStrength > 0.69 && elevation <= 14 && distanceFromSpawn > 35 &&
+      if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
-      if (lakeStrength > 0.70 && elevation <= 13 && distanceFromSpawn > 32 &&
+      if (lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
       if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
 
@@ -1469,8 +1366,7 @@
           const biome = biomeAt(x, z, top);
           const riverStrength = riverStrengthAt(x, z);
           const beach = top <= 10;
-          const seaLevel = 12;
-          const waterLevel = biome === 'river' ? 10 : biome === 'lake' ? 11 : 13;
+          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
           const isShore = biome === 'beach' || top <= 10;
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
@@ -1533,7 +1429,7 @@
             for (let waterY = top + 1; waterY <= waterLevel; waterY++) {
               chunk.blocks[chunkIndex(lx, waterY, lz)] = 64;
             }
-            if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, waterLevel, z));
+            queueWaterCell(x, waterLevel, z);
             const inOcean = biome === 'ocean';
             if (inOcean && top <= 9) {
               const reef = hash2(x, z, seed ^ 0x0cea);
@@ -1784,9 +1680,10 @@
     function markChunkMeshDirty(chunk) {
       if (!chunk) return;
       chunk.needsMesh = true;
-      // A new edit invalidates any partially built mesh so no stale half-mesh
-      // can replace the latest world state.
-      chunk.meshBuild = null;
+      // Preserve current incremental work. Once it finishes, discard the stale
+      // snapshot and rebuild from the latest block data instead of restarting
+      // from Y=-100 after every block placement.
+      if (chunk.meshBuild) chunk.meshBuild.stale = true;
     }
 
     function getChunk(cx, cz) {
@@ -1874,15 +1771,11 @@
       if (old === id) return false;
       chunk.blocks[idx] = id;
       edits.set(key3(x, y, z), id);
-      if (isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, y, z));
-      if (!isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) {
+      if (isWaterBlock(id)) queueWaterCell(x, y, z);
+      if (!isWaterBlock(id)) {
         for (const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
           const neighbourId = getLoadedBlock(x + dx, y + dy, z + dz);
-          if (isWaterBlock(neighbourId)) {
-            const neighbourKey = key3(x + dx, y + dy, z + dz);
-            waterFrontier.add(neighbourKey);
-            if (waterFrontier.size >= MAX_WATER_FRONTIER) break;
-          }
+          if (isWaterBlock(neighbourId)) queueWaterCell(x + dx, y + dy, z + dz);
         }
       }
       markChunkMeshDirty(chunk);
@@ -1901,58 +1794,47 @@
     }
 
     function simulateWater(dt) {
-      if (voidWorld || !waterFrontier.size) return;
+      if (voidWorld) return;
       waterTickTimer += dt;
       if (waterTickTimer < 0.25) return;
       waterTickTimer = 0;
+      if (!waterFrontier.size) return;
 
       let changes = 0;
       const directions = [[1,0],[-1,0],[0,1],[0,-1]];
-      const pending = Array.from(waterFrontier).slice(0, MAX_WATER_CHECKS_PER_TICK);
+      const pending = Array.from(waterFrontier)
+        .sort((a, b) => waterQueueDistance(a) - waterQueueDistance(b))
+        .slice(0, MAX_WATER_CHECKS_PER_TICK);
 
       for (const key of pending) {
         waterFrontier.delete(key);
-        if (changes >= MAX_WATER_CHANGES_PER_TICK) {
-          if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key);
-          continue;
-        }
-
         const parts = key.split(',').map(Number);
         const x = parts[0], y = parts[1], z = parts[2];
-        if (Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
-            Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) {
-          if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key);
+        if (changes >= MAX_WATER_CHANGES_PER_TICK) {
+          queueWaterCell(x, y, z);
           continue;
         }
+        if (Math.abs(x - player.x) > WATER_ACTIVE_DISTANCE ||
+            Math.abs(z - player.z) > WATER_ACTIVE_DISTANCE) continue;
 
         const id = getLoadedBlock(x, y, z);
         if (!isWaterBlock(id)) continue;
         const level = waterLevelOf(id);
-        if (level >= 7) continue; // puddles are the final, non-spreading state
+        if (level >= 7) continue;
 
         const above = getLoadedBlock(x, y + 1, z);
         const below = getLoadedBlock(x, y - 1, z);
         const belowIsSolid = !!(BLOCKS[below] && BLOCKS[below].solid);
-
-        // A water column only has one active surface. Underwater cells do not
-        // independently spread sideways, which previously made oceans behave
-        // like thousands of full-strength sources beneath the seabed.
         const coveredByWater = isWaterBlock(above);
 
-        // Falling water keeps a flowing state (not a new source block) and is
-        // queued one cell lower. This creates a continuous waterfall column.
         if (below === 0 && y > WORLD_MIN_Y) {
           const fallId = waterBlockForLevel(Math.max(1, level));
           if (setBlock(x, y - 1, z, fallId)) {
             changes++;
-            const fallKey = key3(x, y - 1, z);
-            if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(fallKey);
+            queueWaterCell(x, y - 1, z);
           }
           continue;
         }
-
-        // Covered water may spread only at the foot of a waterfall, where it
-        // meets solid ground. Regular ocean columns stay calm below the surface.
         if (coveredByWater && !belowIsSolid) continue;
 
         const nextLevel = Math.min(7, level + 1);
@@ -1965,7 +1847,6 @@
           if (Math.abs(nx - player.x) > WATER_ACTIVE_DISTANCE ||
               Math.abs(nz - player.z) > WATER_ACTIVE_DISTANCE) continue;
 
-          // Never generate a new terrain chunk from the fluid update loop.
           const targetChunk = chunks.get(key2(floorDiv(nx, CHUNK_SIZE), floorDiv(nz, CHUNK_SIZE)));
           if (!targetChunk) { waitingForChunk = true; continue; }
 
@@ -1992,12 +1873,7 @@
             }
           }
         }
-
-        // Revisit active edges over later ticks. There is no lifetime cap; only
-        // the small per-frame and per-tick budgets limit the work performed.
-        if ((spread || waitingForChunk) && nextLevel < 7 && waterFrontier.size < MAX_WATER_FRONTIER) {
-          waterFrontier.add(key);
-        }
+        if ((spread || waitingForChunk) && nextLevel < 7) queueWaterCell(x, y, z);
       }
     }
 
@@ -2054,14 +1930,16 @@
       }
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 12;
+    const MESH_Y_LAYERS_PER_FRAME = 10;
 
     function rebuildChunkMesh(chunk) {
+      if (!threeRendererActive || !threeRenderer) return false;
       if (!chunk.meshBuild) {
         chunk.meshBuild = {
           positions: [], colors: [], uvs: [],
           waterPositions: [], waterColors: [], waterUVs: [],
-          nextY: WORLD_MIN_Y
+          nextY: WORLD_MIN_Y,
+          stale: false
         };
       }
       const build = chunk.meshBuild;
@@ -2087,7 +1965,8 @@
         }
       }
 
-      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + MESH_Y_LAYERS_PER_FRAME - 1);
+      const layerBudget = chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME;
+      const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
           for (let x = 0; x < CHUNK_SIZE; x++) {
@@ -2193,27 +2072,18 @@
       build.nextY = sliceEndY + 1;
       if (build.nextY <= WORLD_MAX_Y) return false;
 
-      if (!chunk.buffer) chunk.buffer = gl.createBuffer();
-      const data = new Float32Array(positions.length + colors.length + uvs.length);
-      data.set(positions, 0);
-      data.set(colors, positions.length);
-      data.set(uvs, positions.length + colors.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, chunk.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      chunk.vertexCount = positions.length / 3;
-      chunk.colorOffset = positions.length * Float32Array.BYTES_PER_ELEMENT;
-      chunk.uvOffset = (positions.length + colors.length) * Float32Array.BYTES_PER_ELEMENT;
+      // Keep the previous GPU mesh visible if edits occurred during this build.
+      // Discard the mixed snapshot and queue one clean rebuild.
+      if (build.stale) {
+        chunk.meshBuild = null;
+        chunk.needsMesh = true;
+        return false;
+      }
 
-      if (!chunk.waterBuffer) chunk.waterBuffer = gl.createBuffer();
-      const waterData = new Float32Array(waterPositions.length + waterColors.length + waterUVs.length);
-      waterData.set(waterPositions, 0);
-      waterData.set(waterColors, waterPositions.length);
-      waterData.set(waterUVs, waterPositions.length + waterColors.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, chunk.waterBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, waterData, gl.STATIC_DRAW);
+      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+      chunk.threeSynced = true;
+      chunk.vertexCount = positions.length / 3;
       chunk.waterVertexCount = waterPositions.length / 3;
-      chunk.waterColorOffset = waterPositions.length * Float32Array.BYTES_PER_ELEMENT;
-      chunk.waterUvOffset = (waterPositions.length + waterColors.length) * Float32Array.BYTES_PER_ELEMENT;
       chunk.meshBuild = null;
       chunk.needsMesh = false;
       return true;
@@ -2231,10 +2101,10 @@
       }
       candidates.sort((a, b) => a.distanceSq - b.distanceSq);
 
-      // Higher view distances prepare a few chunks per frame rather than
-      // generating and meshing the entire horizon in one blocking operation.
-      let generationBudget = 1;
-      let meshBudget = 2;
+      // Chunk generation is synchronous terrain work; pause it briefly when
+      // frame time is already high. Mesh work is sliced more finely instead.
+      let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;
+      let meshBudget = 1;
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
@@ -2255,8 +2125,7 @@
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
-            if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
-            if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
+            if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
           }
         }
@@ -2268,67 +2137,119 @@
       return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
     }
 
-    function rayAabbDistance(origin, dir, min, max) {
+    function rayAabbHit(origin, dir, min, max) {
       let near = -Infinity, far = Infinity;
-      for (const axis of ['x','y','z']) {
-        if (Math.abs(dir[axis === 'x' ? 0 : axis === 'y' ? 1 : 2]) < 1e-8) {
+      let hitNormal = { x: 0, y: 0, z: 0 };
+      for (const axis of ['x', 'y', 'z']) {
+        const index = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+        const direction = dir[index];
+        if (Math.abs(direction) < 1e-9) {
           if (origin[axis] < min[axis] || origin[axis] > max[axis]) return null;
           continue;
         }
-        const di = dir[axis === 'x' ? 0 : axis === 'y' ? 1 : 2];
-        let a = (min[axis] - origin[axis]) / di;
-        let b = (max[axis] - origin[axis]) / di;
-        if (a > b) { const t = a; a = b; b = t; }
-        near = Math.max(near, a);
-        far = Math.min(far, b);
+        let entry, exit, entryNormal;
+        if (direction > 0) {
+          entry = (min[axis] - origin[axis]) / direction;
+          exit = (max[axis] - origin[axis]) / direction;
+          entryNormal = -1;
+        } else {
+          entry = (max[axis] - origin[axis]) / direction;
+          exit = (min[axis] - origin[axis]) / direction;
+          entryNormal = 1;
+        }
+        if (entry > near) {
+          near = entry;
+          hitNormal = { x: 0, y: 0, z: 0 };
+          hitNormal[axis] = entryNormal;
+        }
+        far = Math.min(far, exit);
         if (near > far) return null;
       }
       if (far < 0) return null;
-      return Math.max(0, near);
+      if (near < 0) {
+        const dominant = Math.abs(dir[0]) >= Math.abs(dir[1]) && Math.abs(dir[0]) >= Math.abs(dir[2])
+          ? 0 : Math.abs(dir[1]) >= Math.abs(dir[2]) ? 1 : 2;
+        hitNormal = { x: 0, y: 0, z: 0 };
+        hitNormal[dominant] = dir[dominant] > 0 ? -1 : 1;
+      }
+      return { distance: Math.max(0, near), normal: hitNormal };
     }
 
     function raycast(maxDistance) {
       const dir = getDirection();
-      let x = Math.floor(camera.x), y = Math.floor(camera.y), z = Math.floor(camera.z);
-      const stepX = dir[0] > 0 ? 1 : -1;
-      const stepY = dir[1] > 0 ? 1 : -1;
-      const stepZ = dir[2] > 0 ? 1 : -1;
-      const deltaX = dir[0] === 0 ? Infinity : Math.abs(1 / dir[0]);
-      const deltaY = dir[1] === 0 ? Infinity : Math.abs(1 / dir[1]);
-      const deltaZ = dir[2] === 0 ? Infinity : Math.abs(1 / dir[2]);
-      let maxX = dir[0] === 0 ? Infinity : ((dir[0] > 0 ? x + 1 - camera.x : camera.x - x) * deltaX);
-      let maxY = dir[1] === 0 ? Infinity : ((dir[1] > 0 ? y + 1 - camera.y : camera.y - y) * deltaY);
-      let maxZ = dir[2] === 0 ? Infinity : ((dir[2] > 0 ? z + 1 - camera.z : camera.z - z) * deltaZ);
-      let previous = { x, y, z };
-      let normal = { x: 0, y: 0, z: 1 };
-      for (let distance = 0; distance <= maxDistance;) {
+      const epsilon = 1e-7;
+      const startCell = (value, direction) => {
+        const floor = Math.floor(value);
+        return direction < 0 && Math.abs(value - floor) < epsilon ? floor - 1 : floor;
+      };
+      let x = startCell(camera.x, dir[0]);
+      let y = startCell(camera.y, dir[1]);
+      let z = startCell(camera.z, dir[2]);
+      const stepX = dir[0] >= 0 ? 1 : -1;
+      const stepY = dir[1] >= 0 ? 1 : -1;
+      const stepZ = dir[2] >= 0 ? 1 : -1;
+      const deltaX = Math.abs(dir[0]) < epsilon ? Infinity : Math.abs(1 / dir[0]);
+      const deltaY = Math.abs(dir[1]) < epsilon ? Infinity : Math.abs(1 / dir[1]);
+      const deltaZ = Math.abs(dir[2]) < epsilon ? Infinity : Math.abs(1 / dir[2]);
+      let maxX = dir[0] > epsilon ? (x + 1 - camera.x) * deltaX : dir[0] < -epsilon ? (camera.x - x) * deltaX : Infinity;
+      let maxY = dir[1] > epsilon ? (y + 1 - camera.y) * deltaY : dir[1] < -epsilon ? (camera.y - y) * deltaY : Infinity;
+      let maxZ = dir[2] > epsilon ? (z + 1 - camera.z) * deltaZ : dir[2] < -epsilon ? (camera.z - z) * deltaZ : Infinity;
+      let distance = 0;
+      let normal = { x: 0, y: 0, z: 0 };
+      const maxSteps = Math.ceil(maxDistance * (Math.abs(dir[0]) + Math.abs(dir[1]) + Math.abs(dir[2]))) + 8;
+
+      for (let step = 0; step < maxSteps && distance <= maxDistance + epsilon; step++) {
         const id = getLoadedBlock(x, y, z);
-        if (id && id !== 12 && !isWaterBlock(id)) {
+        if (id && !isWaterBlock(id)) {
+          let hitNormal = normal;
           if (id === 57) {
-            const bedDistance = rayAabbDistance(camera, dir,
-              {x:x+.04,y:y+.00,z:z+.04}, {x:x+.96,y:y+.62,z:z+.96});
-            if (bedDistance !== null && bedDistance <= maxDistance) {
-              return { x, y, z, px: previous.x, py: previous.y, pz: previous.z,
-                nx: normal.x, ny: normal.y, nz: normal.z, id, distance:bedDistance };
+            const bedHit = rayAabbHit(camera, dir,
+              { x: x + 0.04, y, z: z + 0.04 },
+              { x: x + 0.96, y: y + 0.62, z: z + 0.96 });
+            if (bedHit && bedHit.distance <= maxDistance) {
+              hitNormal = bedHit.normal;
+              return {
+                x, y, z,
+                px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z,
+                nx: hitNormal.x, ny: hitNormal.y, nz: hitNormal.z,
+                id, distance: bedHit.distance
+              };
             }
+            // Continue if the ray passed through the empty space above a bed.
           } else {
+            if (!hitNormal.x && !hitNormal.y && !hitNormal.z) {
+              const dominant = Math.abs(dir[0]) >= Math.abs(dir[1]) && Math.abs(dir[0]) >= Math.abs(dir[2])
+                ? 0 : Math.abs(dir[1]) >= Math.abs(dir[2]) ? 1 : 2;
+              hitNormal = { x: 0, y: 0, z: 0 };
+              hitNormal[dominant] = dir[dominant] > 0 ? -1 : 1;
+            }
             return {
-              x, y, z, px: previous.x, py: previous.y, pz: previous.z,
-              nx: normal.x, ny: normal.y, nz: normal.z, id, distance
+              x, y, z,
+              px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z,
+              nx: hitNormal.x, ny: hitNormal.y, nz: hitNormal.z,
+              id, distance
             };
           }
         }
-        previous = { x, y, z };
-        if (maxX < maxY && maxX < maxZ) {
-          x += stepX; distance = maxX; maxX += deltaX;
-          normal = { x: -stepX, y: 0, z: 0 };
-        } else if (maxY < maxZ) {
-          y += stepY; distance = maxY; maxY += deltaY;
-          normal = { x: 0, y: -stepY, z: 0 };
-        } else {
-          z += stepZ; distance = maxZ; maxZ += deltaZ;
-          normal = { x: 0, y: 0, z: -stepZ };
-        }
+        const nextDistance = Math.min(maxX, maxY, maxZ);
+        if (!Number.isFinite(nextDistance) || nextDistance > maxDistance + epsilon) break;
+        // Step tied axes together to avoid selecting blocks touched only at a corner.
+        const crossX = Math.abs(maxX - nextDistance) <= epsilon;
+        const crossY = Math.abs(maxY - nextDistance) <= epsilon;
+        const crossZ = Math.abs(maxZ - nextDistance) <= epsilon;
+        const axes = [];
+        if (crossX) axes.push(0);
+        if (crossY) axes.push(1);
+        if (crossZ) axes.push(2);
+        let faceAxis = axes[0];
+        for (const axis of axes) if (Math.abs(dir[axis]) > Math.abs(dir[faceAxis])) faceAxis = axis;
+        if (crossX) { x += stepX; maxX += deltaX; }
+        if (crossY) { y += stepY; maxY += deltaY; }
+        if (crossZ) { z += stepZ; maxZ += deltaZ; }
+        normal = { x: 0, y: 0, z: 0 };
+        normal[faceAxis === 0 ? 'x' : faceAxis === 1 ? 'y' : 'z'] =
+          faceAxis === 0 ? -stepX : faceAxis === 1 ? -stepY : -stepZ;
+        distance = nextDistance;
       }
       return null;
     }
@@ -3215,20 +3136,28 @@
       });
     }
 
+    const COLLISION_UNLOADED = -1;
+
     function getCollisionBlock(x, y, z) {
       x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      if (!chunk) return 7;
+      // Keep "not generated yet" distinct from bedrock. Movement treats an
+      // unloaded footprint as temporarily blocked, never as a real floor.
+      if (!chunk) return COLLISION_UNLOADED;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
+    }
+
+    function blockCollisionTop(blockId, blockY) {
+      if (blockId === 57) return blockY + 0.62;
+      if (blockId === 112) return blockY + 0.50;
+      return blockY + 1;
     }
 
     function collidesAt(x, y, z) {
       const minX = Math.floor(x - player.radius);
       const maxX = Math.floor(x + player.radius);
-      // A tiny positive epsilon prevents floating-point rounding from treating
-      // feet resting exactly on a block top as intersecting that block.
       const minY = Math.floor(y + 0.001);
       const maxY = Math.floor(y + player.height - 0.05);
       const minZ = Math.floor(z - player.radius);
@@ -3237,10 +3166,14 @@
         for (let bz = minZ; bz <= maxZ; bz++) {
           for (let bx = minX; bx <= maxX; bx++) {
             const blockId = getCollisionBlock(bx, by, bz);
-            if (BLOCKS[blockId] && BLOCKS[blockId].solid) {
-              if (blockId === 57) {
-                if (y < by + 0.62 && y + player.height > by + 0.09) return true;
-              } else return true;
+            if (blockId === COLLISION_UNLOADED) return true;
+            if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+            if (blockId === 57) {
+              if (y < by + 0.62 && y + player.height > by + 0.09) return true;
+            } else if (blockId === 112) {
+              if (y < by + 0.50 && y + player.height > by) return true;
+            } else {
+              return true;
             }
           }
         }
@@ -3248,43 +3181,122 @@
       return false;
     }
 
-    // Spawn/teleport safety: if a non-Creative player is placed inside a solid
-    // block, lift them exactly one block when that position is clear. Creative
-    // deliberately bypasses this correction so free-flight/building is unchanged.
+    // Find a real top face crossed during downward movement. A side-wall
+    // overlap must not be mistaken for a landing surface.
+    function findLandingSurface(x, z, fromY, toY) {
+      const minX = Math.floor(x - player.radius);
+      const maxX = Math.floor(x + player.radius);
+      const minZ = Math.floor(z - player.radius);
+      const maxZ = Math.floor(z + player.radius);
+      const minY = Math.max(WORLD_MIN_Y, Math.floor(toY) - 1);
+      const maxY = Math.min(WORLD_MAX_Y, Math.floor(fromY));
+      let highestTop = null;
+      for (let by = minY; by <= maxY; by++) {
+        for (let bz = minZ; bz <= maxZ; bz++) {
+          for (let bx = minX; bx <= maxX; bx++) {
+            const blockId = getCollisionBlock(bx, by, bz);
+            if (blockId === COLLISION_UNLOADED) continue;
+            if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+            const top = blockCollisionTop(blockId, by);
+            if (top <= fromY + 0.002 && top >= toY - 0.002 &&
+                (highestTop === null || top > highestTop)) highestTop = top;
+          }
+        }
+      }
+      return highestTop;
+    }
+
+    function hasGroundSupport(x = player.x, y = player.y, z = player.z) {
+      const by = Math.floor(y - 0.045);
+      const minX = Math.floor(x - player.radius + 0.04);
+      const maxX = Math.floor(x + player.radius - 0.04);
+      const minZ = Math.floor(z - player.radius + 0.04);
+      const maxZ = Math.floor(z + player.radius - 0.04);
+      for (let bz = minZ; bz <= maxZ; bz++) {
+        for (let bx = minX; bx <= maxX; bx++) {
+          const blockId = getCollisionBlock(bx, by, bz);
+          if (blockId === COLLISION_UNLOADED) continue;
+          if (!BLOCKS[blockId] || !BLOCKS[blockId].solid) continue;
+          const top = blockCollisionTop(blockId, by);
+          if (top >= y - 0.11 && top <= y + 0.035) return true;
+        }
+      }
+      return false;
+    }
+
+    // Spawn/teleport/flight recovery works in both modes. Creative mode used to
+    // skip this path, so players could disable flight while inside terrain.
     function liftPlayerOutOfBlocks() {
-      if (mode === 'creative' || !collidesAt(player.x, player.y, player.z)) return false;
-      // Recover from old saves / terrain edits by searching upward in small
-      // increments instead of moving one block into another ceiling.
-      for (let offset = 0.25; offset <= 4.0; offset += 0.25) {
-        const candidateY = player.y + offset;
+      const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      if (!chunks.has(key2(cx, cz))) getChunk(cx, cz);
+      if (!collidesAt(player.x, player.y, player.z)) {
+        onGround = hasGroundSupport();
+        return false;
+      }
+
+      const originalY = player.y;
+      for (let offset = 0.25; offset <= 12.0; offset += 0.25) {
+        const candidateY = originalY + offset;
         if (candidateY > WORLD_MAX_Y - player.height) break;
         if (!collidesAt(player.x, candidateY, player.z)) {
           player.y = candidateY;
           verticalVelocity = 0;
-          onGround = false;
+          onGround = hasGroundSupport();
           camera.x = player.x;
           camera.y = player.y + 1.62;
           camera.z = player.z;
           return true;
         }
       }
+
+      const surfaceY = Math.min(WORLD_MAX_Y - player.height, heightAt(Math.floor(player.x), Math.floor(player.z)) + 2);
+      if (!collidesAt(player.x, surfaceY, player.z)) {
+        player.y = surfaceY;
+        verticalVelocity = 0;
+        onGround = hasGroundSupport();
+        camera.x = player.x;
+        camera.y = player.y + 1.62;
+        camera.z = player.z;
+        return true;
+      }
       return false;
     }
 
-    function placeBlockNow() {
-      const hit = raycast(MAX_RAY_DISTANCE);
+    function toggleCreativeFlight() {
+      if (mode !== 'creative') return;
+      const disabling = fly;
+      fly = !fly;
+      verticalVelocity = 0;
+      if (disabling) {
+        liftPlayerOutOfBlocks();
+        onGround = hasGroundSupport();
+      } else {
+        onGround = false;
+      }
+      showMessage(fly ? 'Flight enabled' : 'Flight disabled');
+    }
+
+    function placeBlockNow(hitOverride = null) {
+      const hit = hitOverride || raycast(MAX_RAY_DISTANCE);
       if (!hit) return;
+      // Do not complete a delayed tap if the block that was aimed at has gone.
+      if (getLoadedBlock(hit.x, hit.y, hit.z) !== hit.id) return;
       if (canPlaceBlock && !canPlaceBlock({ x: hit.px, y: hit.py, z: hit.pz, hit })) {
         showMessage('Block placing is disabled in this challenge');
         return;
       }
       const target = inventory[selectedSlot];
-      const blockId = target && target.id ? target.id : (mode === 'creative' ? itemSlots[selectedSlot] : 0);
+      const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;
       if (!blockId || !BLOCKS[blockId] || (!BLOCKS[blockId].solid && !BLOCKS[blockId].placeable)) return;
       const x = hit.px, y = hit.py, z = hit.pz;
       if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y) return;
       const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      if (!targetChunk || getLoadedBlock(x, y, z) !== 0) return;
+      // Never generate terrain synchronously from a touch/place event. A missing
+      // chunk is still being streamed in; retrying after it loads avoids a
+      // large makeChunk() call on the mobile input thread.
+      if (!targetChunk) { showMessage('That area is still loading'); return; }
+      if (getLoadedBlock(x, y, z) !== 0) return;
       if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
           y + 1 > player.y && y < player.y + player.height &&
           z + 1 > player.z - player.radius && z < player.z + player.radius) return;
@@ -3297,18 +3309,27 @@
     function requestPlaceBlock() {
       if (paused || inventoryOpen || dead || placeQueued) return;
       if (eatSelectedFood()) return;
+      placeRequestHit = raycast(MAX_RAY_DISTANCE);
+      if (!placeRequestHit) return;
       placeQueued = true;
       placeDelayRemaining = PLACE_DELAY;
     }
 
     function updatePlacement(dt) {
-      if (paused || inventoryOpen || dead) return;
+      if (paused || inventoryOpen || dead) {
+        placeQueued = false;
+        placeRequestHit = null;
+        placeDelayRemaining = 0;
+        return;
+      }
 
       if (placeQueued) {
         placeDelayRemaining -= dt;
         if (placeDelayRemaining <= 0) {
+          const queuedHit = placeRequestHit;
           placeQueued = false;
-          placeBlockNow();
+          placeRequestHit = null;
+          placeBlockNow(queuedHit);
           placeRepeatTimer = PLACE_REPEAT_DELAY;
         }
         return;
@@ -3418,9 +3439,12 @@
     function setPaused(value) {
       paused = !!value;
       keys.clear();
+      activeActionPointers.clear();
+      activeActionCounts.clear();
       stopBreaking();
       placeHeld = false;
       placeQueued = false;
+      placeRequestHit = null;
       placeDelayRemaining = 0;
       if (paused && document.pointerLockElement === canvas) document.exitPointerLock();
     }
@@ -3608,7 +3632,12 @@
             <button type="button" data-action="attack" aria-label="Attack player" style="display:none">Hit</button>
             <button type="button" data-action="fly" aria-label="Toggle flight" style="display:none">Fly</button>
           </div>
-        </div>`;
+        </div>
+        <section id="pc-debug-overlay" class="pc-debug-overlay" hidden>
+          <div class="pc-debug-head"><strong>PICOCRAFT DIAGNOSTICS</strong><button type="button" id="pc-debug-close" aria-label="Close diagnostics">×</button></div>
+          <pre id="pc-debug-data">Waiting for diagnostics…</pre>
+          <div class="pc-debug-actions"><button type="button" id="pc-debug-run">Run checks</button><span id="pc-debug-results">Not run</span></div>
+        </section>`;
       parent.appendChild(uiRoot);
       hotbarElement = uiRoot.querySelector('#pc-hotbar');
       inventoryPanel = uiRoot.querySelector('#pc-inventory');
@@ -3623,11 +3652,17 @@
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
       joystick = uiRoot.querySelector('.pc-joystick');
+      debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
 
       const styleElement = document.createElement('style');
       styleElement.id = 'pc-engine-default-style';
       styleElement.textContent = `
         .pc-engine-ui{position:absolute;inset:0;z-index:15;pointer-events:none;font-family:Arial,sans-serif;color:#fff;text-shadow:0 2px 3px #000;}
+        .pc-debug-overlay{position:absolute;top:56px;right:10px;z-index:95;width:min(360px,calc(100vw - 20px));max-height:54vh;overflow:auto;padding:10px;background:#07110fee;border:1px solid #a6c59b;border-radius:9px;box-shadow:0 8px 30px #000b;pointer-events:auto;text-shadow:none;color:#e8f4e4;font:11px/1.5 ui-monospace,monospace;}
+        .pc-debug-overlay[hidden]{display:none!important}.pc-debug-head{display:flex;align-items:center;justify-content:space-between;font:800 11px Arial,sans-serif;letter-spacing:1px;}
+        .pc-debug-head button{width:26px;height:26px;border:1px solid #78906f;border-radius:5px;background:#243a2a;color:white;font-size:18px;}
+        .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
+        .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
         .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
         .pc-crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px Arial;color:white;opacity:.9;}
@@ -3650,6 +3685,15 @@
         @media(max-width:650px){.pc-status{top:max(7px,env(safe-area-inset-top));left:7px;font-size:10px;gap:7px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
       `;
       parent.appendChild(styleElement);
+      uiRoot.querySelector('#pc-debug-close').addEventListener('click', () => setDiagnosticsVisible(false));
+      uiRoot.querySelector('#pc-debug-run').addEventListener('click', () => {
+        const results = runLocalDiagnostics();
+        const passed = results.filter(result => result.ok).length;
+        const target = uiRoot.querySelector('#pc-debug-results');
+        target.textContent = passed + '/' + results.length + ' checks passed';
+        target.title = results.map(result => (result.ok ? 'PASS ' : 'FAIL ') + result.name + (result.detail ? ': ' + result.detail : '')).join('\n');
+        updateDebugOverlay(true);
+      });
 
       for (let i = 0; i < 9; i++) {
         const slot = document.createElement('div');
@@ -3731,6 +3775,12 @@
           if (button.setPointerCapture && event.pointerId != null) {
             try { button.setPointerCapture(event.pointerId); } catch (_) {}
           }
+          if (event.pointerId != null) {
+            activeActionPointers.set(event.pointerId, up);
+            if (['jump', 'sprint', 'sneak', 'break', 'place'].includes(action)) {
+              activeActionCounts.set(action, (activeActionCounts.get(action) || 0) + 1);
+            }
+          }
           if (action === 'jump') keys.add(' ');
           if (action === 'sprint') keys.add('q');
           if (action === 'sneak') keys.add('shift');
@@ -3738,10 +3788,17 @@
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
           if (action === 'inventory') toggleInventory();
           if (action === 'attack') tryAttackRemotePlayer();
-          if (action === 'fly' && mode === 'creative') { fly = !fly; verticalVelocity = 0; showMessage(fly ? 'Flight enabled' : 'Flight disabled'); }
+          if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
         };
         const up = event => {
-          event.preventDefault();
+          if (event.pointerId != null) {
+            if (!activeActionPointers.has(event.pointerId)) return;
+            activeActionPointers.delete(event.pointerId);
+            const remaining = activeActionCounts.get(action) || 1;
+            if (remaining > 1) { activeActionCounts.set(action, remaining - 1); return; }
+            activeActionCounts.delete(action);
+          }
+          if (event.cancelable) event.preventDefault();
           if (action === 'jump') keys.delete(' ');
           if (action === 'sprint') keys.delete('q');
           if (action === 'sneak') keys.delete('shift');
@@ -3751,7 +3808,7 @@
         button.addEventListener('pointerdown', down);
         button.addEventListener('pointerup', up);
         button.addEventListener('pointercancel', up);
-        button.addEventListener('pointerleave', up);
+        button.addEventListener('lostpointercapture', up);
       });
       setupJoystick();
       applyInputMode(inputMode);
@@ -4386,7 +4443,11 @@
     }
 
     function renderRemotePlayers() {
-      if (!remotePlayers.size && !itemDrops.length) { nameTagLayer.style.display='none'; return; }
+      if (!remotePlayers.size && !itemDrops.length) {
+        nameTagLayer.style.display='none';
+        if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', [], [], []);
+        return;
+      }
       nameTagLayer.style.display=remotePlayers.size ? 'block' : 'none';
       const positions=[], colors=[], uvs=[];
       for (const d of itemDrops) { const b=BLOCKS[d.id]; const c=b && b.color ? b.color : [.85,.78,.45]; const bob=Math.sin(performance.now()*.006 + d.age*3)*.045; appendRemoteBox([d.x,d.y+bob,d.z,.24,.24,.24, d.age*1.3],c,positions,colors,uvs); }
@@ -4426,24 +4487,14 @@
           entry.tag.style.left=sx+'px'; entry.tag.style.top=sy+'px';
         } else entry.tag.style.display='none';
       }
-      if (!positions.length) return;
-      gl.useProgram(program);
-      gl.uniformMatrix4fv(uniformMVP,false,currentMVP);
-      gl.bindBuffer(gl.ARRAY_BUFFER,remotePlayerBuffer);
-      const data=new Float32Array(positions.length+colors.length+uvs.length);
-      data.set(positions,0); data.set(colors,positions.length); data.set(uvs,positions.length+colors.length);
-      gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(attribPosition); gl.enableVertexAttribArray(attribColor); gl.enableVertexAttribArray(attribUV);
-      gl.vertexAttribPointer(attribPosition,3,gl.FLOAT,false,0,0);
-      gl.vertexAttribPointer(attribColor,3,gl.FLOAT,false,0,positions.length*4);
-      gl.vertexAttribPointer(attribUV,2,gl.FLOAT,false,0,(positions.length+colors.length)*4);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,remoteWhiteTexture); gl.uniform1i(uniformBlockAtlas,0);
-      gl.drawArrays(gl.TRIANGLES,0,positions.length/3);
-      gl.bindTexture(gl.TEXTURE_2D,blockAtlas);
+      if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', positions, colors, uvs);
     }
 
     function renderLocalAvatar() {
-      if (cameraViewMode === 0) return;
+      if (cameraViewMode === 0) {
+        if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', [], [], []);
+        return;
+      }
       const positions = [], colors = [], uvs = [];
       const now = performance.now() * 0.006;
       const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
@@ -4459,24 +4510,7 @@
       appendRemoteBox([player.x + .17*Math.cos(yaw), player.y + .28 - stride, player.z - .17*Math.sin(yaw), .23, .70, .29, yaw], pants, positions, colors, uvs);
       appendRemoteBox([player.x - .40*Math.cos(yaw), player.y + .99 + stride, player.z + .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
       appendRemoteBox([player.x + .40*Math.cos(yaw), player.y + .99 - stride, player.z - .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
-      const data = new Float32Array(positions.length + colors.length + uvs.length);
-      data.set(positions, 0); data.set(colors, positions.length); data.set(uvs, positions.length + colors.length);
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, remotePlayerBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
-      gl.enableVertexAttribArray(attribUV);
-      gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, positions.length * 4);
-      gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, (positions.length + colors.length) * 4);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, remoteWhiteTexture);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
-      gl.drawArrays(gl.TRIANGLES, 0, positions.length / 3);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.useProgram(program);
+      if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', positions, colors, uvs);
     }
 
     function renderLocalHeldItem() {
@@ -4558,7 +4592,10 @@
     }
 
     function renderAnimals(viewYaw) {
-      if (!animals.length) return;
+      if (!animals.length) {
+        if (threeRenderer) threeRenderer.setAnimalLayer([], []);
+        return;
+      }
 
       const positions = [];
       const uvs = [];
@@ -4591,38 +4628,7 @@
         );
       }
 
-      const data = new Float32Array(positions.length + uvs.length);
-      data.set(positions, 0);
-      data.set(uvs, positions.length);
-
-      gl.useProgram(spriteProgram);
-      gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-
-      gl.enableVertexAttribArray(spritePositionLocation);
-      gl.enableVertexAttribArray(spriteUVLocation);
-      gl.vertexAttribPointer(spritePositionLocation, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(spriteUVLocation, 2, gl.FLOAT, false, 0, positions.length * 4);
-      gl.uniformMatrix4fv(spriteMVPLocation, false, currentMVP);
-      gl.uniform3f(spriteCameraLocation, activeRenderCamera.x, activeRenderCamera.y, activeRenderCamera.z);
-      gl.uniform3f(spriteFogColorLocation, activeFogColor[0], activeFogColor[1], activeFogColor[2]);
-      gl.uniform1f(spriteSaturationLocation, colorProfile === 'muted' ? 0.78 : colorProfile === 'vibrant' ? 1.12 : 0.94);
-      gl.uniform1f(spriteExposureLocation, brightnessMode === 'darker' ? 0.88 : brightnessMode === 'balanced' ? 1.04 : 0.96 + (0.10 + clamp((Math.sin(worldTime * Math.PI * 2) + 0.10) / 0.72, 0, 1) * 0.78) * 0.04);
-      gl.uniform2f(spriteFogRangeLocation, activeFogStart, activeFogEnd);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, animalAtlas);
-      gl.uniform1i(spriteAtlasLocation, 0);
-
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.drawArrays(gl.TRIANGLES, 0, positions.length / 3);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-
-      gl.useProgram(program);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
+      if (threeRenderer) threeRenderer.setAnimalLayer(positions, uvs);
     }
 
     const CRACK_PATHS = [
@@ -4637,7 +4643,10 @@
     ];
 
     function renderBreakingCracks() {
-      if (!breakTarget || !breakHeld || breakProgress <= 0) return;
+      if (!breakTarget || !breakHeld || breakProgress <= 0) {
+        if (threeRenderer) threeRenderer.setLineLayer('breakingCracks', []);
+        return;
+      }
       const hit = breakTarget;
       const normal = [hit.nx, hit.ny, hit.nz];
       const paths = CRACK_PATHS;
@@ -4663,22 +4672,7 @@
           }
         }
       }
-      const colors = [];
-      for (let i = 0; i < positions.length / 3; i++) colors.push(0.08, 0.08, 0.08);
-      const data = new Float32Array(positions.length + colors.length);
-      data.set(positions, 0); data.set(colors, positions.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, crackBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, positions.length * 4);
-      gl.disableVertexAttribArray(attribUV);
-      gl.vertexAttrib2f(attribUV, 0.5, 0.5);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      gl.lineWidth(2);
-      gl.drawArrays(gl.LINES, 0, positions.length / 3);
-      gl.lineWidth(1);
+      if (threeRenderer) threeRenderer.setLineLayer('breakingCracks', positions);
     }
 
     function respawn() {
@@ -4800,10 +4794,11 @@
           verticalVelocity = Math.max(-28, verticalVelocity - 19 * dt);
         }
         const verticalDelta = verticalVelocity * dt;
-        const verticalSteps = Math.max(1, Math.ceil(Math.abs(verticalDelta) / 0.35));
+        const verticalSteps = Math.max(1, Math.ceil(Math.abs(verticalDelta) / 0.25));
         let verticalCollision = false;
         for (let step = 0; step < verticalSteps; step++) {
-          const candidateY = player.y + verticalDelta / verticalSteps;
+          const previousY = player.y;
+          const candidateY = previousY + verticalDelta / verticalSteps;
           if (!collidesAt(player.x, candidateY, player.z)) {
             player.y = candidateY;
             continue;
@@ -4811,22 +4806,19 @@
 
           verticalCollision = true;
           if (verticalVelocity < 0) {
-            // Snap feet to the upper face of the block that stopped the fall.
-            const landingBlockY = Math.floor(candidateY + 0.001);
-            let snappedY = landingBlockY + 1;
-            if (collidesAt(player.x, snappedY, player.z)) {
-              // Check adjacent tops in case the player's footprint touches a
-              // higher block at the edge of a slope.
-              for (let rise = 0.25; rise <= 1.25; rise += 0.25) {
-                if (!collidesAt(player.x, snappedY + rise, player.z)) {
-                  snappedY += rise;
-                  break;
-                }
-              }
+            // Only a top face crossed during this downward step can ground the
+            // player. Side-wall overlap must not snap feet onto another block.
+            const landingY = findLandingSurface(player.x, player.z, previousY, candidateY);
+            if (landingY !== null && !collidesAt(player.x, landingY, player.z)) {
+              player.y = landingY;
+              onGround = true;
+            } else {
+              player.y = previousY;
+              onGround = false;
             }
-            if (!collidesAt(player.x, snappedY, player.z)) player.y = snappedY;
-            onGround = true;
           } else {
+            // Ceiling collision: stop at the last clear position.
+            player.y = previousY;
             onGround = false;
           }
           verticalVelocity = 0;
@@ -4854,45 +4846,12 @@
         updateAnimalSpawning(dt);
       }
       updateFurnace(dt);
+      updateNearbyWaterSeedScan();
       simulateWater(dt);
       updateRemotePlayers(dt);
       updateItemDrops(dt);
       worldTime = (worldTime + dt / 1200) % 1;
       prepareVisibleChunks();
-    }
-
-    function pollGpuTimer() {
-      if (!gpuTimerExtension || !pendingGpuQuery) return;
-      try {
-        if (gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT_AVAILABLE)) {
-          const disjoint = gl.getParameter(gpuTimerExtension.GPU_DISJOINT_EXT);
-          if (!disjoint) gpuTimeMs = gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT) / 1000000;
-          gl.deleteQuery(pendingGpuQuery);
-          pendingGpuQuery = null;
-        }
-      } catch (_) {
-        try { gl.deleteQuery(pendingGpuQuery); } catch (_) {}
-        pendingGpuQuery = null;
-      }
-    }
-
-    function beginGpuTimer() {
-      if (!gpuTimerExtension || pendingGpuQuery || frameCounter % 30 !== 0 || !gl.createQuery) return false;
-      try {
-        pendingGpuQuery = gl.createQuery();
-        gl.beginQuery(gpuTimerExtension.TIME_ELAPSED_EXT, pendingGpuQuery);
-        return true;
-      } catch (_) {
-        if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} }
-        pendingGpuQuery = null;
-        return false;
-      }
-    }
-
-    function endGpuTimer(active) {
-      if (!active || !gpuTimerExtension) return;
-      try { gl.endQuery(gpuTimerExtension.TIME_ELAPSED_EXT); }
-      catch (_) { if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} } pendingGpuQuery = null; }
     }
 
     function calculateFogRange() {
@@ -4904,6 +4863,7 @@
     }
 
     function render() {
+      if (!threeRendererActive || !threeRenderer) return;
       const width = Math.max(1, canvas.clientWidth || canvas.width || 1);
       const height = Math.max(1, canvas.clientHeight || canvas.height || 1);
       const dpr = Math.min(Math.min(global.devicePixelRatio || 1, 1.6) * renderScale, 1.8);
@@ -4913,27 +4873,24 @@
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      pollGpuTimer();
-      const gpuTimerActive = beginGpuTimer();
-
       const sunHeight = Math.sin(worldTime * Math.PI * 2);
       const daylight = 0.12 + clamp((sunHeight + 0.10) / 0.72, 0, 1) * 0.78;
       const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
       const skyNight = [0.026, 0.038, 0.066];
       const skyDay = [0.34, 0.52, 0.66];
       const skyDawn = [0.58, 0.34, 0.27];
-      const skyMix = skyNight.map((v, i) => v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26);
-      gl.clearColor(skyMix[0], skyMix[1], skyMix[2], 1);
+      const skyMix = skyNight.map((v, i) =>
+        v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
+      );
       activeFogColor = skyMix;
       const fogRange = calculateFogRange();
       activeFogStart = fogRange[0];
       activeFogEnd = fogRange[1];
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
       const direction = getDirection();
       if (cameraViewMode === 0) {
-        renderCamera.x = camera.x; renderCamera.y = camera.y; renderCamera.z = camera.z;
+        renderCamera.x = camera.x;
+        renderCamera.y = camera.y;
+        renderCamera.z = camera.z;
       } else {
         const target = { x: player.x, y: player.y + 1.30, z: player.z };
         const distance = 4.4;
@@ -4950,7 +4907,10 @@
           const sy = target.y + (desired.y - target.y) * t;
           const sz = target.z + (desired.z - target.z) * t;
           const block = getLoadedBlock(Math.floor(sx), Math.floor(sy), Math.floor(sz));
-          if (block && BLOCKS[block] && BLOCKS[block].solid) { safeT = Math.max(0.18, t - 0.10); break; }
+          if (block && BLOCKS[block] && BLOCKS[block].solid) {
+            safeT = Math.max(0.18, t - 0.10);
+            break;
+          }
         }
         renderCamera.x = target.x + (desired.x - target.x) * safeT;
         renderCamera.y = target.y + (desired.y - target.y) * safeT;
@@ -4962,100 +4922,151 @@
         : cameraViewMode === 2
           ? [player.x, player.y + 1.28, player.z]
           : [camera.x + direction[0], camera.y + direction[1], camera.z + direction[2]];
-      const view = mat4LookAt(
-        [renderCamera.x, renderCamera.y, renderCamera.z],
-        targetPoint,
-        [0, 1, 0]
-      );
+      const view = mat4LookAt([renderCamera.x, renderCamera.y, renderCamera.z], targetPoint, [0, 1, 0]);
       const projection = mat4Perspective(fieldOfView * Math.PI / 180, canvas.width / canvas.height, 0.08, 190);
-      const mvp = mat4Multiply(projection, view);
-      currentMVP = mvp;
+      currentMVP = mat4Multiply(projection, view);
 
-      gl.useProgram(program);
-      gl.uniformMatrix4fv(uniformMVP, false, mvp);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      const brightnessScale = brightnessMode === 'darker' ? 0.88 : brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
-      const saturationScale = colorProfile === 'muted' ? 0.78 : colorProfile === 'vibrant' ? 1.12 : 0.94;
-      gl.uniform3f(uniformSkyLight, (0.25 + daylight * 0.62) * brightnessScale, (0.27 + daylight * 0.60) * brightnessScale, (0.34 + daylight * 0.54) * brightnessScale);
-      gl.uniform1f(uniformColorSaturation, saturationScale);
-      gl.uniform1f(uniformExposure, brightnessScale);
-      gl.uniform3f(uniformCameraPosition, renderCamera.x, renderCamera.y, renderCamera.z);
-      gl.uniform3f(uniformFogColor, activeFogColor[0], activeFogColor[1], activeFogColor[2]);
-      gl.uniform2f(uniformFogRange, activeFogStart, activeFogEnd);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
-      gl.enableVertexAttribArray(attribUV);
-
-      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
-      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-      const visible = [];
-      for (const chunk of chunks.values()) {
-        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
-        if (dx * dx + dz * dz <= renderDistance * renderDistance + 2 &&
-            ((chunk.buffer && chunk.vertexCount) || (chunk.waterBuffer && chunk.waterVertexCount))) visible.push(chunk);
-      }
-      visible.sort((a, b) => {
-        const da = (a.cx - pcx) ** 2 + (a.cz - pcz) ** 2;
-        const db = (b.cx - pcx) ** 2 + (b.cz - pcz) ** 2;
-        return da - db;
-      });
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
-      gl.disable(gl.BLEND);
-      for (const chunk of visible) {
-        if (!chunk.vertexCount) continue;
-        gl.bindBuffer(gl.ARRAY_BUFFER, chunk.buffer);
-        gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-        gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, chunk.colorOffset);
-        gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, chunk.uvOffset);
-        gl.drawArrays(gl.TRIANGLES, 0, chunk.vertexCount);
-      }
-
-      // Draw transparent liquid after terrain so it reads as water instead of
-      // an opaque blue cube; the small alpha and depth-test preserve shorelines.
-      const waterChunks = visible.filter(chunk => chunk.waterVertexCount > 0)
-        .sort((a, b) => ((b.cx-pcx)**2 + (b.cz-pcz)**2) - ((a.cx-pcx)**2 + (a.cz-pcz)**2));
-      if (waterChunks.length) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-        gl.uniform1f(uniformMaterialAlpha, 0.66);
-        for (const chunk of waterChunks) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, chunk.waterBuffer);
-          gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-          gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, chunk.waterColorOffset);
-          gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, chunk.waterUvOffset);
-          gl.drawArrays(gl.TRIANGLES, 0, chunk.waterVertexCount);
-        }
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-      }
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
       renderLocalAvatar();
       renderRemotePlayers();
       renderAnimals(yaw);
       renderBreakingCracks();
       renderLocalHeldItem();
-      endGpuTimer(gpuTimerActive);
+      threeRenderer.renderFrame({
+        width: canvas.width, height: canvas.height, fov: fieldOfView,
+        camPos: renderCamera, targetPos: targetPoint, playerPos: player,
+        skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
+        fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
+        colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
+        renderDistance, chunkSize: CHUNK_SIZE,
+        breakTarget: breakHeld ? breakTarget : null
+      });
+    }
+
+    function reportEngineError(stage, error) {
+      engineErrorCount++;
+      const message = error && error.message ? String(error.message) : String(error);
+      const stack = error && error.stack ? String(error.stack) : message;
+      lastEngineError = { stage, message: message.slice(0, 240), stack: stack.slice(0, 1200), at: Date.now() };
+      const now = Date.now();
+      if (now - lastErrorLogAt > 1200) {
+        lastErrorLogAt = now;
+        try { console.error('[PicoCraft] ' + stage + ' failed:', error); } catch (_) {}
+      }
+    }
+
+    function setDiagnosticsVisible(value) {
+      diagnosticsVisible = !!value;
+      if (debugOverlayElement) debugOverlayElement.hidden = !diagnosticsVisible;
+      if (diagnosticsVisible) updateDebugOverlay(true);
+      return diagnosticsVisible;
+    }
+
+    function toggleDiagnostics() {
+      return setDiagnosticsVisible(!diagnosticsVisible);
+    }
+
+    function cycleCameraView() {
+      cameraViewMode = (cameraViewMode + 1) % 3;
+      const labels = ['First person', 'Third person (rear)', 'Third person (front)'];
+      showMessage('Camera: ' + labels[cameraViewMode]);
+      return cameraViewMode;
+    }
+
+    function runLocalDiagnostics() {
+      const results = [];
+      const check = (name, ok, detail = '') => results.push({ name, ok: !!ok, detail });
+      check('Player and camera positions are finite',
+        [player.x, player.y, player.z, camera.x, camera.y, camera.z].every(Number.isFinite));
+      check('Camera view mode is valid', cameraViewMode >= 0 && cameraViewMode <= 2);
+      check('Water level IDs round-trip',
+        Array.from({ length: 8 }, (_, level) => waterLevelOf(waterBlockForLevel(level)) === level).every(Boolean));
+      check('Water frontier stays within its cap', waterFrontier.size <= MAX_WATER_FRONTIER);
+
+      const savedFrontier = Array.from(waterFrontier);
+      let priorityStressPassed = false;
+      try {
+        waterFrontier.clear();
+        const px = Math.floor(player.x), pz = Math.floor(player.z), py = Math.floor(player.y);
+        let added = 0;
+        for (let dx = -WATER_ACTIVE_DISTANCE; dx <= WATER_ACTIVE_DISTANCE && added < MAX_WATER_FRONTIER; dx++) {
+          for (let dz = -WATER_ACTIVE_DISTANCE; dz <= WATER_ACTIVE_DISTANCE && added < MAX_WATER_FRONTIER; dz++) {
+            if (queueWaterCell(px + dx, py, pz + dz)) added++;
+          }
+        }
+        const nearKey = key3(px, py, pz);
+        queueWaterCell(px, py, pz);
+        priorityStressPassed = waterFrontier.size <= MAX_WATER_FRONTIER && waterFrontier.has(nearKey);
+      } catch (_) {
+        priorityStressPassed = false;
+      } finally {
+        waterFrontier.clear();
+        for (const key of savedFrontier) waterFrontier.add(key);
+      }
+      check('Water queue prioritises nearby sources under load', priorityStressPassed);
+
+      const expectedChunkLength = CHUNK_SIZE * WORLD_HEIGHT * CHUNK_SIZE;
+      const chunksValid = Array.from(chunks.values()).every(chunk =>
+        chunk.blocks && chunk.blocks.length === expectedChunkLength
+      );
+      check('Loaded chunk storage is valid', chunksValid);
+      return results;
+    }
+
+    function updateDebugOverlay(force = false) {
+      if (!diagnosticsVisible || !debugOverlayElement) return;
+      const now = Date.now();
+      if (!force && now - lastDebugRefresh < 500) return;
+      lastDebugRefresh = now;
+      let pendingMeshes = 0;
+      for (const chunk of chunks.values()) if (chunk.needsMesh || chunk.meshBuild) pendingMeshes++;
+      const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      const scanProgress = waterSeedChunks.length
+        ? (waterSeedChunkIndex * CHUNK_SIZE * CHUNK_SIZE + waterSeedColumnIndex) + '/' + (waterSeedChunks.length * CHUNK_SIZE * CHUNK_SIZE)
+        : 'idle';
+      const lines = [
+        'FPS: ' + fps + '   Frame: ' + lastFrameMs.toFixed(1) + ' ms',
+        'Position: ' + player.x.toFixed(2) + ', ' + player.y.toFixed(2) + ', ' + player.z.toFixed(2),
+        'Chunk: ' + cx + ', ' + cz + '   Loaded: ' + chunks.size,
+        'Mesh rebuilds: ' + pendingMeshes,
+        'Water queue: ' + waterFrontier.size + '/' + MAX_WATER_FRONTIER + '   Scan: ' + scanProgress,
+        'Entities: animals ' + animals.length + ' · remote ' + remotePlayers.size + ' · drops ' + itemDrops.length,
+        'Renderer: ' + renderingBackend,
+        'Errors: ' + engineErrorCount + (lastEngineError ? '   Last: ' + lastEngineError.stage + ' — ' + lastEngineError.message : '')
+      ];
+      debugOverlayElement.querySelector('#pc-debug-data').textContent = lines.join('\n');
     }
 
     function frame(time) {
       if (!running) return;
-      const dt = Math.min(0.05, lastFrame ? (time - lastFrame) / 1000 : 0.016);
-      lastFrame = time;
-      frameCounter++;
-      fpsFrames++;
-      fpsTime += dt;
-      if (fpsTime >= 0.5) {
-        fps = Math.round(fpsFrames / fpsTime);
-        fpsFrames = 0;
-        fpsTime = 0;
+      try {
+        const rawFrameMs = lastFrame ? Math.max(0, time - lastFrame) : 16;
+        const dt = Math.min(0.05, rawFrameMs / 1000);
+        lastFrame = time;
+        lastFrameMs = rawFrameMs;
+        chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;
+        frameCounter++;
+        fpsFrames++;
+        fpsTime += dt;
+        if (fpsTime >= 0.5) {
+          fps = Math.round(fpsFrames / fpsTime);
+          fpsFrames = 0;
+          fpsTime = 0;
+        }
+        try { update(dt); } catch (error) { reportEngineError('update', error); }
+        try { render(); } catch (error) { reportEngineError('render', error); }
+        if (frameCounter % 15 === 0) {
+          try { updateUI(); } catch (error) { reportEngineError('ui', error); }
+        }
+        if (diagnosticsVisible) updateDebugOverlay();
+      } catch (error) {
+        reportEngineError('frame', error);
+      } finally {
+        if (running) {
+          try { animationFrame = global.requestAnimationFrame(frame); }
+          catch (error) { reportEngineError('scheduler', error); }
+        }
       }
-      update(dt);
-      render();
-      if (frameCounter % 15 === 0) updateUI();
-      animationFrame = global.requestAnimationFrame(frame);
     }
 
     function tradeWithNearbyVillager() {
@@ -5127,20 +5138,17 @@
       const target = event.target;
       if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''))) return;
       const key = event.key.toLowerCase();
-      if (key === 'f5') event.preventDefault();
+      if (key === 'f5' && event.cancelable) event.preventDefault();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if (key === ' ' || key === 'w' || key === 'a' || key === 's' || key === 'd') ensureAudio();
       keys.add(key);
       if (/^[1-9]$/.test(key)) selectSlot(Number(key) - 1);
-      if (!event.repeat && key === 'f5') {
-        cameraViewMode = (cameraViewMode + 1) % 3;
-        const labels = ['First person', 'Third person (rear)', 'Third person (front)'];
-        showMessage('Camera: ' + labels[cameraViewMode]);
-      }
+      if (!event.repeat && (key === 'f5' || key === 'c')) cycleCameraView();
+      if (!event.repeat && key === 'f3') toggleDiagnostics();
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
       if (!event.repeat && key === 'r') { if (dead) respawn(); else if (!tradeWithNearbyVillager()) showMessage('No villager nearby.'); }
       if (!event.repeat && key === 'v') interactEngineeringBlock();
-      if (!event.repeat && key === 'f' && mode === 'creative') { fly = !fly; verticalVelocity = 0; showMessage(fly ? 'Flight enabled' : 'Flight disabled'); }
+      if (!event.repeat && key === 'f' && mode === 'creative') toggleCreativeFlight();
       if (!event.repeat && key === 'g' && !inventoryOpen) { const selected = inventory[selectedSlot]; inventory[selectedSlot] = { ...offhandSlot }; offhandSlot = { ...selected }; updateUI(); scheduleSave(); showMessage('Offhand swapped'); }
       if (key === ' ') ensureAudio();
 
@@ -5274,7 +5282,17 @@
       listen(canvas, 'touchstart', onTouchLookStart, { passive: true });
       listen(canvas, 'touchmove', onTouchLookMove, { passive: false });
       listen(canvas, 'touchend', onTouchLookEnd, { passive: true });
-      listen(global, 'blur', () => { keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeDelayRemaining = 0; });
+      listen(canvas, 'touchcancel', onTouchLookEnd, { passive: true });
+      listen(global, 'pointerup', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
+      listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
+      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
+      listen(document, 'visibilitychange', () => {
+        if (document.hidden) {
+          activeActionPointers.clear(); activeActionCounts.clear(); keys.clear();
+          stopBreaking(); placeHeld = false; placeQueued = false;
+          placeRequestHit = null; placeDelayRemaining = 0;
+        }
+      });
       listen(global, 'resize', () => { canvas.width = 0; });
     }
 
@@ -5400,7 +5418,10 @@
           if (!Number.isInteger(id) || id < 0 || !BLOCKS[id] || p.length !== 3 ||
               !p.every(Number.isFinite) || p[1] < WORLD_MIN_Y || p[1] > WORLD_MAX_Y) continue;
           edits.set(entry[0], id);
-          if (isWaterBlock(id) && waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(entry[0]);
+          if (isWaterBlock(id)) {
+            const p = entry[0].split(',').map(Number);
+            queueWaterCell(p[0], p[1], p[2]);
+          }
         }
         // Chunks may have been generated before IndexedDB finished loading.
         // Apply saved edits to those live chunks as well as future chunks.
@@ -5463,19 +5484,9 @@
       activeFurnaceKey = typeof data.activeFurnaceKey === 'string' ? data.activeFurnaceKey : 'default';
       if (furnaceStates.has(activeFurnaceKey)) furnaceState = furnaceStates.get(activeFurnaceKey);
       else furnaceStates.set(activeFurnaceKey, furnaceState);
-      if (mode === 'creative') fillCreativeInventory();
-      if (data.offhand && Number.isFinite(data.offhand.id) && Number.isFinite(data.offhand.count)) {
-        const offhandId = Math.floor(clamp(data.offhand.id, 0, 130));
-        offhandSlot = { id: BLOCKS[offhandId] ? offhandId : 0, count: clamp(data.offhand.count, 0, 64) };
-      }
-      if (Array.isArray(data.inventory) && mode !== 'creative') {
-        data.inventory.slice(0, 36).forEach((slot, i) => {
-          if (slot && Number.isFinite(slot.id) && Number.isFinite(slot.count)) {
-            const id = Math.floor(clamp(slot.id, 0, 130));
-            inventory[i] = { id: BLOCKS[id] ? id : 0, count: clamp(slot.count, 0, 64) };
-          }
-        });
-      }
+      // Existing saves may contain the old pre-filled hotbar. Clear it on load
+      // so both Survival and Creative follow the new empty-inventory rule.
+      clearPlayerInventory();
       if (data.player) {
         player.x = Number.isFinite(Number(data.player.x)) ? clamp(Number(data.player.x), -10000, 10000) : 0.5;
         player.z = Number.isFinite(Number(data.player.z)) ? clamp(Number(data.player.z), -10000, 10000) : 0.5;
@@ -5505,8 +5516,8 @@
       return true;
     }
 
-    // Expose a promise so the menu can wait for the saved world to load if needed.
-    const ready = load().then(found => {
+    // The game is playable only after both local world data and WebGPU are ready.
+    const worldReady = load().then(found => {
       if (!found) {
         player.y = voidWorld ? 20 : heightAt(0, 0) + 2;
         camera.y = player.y + 1.62;
@@ -5526,6 +5537,7 @@
       else animals.length = 0;
       return true;
     });
+    const ready = Promise.all([worldReady, rendererReady]).then(() => true);
 
     function getState() {
       return {
@@ -5559,28 +5571,19 @@
       save().catch(() => {});
       if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
       eventHandlers.forEach(remove => { try { remove(); } catch (_) {} });
-      for (const chunk of chunks.values()) {
-        if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
-        if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
+      threeRendererDisposed = true;
+      if (threeRenderer) {
+        try { threeRenderer.dispose(); } catch (_) {}
+        threeRenderer = null;
       }
       chunks.clear();
-      if (crackBuffer) gl.deleteBuffer(crackBuffer);
-      if (animalBuffer) gl.deleteBuffer(animalBuffer);
-      if (spriteBuffer) gl.deleteBuffer(spriteBuffer);
-      if (remotePlayerBuffer) gl.deleteBuffer(remotePlayerBuffer);
-      if (remoteWhiteTexture) gl.deleteTexture(remoteWhiteTexture);
-      if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} pendingGpuQuery = null; }
       nameTagLayer.remove();
       heldItemOverlay.remove();
       itemDrops.length = 0;
-      if (animalAtlas) gl.deleteTexture(animalAtlas);
-      if (blockAtlas) gl.deleteTexture(blockAtlas);
-      if (spriteProgram) gl.deleteProgram(spriteProgram);
       if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
       if (uiRoot && uiRoot.parentNode) uiRoot.parentNode.removeChild(uiRoot);
       const defaultStyle = document.getElementById('pc-engine-default-style');
       if (defaultStyle) defaultStyle.remove();
-      if (program) gl.deleteProgram(program);
     }
 
     addUI();
@@ -5607,15 +5610,29 @@
       removeRemotePlayer,
       applyRemoteBlock,
       getStats: () => ({
-        fps, health, hunger, mode, renderingBackend, worldTime,
+        fps, health, hunger, mode,
+        renderingBackend,
+        renderer: 'Three.js r187 WebGPU', worldTime,
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
+        shaderEffects: { ...shaderEffectsState },
+        loadedChunks: chunks.size,
+        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.needsMesh || chunk.meshBuild).length,
+        activeWaterCells: waterFrontier.size,
+        activeAnimals: animals.length,
+        remotePlayers: remotePlayers.size,
+        itemDrops: itemDrops.length,
+        engineErrors: engineErrorCount,
+        lastEngineError: lastEngineError ? { stage: lastEngineError.stage, message: lastEngineError.message } : null,
         extensions: { ...extensionInfo }, gpuTimeMs
       }),
       setInputMode(nextMode) {
         return applyInputMode(nextMode);
       },
+      cycleCameraView,
+      toggleDiagnostics,
+      runDiagnostics: runLocalDiagnostics,
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 8);
@@ -5629,18 +5646,30 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
+        const shaderUpdate = {};
+        for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
+          if (typeof nextSettings[key] === 'boolean') shaderUpdate[key] = nextSettings[key];
+        }
+        Object.assign(shaderEffectsState, shaderUpdate);
+        if (threeRenderer && Object.keys(shaderUpdate).length) threeRenderer.setEffects(shaderUpdate);
         prepareVisibleChunks();
         return true;
       },
       setMode(nextMode) {
         mode = nextMode === 'creative' ? 'creative' : 'survival';
         fly = mode === 'creative';
+        clearPlayerInventory();
         if (mode === 'creative') {
-          fillCreativeInventory();
           health = 20;
           hunger = 20;
           dead = false;
           verticalVelocity = 0;
+          onGround = false;
+        } else {
+          fly = false;
+          verticalVelocity = 0;
+          liftPlayerOutOfBlocks();
+          onGround = hasGroundSupport();
         }
         const creativeTab = uiRoot && uiRoot.querySelector('[data-pc-tab="creative"]');
         if (creativeTab) creativeTab.style.display = mode === 'creative' ? '' : 'none';
@@ -5684,7 +5713,7 @@
       eatSelectedFood,
       showMessage,
       setSoundEnabled(value) { soundEnabled = !!value; if (!soundEnabled && audioMaster) audioMaster.gain.value = 0; else if (audioMaster) audioMaster.gain.value = 0.42; },
-      setCreativeInventory() { fillCreativeInventory(); updateUI(); },
+      setCreativeInventory() { clearPlayerInventory(); updateUI(); },
       getWorldBlock: getBlock,
       setWorldBlock: setBlock,
       isVoidWorld: voidWorld,
@@ -5718,24 +5747,20 @@
   }
 
   function inspectGraphicsSupport() {
-    const probe = document.createElement('canvas');
-    let gl = null;
-    try { gl = probe.getContext('webgl2', { powerPreference: 'low-power' }); } catch (_) {}
-    if (!gl) return { webgl2: false, extensions: [], anisotropy: false, maxAnisotropy: 1, gpuTimerQueries: false, floatColorTargets: false };
-    const extensionNames = gl.getSupportedExtensions ? (gl.getSupportedExtensions() || []) : [];
-    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
-    let maxAniso = 1;
-    if (anisotropy) { try { maxAniso = Number(gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1; } catch (_) {} }
-    const result = {
-      webgl2: true,
-      extensions: ['EXT_texture_filter_anisotropic', 'EXT_color_buffer_float', 'EXT_disjoint_timer_query_webgl2'].filter(name => extensionNames.includes(name)),
-      anisotropy: !!anisotropy,
-      maxAnisotropy: Math.max(1, maxAniso),
-      gpuTimerQueries: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
-      floatColorTargets: !!gl.getExtension('EXT_color_buffer_float')
+    const secureContext = typeof global.isSecureContext === 'boolean' ? global.isSecureContext : false;
+    const webgpu = !!(global.navigator && global.navigator.gpu);
+    return {
+      secureContext,
+      webgpu,
+      renderer: 'Three.js r187 WebGPU',
+      noFallback: true,
+      ready: secureContext && webgpu,
+      message: !secureContext
+        ? 'Trusted HTTPS is required for WebGPU on this device.'
+        : !webgpu
+          ? 'This browser or GPU does not expose WebGPU.'
+          : 'WebGPU is available; renderer initialization will verify the backend.'
     };
-    try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (_) {}
-    return result;
   }
 
   global.PicoCraft = {
