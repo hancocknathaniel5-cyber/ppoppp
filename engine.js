@@ -2018,21 +2018,23 @@
                 // form gentle travelling ripples instead of one flat square.
                 const mx = wx + 0.5, mz = wz + 0.5;
                 const waterTopTint = [0.90, 0.98, 1.0];
+                // Consistent upward winding gives native Phong/WebGPU materials
+                // correct surface normals for the moving sunlight highlight.
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, wz], [mx, y + h, wz],
-                  [mx, y + h, mz], [wx, y + h, mz]
+                  [wx, y + h, wz], [wx, y + h, mz],
+                  [mx, y + h, mz], [mx, y + h, wz]
                 ], waterTileUV, waterTopTint);
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [mx, y + h, wz], [wx + 1, y + h, wz],
-                  [wx + 1, y + h, mz], [mx, y + h, mz]
+                  [mx, y + h, wz], [mx, y + h, mz],
+                  [wx + 1, y + h, mz], [wx + 1, y + h, wz]
                 ], waterTileUV, waterTopTint);
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [mx, y + h, mz], [wx + 1, y + h, mz],
-                  [wx + 1, y + h, wz + 1], [mx, y + h, wz + 1]
+                  [mx, y + h, mz], [mx, y + h, wz + 1],
+                  [wx + 1, y + h, wz + 1], [wx + 1, y + h, mz]
                 ], waterTileUV, waterTopTint);
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, mz], [mx, y + h, mz],
-                  [mx, y + h, wz + 1], [wx, y + h, wz + 1]
+                  [wx, y + h, mz], [wx, y + h, wz + 1],
+                  [mx, y + h, wz + 1], [mx, y + h, mz]
                 ], waterTileUV, waterTopTint);
               }
 
@@ -2052,12 +2054,6 @@
                 }
               }
 
-              const below = getLoadedBlock(wx, y - 1, wz);
-              if (!isWaterBlock(below) && !isOpaque(below)) {
-                appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx,y,wz+1],[wx+1,y,wz+1],[wx+1,y,wz],[wx,y,wz]
-                ], waterTileUV, [0.42,0.58,0.72]);
-              }
               continue;
             }
 
