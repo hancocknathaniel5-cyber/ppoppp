@@ -283,6 +283,7 @@ function startGame(gameOptions = null) {
     return;
   }
 
+  if (window.PicoCraftQA) window.PicoCraftQA.detach();
   if (picoGame) {
     picoGame.stop();
     picoGame = null;
@@ -433,6 +434,9 @@ function startGame(gameOptions = null) {
       }
 
       applyEngineSkin();
+      if (!gameOptions && !worldRoomCode && window.PicoCraftQA) {
+        window.PicoCraftQA.attach(picoGame);
+      }
       if (gameOptions) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
@@ -1349,6 +1353,7 @@ $("exitButton").addEventListener("click", async () => {
   $("pauseOverlay").querySelector("#pauseSave").style.display = "";
   await saveCurrentWorld();
 
+  if (window.PicoCraftQA) window.PicoCraftQA.detach();
   if (picoGame) {
     picoGame.stop();
     picoGame = null;
