@@ -1924,14 +1924,41 @@
     }
 
     function faceColor(id, shade, x, y, z, faceIndex) {
-      const variation = 0.88 + hash3(x * 3 + faceIndex, y, z, seed) * 0.12;
+      const variation = 0.94 + hash3(x * 3 + faceIndex, y, z, seed) * 0.06;
       const surface = heightAt(x, z);
-      const caveShade = y < surface - 3 ? 0.60 : 1.0;
-      // Keep only subtle world/cave variation in the vertex tint. Directional
-      // face lighting is now supplied once by the WebGPU Lambert light pass;
-      // baking face.s here as well caused double-dark, patchy terrain shading.
-      const finalShade = clamp(variation * caveShade, 0.52, 1.0);
+      const caveShade = y < surface - 3 ? 0.82 : 1.0;
+      // Mild baked face contrast and cave tint are combined with per-corner AO;
+      // the native WebGPU Standard material supplies the actual sunlight.
+      const directionalShade = 0.88 + clamp(shade, 0.45, 1.0) * 0.12;
+      const finalShade = clamp(variation * caveShade * directionalShade, 0.70, 1.08);
       return [finalShade, finalShade, finalShade];
+    }
+
+    // Vertex AO follows the reference demo's three-sample corner method.
+    // It is intentionally subtle so ambient occlusion does not muddy the blocks.
+    function voxelCornerAO(wx, wy, wz, face, corner) {
+      const [dx, dy, dz] = face.d;
+      const cx = corner[0] === 0 ? -1 : 1;
+      const cy = corner[1] === 0 ? -1 : 1;
+      const cz = corner[2] === 0 ? -1 : 1;
+      let occlusion = 0;
+      if (dx !== 0) {
+        const fx = wx + dx;
+        if (isOpaque(getLoadedBlock(fx, wy + cy, wz))) occlusion++;
+        if (isOpaque(getLoadedBlock(fx, wy, wz + cz))) occlusion++;
+        if (isOpaque(getLoadedBlock(fx, wy + cy, wz + cz))) occlusion++;
+      } else if (dy !== 0) {
+        const fy = wy + dy;
+        if (isOpaque(getLoadedBlock(wx + cx, fy, wz))) occlusion++;
+        if (isOpaque(getLoadedBlock(wx, fy, wz + cz))) occlusion++;
+        if (isOpaque(getLoadedBlock(wx + cx, fy, wz + cz))) occlusion++;
+      } else {
+        const fz = wz + dz;
+        if (isOpaque(getLoadedBlock(wx + cx, wy, fz))) occlusion++;
+        if (isOpaque(getLoadedBlock(wx, wy + cy, fz))) occlusion++;
+        if (isOpaque(getLoadedBlock(wx + cx, wy + cy, fz))) occlusion++;
+      }
+      return Math.max(0.68, 1.0 - occlusion * 0.10);
     }
 
     function blockUV(id) {
@@ -1963,8 +1990,9 @@
           const corner = order[i];
           const v = face.v[corner];
           const uv = tileUV[corner];
+          const ao = voxelCornerAO(wx, wy, wz, face, v);
           positions.push(wx + minX + (maxX - minX) * v[0], wy + minY + (maxY - minY) * v[1], wz + minZ + (maxZ - minZ) * v[2]);
-          colors.push(color[0], color[1], color[2]);
+          colors.push(color[0] * ao, color[1] * ao, color[2] * ao);
           uvs.push(uv[0], uv[1]);
         }
       }
@@ -2177,8 +2205,9 @@
                 const corner = order[i];
                 const v = face.v[corner];
                 const uv = tileUV[corner];
+                const ao = voxelCornerAO(wx, y, wz, face, v);
                 positions.push(wx + v[0], y + v[1], wz + v[2]);
-                colors.push(color[0], color[1], color[2]);
+                colors.push(color[0] * ao, color[1] * ao, color[2] * ao);
                 uvs.push(uv[0], uv[1]);
               }
             }
