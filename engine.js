@@ -2050,27 +2050,12 @@
               const h = waterSurfaceHeight(id);
               const above = getLoadedBlock(wx, y + 1, wz);
               if (!isWaterBlock(above) && !isOpaque(above)) {
-                // Four smaller quads give the vertex shader enough points to
-                // form gentle travelling ripples instead of one flat square.
-                const mx = wx + 0.5, mz = wz + 0.5;
-                const waterTopTint = [0.90, 0.98, 1.0];
-                // Consistent upward winding gives native Phong/WebGPU materials
-                // correct surface normals for the moving sunlight highlight.
+                // One clean top face avoids internal diagonal seams between
+                // subdivided quads. Side faces below create the waterfall edges.
+                const waterTopTint = [0.94, 0.99, 1.0];
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, wz], [wx, y + h, mz],
-                  [mx, y + h, mz], [mx, y + h, wz]
-                ], waterTileUV, waterTopTint);
-                appendQuad(waterPositions, waterColors, waterUVs, [
-                  [mx, y + h, wz], [mx, y + h, mz],
-                  [wx + 1, y + h, mz], [wx + 1, y + h, wz]
-                ], waterTileUV, waterTopTint);
-                appendQuad(waterPositions, waterColors, waterUVs, [
-                  [mx, y + h, mz], [mx, y + h, wz + 1],
-                  [wx + 1, y + h, wz + 1], [wx + 1, y + h, mz]
-                ], waterTileUV, waterTopTint);
-                appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, mz], [wx, y + h, wz + 1],
-                  [mx, y + h, wz + 1], [mx, y + h, mz]
+                  [wx, y + h, wz + 1], [wx + 1, y + h, wz + 1],
+                  [wx + 1, y + h, wz], [wx, y + h, wz]
                 ], waterTileUV, waterTopTint);
               }
 
@@ -5020,13 +5005,13 @@
         canvas.height = pixelHeight;
       }
       const sunHeight = Math.sin(worldTime * Math.PI * 2);
-      const daylight = 0.12 + clamp((sunHeight + 0.10) / 0.72, 0, 1) * 0.78;
+      const daylight = 0.08 + Math.pow(clamp((sunHeight + 0.10) / 0.72, 0, 1), 0.9) * 0.92;
       const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
-      // Keep night visibly deep-blue rather than near-black, with a brighter
-      // natural daytime blue and a softer warm transition at dawn/dusk.
-      const skyNight = [0.14, 0.19, 0.29];
-      const skyDay = [0.62, 0.82, 0.98];
-      const skyDawn = [0.88, 0.56, 0.42];
+      // Brighter daytime and a readable blue night sky, while retaining a
+      // warmer horizon during dawn and dusk.
+      const skyNight = [0.20, 0.30, 0.45];
+      const skyDay = [0.68, 0.87, 0.99];
+      const skyDawn = [0.94, 0.63, 0.49];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
       );
