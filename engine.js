@@ -3988,6 +3988,7 @@
             <button type="button" data-action="sprint" aria-label="Sprint">Run</button>
             <button type="button" data-action="break" aria-label="Break block">Mine</button>
             <button type="button" data-action="place" aria-label="Place block">Place</button>
+            <button type="button" data-action="interact" aria-label="Interact with door or block">Use</button>
             <button type="button" data-action="sneak" aria-label="Sneak">Sneak</button>
             <button type="button" data-action="inventory" aria-label="Open inventory">Bag</button>
             <button type="button" data-action="attack" aria-label="Attack player" style="display:none">Hit</button>
@@ -4149,6 +4150,7 @@
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
           if (action === 'inventory') toggleInventory();
           if (action === 'attack') tryAttackRemotePlayer();
+          if (action === 'interact') interactEngineeringBlock();
           if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
         };
         const up = event => {
