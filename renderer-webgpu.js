@@ -85,7 +85,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // bright while retaining detail in textured blocks and cloud highlights.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.setClearColor(0x91cafa, 1);
+  renderer.setClearColor(0x56aaf5, 1);
   // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
   // so the feature remains practical on integrated GPUs and low-power devices.
   if (renderer.shadowMap) {
@@ -121,16 +121,16 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x91cafa);
-  const fog = new CORE.Fog(0x91cafa, 8, 48);
+  scene.background = new THREE.Color(0x56aaf5);
+  const fog = new CORE.Fog(0x56aaf5, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
-  const skyFill = new THREE.HemisphereLight(0xdff4ff, 0x5c4b37, 0.88);
+  const skyFill = new THREE.HemisphereLight(0xeaf7ff, 0x6a5a46, 1.02);
   scene.add(skyFill);
-  const sunLight = new THREE.DirectionalLight(0xfff3d1, 2.25);
+  const sunLight = new THREE.DirectionalLight(0xfff7e6, 2.45);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 0.5;
@@ -150,8 +150,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // A small emissive-looking disc gives the daylight source a visible position
   // in the sky. The directional light remains the source of terrain lighting.
   const sunOrb = new THREE.Mesh(
-    new CORE.SphereGeometry(4.4, 16, 10),
-    new THREE.MeshBasicNodeMaterial({ color: 0xffe9ad, toneMapped: false, fog: false })
+    new CORE.SphereGeometry(7.2, 20, 12),
+    new THREE.MeshBasicNodeMaterial({ color: 0xfff2c7, toneMapped: false, fog: false })
   );
   sunOrb.frustumCulled = false;
   sunOrb.castShadow = false;
@@ -409,17 +409,20 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       cam.z + sunZ * 22
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
+    // Keep the larger, unlit sun disc easy to see and slightly higher in the sky.
+    const sunOrbDistance = 95;
     sunOrb.position.set(
-      cam.x + sunX * 105,
-      cam.y + sunHeight * 0.62 * 105,
-      cam.z + sunZ * 105 * 0.72
+      cam.x + sunX * sunOrbDistance,
+      cam.y + sunHeight * 0.78 * sunOrbDistance,
+      cam.z + sunZ * sunOrbDistance * 0.72
     );
-    sunOrb.visible = sunHeight > 0.015;
+    sunOrb.visible = sunHeight > 0.005;
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
       frame.brightnessMode === 'balanced' ? 0.94 : 1;
     // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
-    sunLight.intensity = (0.015 + daylight * 2.25) * brightnessScale;
-    skyFill.intensity = (0.42 + daylight * 0.88) * brightnessScale;
+    sunLight.intensity = (0.015 + daylight * 2.45) * brightnessScale;
+    // A stronger sky contribution lifts shadowed terrain without washing out textures.
+    skyFill.intensity = (0.62 + daylight * 1.05) * brightnessScale;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
