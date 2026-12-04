@@ -33,3 +33,8 @@ This creates `dist/PicoCraft-Companion` and includes the local mod examples unde
 See `mods/README.md` for the versioned PicoCraft Mod API. Mods must be loaded before creating a world. The API currently supports custom coloured blocks and an `onWorldReady` callback. Multiplayer mod synchronisation is not implemented; players need compatible local mods.
 
 The build deliberately excludes `three/three.module.js`, the legacy WebGL bundle. The active renderer imports `three.webgpu.js`, which uses the core and TSL modules.
+
+
+## Resource packs
+
+See `resource-packs/README.md` for the PicoCraft 16×16 texture pack format. Resource packs are selected from a folder in the in-game Settings screen.
