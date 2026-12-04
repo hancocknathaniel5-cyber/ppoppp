@@ -1688,6 +1688,16 @@ body[data-theme="sunset"] {
 @media(max-width:850px){.home-content-grid{grid-template-columns:1fr}.home-content-heading{flex-direction:column}.home-local-pill{align-self:flex-start}}
 @media(max-width:560px){.home-content-manager{padding:17px}.home-mod-toggle em{display:none}.home-content-heading h2{font-size:22px}#pc-engine-ui .pc-status{max-width:96vw;gap:7px;padding:7px 9px;font-size:10px;overflow:auto}#pc-engine-ui .pc-slot{width:36px;height:38px}#pc-engine-ui .pc-hotbar{gap:2px;padding:4px;max-width:96vw}}
 
+
+#pc-engine-ui .pc-recipe-search{width:100%;margin:7px 0 10px;padding:9px 11px;background:#172820;border:1px solid #6c866b;border-radius:8px;color:#eff8eb;font-size:12px}
+#pc-engine-ui .pc-recipe-search::placeholder{color:#93a795}
+#pc-engine-ui .pc-craft-recipe-row{width:100%;display:block;text-align:left;padding:8px 10px;margin:4px 0;background:#1a2c22;border:1px solid #47624a;border-radius:8px;color:#dce9d8;font-size:10px;line-height:1.45;cursor:pointer}
+#pc-engine-ui .pc-craft-recipe-row:hover{background:#304d35;border-color:#a1cf7e;color:#fff}
+#pc-engine-ui .pc-craft-recipe-row[hidden]{display:none}
+#pc-engine-ui .pc-offhand-slot{cursor:pointer;box-shadow:inset 0 1px #ffffff20,0 3px 8px #0005}
+#pc-engine-ui .pc-player-panel{background:linear-gradient(145deg,#2c4035,#1e2d27);border:1px solid #536a54;border-radius:12px;padding:13px}
+#pc-engine-ui .pc-player-title,#pc-engine-ui .pc-inventory-label,#pc-engine-ui .pc-hotbar-label{color:#d7e5d1;letter-spacing:1px}
+
 </style>
 </head>
 
@@ -2192,7 +2202,7 @@ body[data-theme="sunset"] {
           <strong>Resource pack</strong>
           <small>Load a PicoCraft resource-pack folder with manifest.json and 16×16 PNG or WebP block textures. Apply it while a world is running.</small>
         </div>
-        <input type="file" id="resourcePackInput" webkitdirectory directory multiple accept="image/png,image/webp,application/json">
+        <input type="file" id="resourcePackInput" webkitdirectory directory multiple accept="image/png,image/webp,image/svg+xml,application/json">
       </div>
 
       <div class="setting">
