@@ -417,9 +417,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const sunZ = -Math.sin(sunAngle * 0.72);
     const sunDistance = 78;
     sunLight.position.set(
-      cam.x + sunX * 28,
-      cam.y + Math.max(8, sunHeight * 42),
-      cam.z + sunZ * 22
+      cam.x + sunX * 30,
+      cam.y + Math.max(4, sunHeight * 11),
+      cam.z + sunZ * 34
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     // Keep the larger, unlit sun disc easy to see and slightly higher in the sky.
