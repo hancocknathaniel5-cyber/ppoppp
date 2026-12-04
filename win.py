@@ -233,7 +233,7 @@ def process_message(pid, data):
         if t == "hello":
             info["name"] = safe_name(data.get("n"))
             info["skin"] = safe_skin(data.get("skin"))
-            ws_send(info["sock"], {"t": "hi", "id": pid, "version": "4.5.0-stability-hotfix1", "skin": info["skin"]}, info["send_lock"])
+            ws_send(info["sock"], {"t": "hi", "id": pid, "version": "4.7.0-webgpu-preview", "skin": info["skin"]}, info["send_lock"])
             # A player may change style while already connected. Refresh the
             # roster and avatar state so other clients see the new palette.
             active_room = rooms.get(info.get("room")) if info.get("room") else None
@@ -713,7 +713,7 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/status":
             with lock:
                 body = json.dumps({"online": True, "players": len(clients), "rooms": len(rooms),
-                                   "game": "PicoCraft", "version": "4.5.0-stability-hotfix1",
+                                   "game": "PicoCraft", "version": "4.7.0-webgpu-preview",
                                    "api_version": 3, "protocol": "picocraft-realtime-3",
                                    "max_players": MAX_CLIENTS, "room_limit": ROOM_LIMIT,
                                    "max_world_edits": MAX_WORLD_EDITS, "max_block_id": 130, "min_world_y": -100, "max_world_y": 60,
@@ -815,7 +815,7 @@ def configure_tls(server):
 
 
 if __name__ == "__main__":
-    print("PicoCraft Windows Host v4.7 WebGPU migration prep")
+    print("PicoCraft Windows Host v4.7.0 WebGPU preview")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
     server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
     server.daemon_threads = True
