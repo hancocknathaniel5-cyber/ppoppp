@@ -398,21 +398,21 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const sunDistance = 78;
     sunLight.position.set(
       cam.x + sunX * sunDistance,
-      cam.y + sunHeight * 0.42 * sunDistance,
+      cam.y + sunHeight * 0.30 * sunDistance,
       cam.z + sunZ * sunDistance * 0.72
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     sunOrb.position.set(
       cam.x + sunX * 105,
-      cam.y + sunHeight * 0.30 * 105,
+      cam.y + sunHeight * 0.20 * 105,
       cam.z + sunZ * 105 * 0.72
     );
     sunOrb.visible = sunHeight > 0.015;
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
       frame.brightnessMode === 'balanced' ? 0.94 : 1;
     // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
-    sunLight.intensity = (0.18 + daylight * 3.15) * brightnessScale;
-    skyFill.intensity = (1.35 + daylight * 1.15) * brightnessScale;
+    sunLight.intensity = (0.04 + daylight * 3.10) * brightnessScale;
+    skyFill.intensity = (0.48 + daylight * 1.45) * brightnessScale;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
