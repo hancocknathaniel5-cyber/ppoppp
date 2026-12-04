@@ -162,7 +162,7 @@
   let nextModBlockId = 200;
   let modRegistryLocked = false;
   function normalizeModColor(value) {
-    if (Array.isArray(value) && value.length >= 3) return value.slice(0,3).map(v => clamp(Number(v) > 1 ? Number(v)/255 : Number(v),0,1));
+    if (Array.isArray(value) && value.length >= 3) return value.slice(0,3).map(v => { const n=Number(v); return Number.isFinite(n) ? clamp(n > 1 ? n/255 : n,0,1) : 0.62; });
     if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255);
     return [0.62,0.62,0.66];
   }
