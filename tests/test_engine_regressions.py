@@ -1,4 +1,5 @@
 import pathlib
+import json
 import re
 import unittest
 
@@ -321,7 +322,30 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_player_style_updates_local_and_remote_avatar_palettes(self):
         self.assertIn("playerSkin: getPlayerSkin()", PAGE)
         self.assertIn("options.playerSkin || 'classic'", ENGINE)
-        self.assertIn("const palettes = {", ENGINE)
+        self.assertIn("const palette = {", RENDERER)
+        self.assertIn("setPlayerActorLayer('local'", ENGINE)
+        self.assertIn("setPlayerActorLayer('remote'", ENGINE)
+
+    def test_blockbench_tools_are_loaded_as_real_cube_models(self):
+        model_data = json.loads((ROOT / "assets" / "models" / "blockbench-tools.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(model_data["models"]), {"sword", "pickaxe", "axe", "shovel"})
+        self.assertEqual(len(model_data["models"]["pickaxe"]), 6)
+        self.assertEqual(len(model_data["models"]["shovel"]), 8)
+        self.assertIn("buildBlockbenchTool(kind, id, group, materialOverride)", RENDERER)
+        self.assertIn("blockbench-tools.json", RENDERER)
+
+    def test_blockbench_player_rig_is_used_for_local_and_remote_players(self):
+        rig = json.loads((ROOT / "assets" / "models" / "player-rig.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rig["parts"]), 6)
+        self.assertIn("function setPlayerActorLayer(", RENDERER)
+        self.assertIn("setPlayerActorLayer('local'", ENGINE)
+        self.assertIn("setPlayerActorLayer('remote'", ENGINE)
+
+    def test_model_assets_are_included_in_companion_and_preview_packages(self):
+        builder = (ROOT / "tools" / "build_companion.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
+        self.assertIn('shutil.copytree(assets_source, OUT / "assets")', builder)
+        self.assertIn("assets/models", workflow)
 
     def test_lush_caves_scan_real_cave_floor_and_ceiling_cells(self):
         self.assertIn("const minCaveY = WORLD_MIN_Y + 10;", ENGINE)
