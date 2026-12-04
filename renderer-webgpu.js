@@ -5,7 +5,6 @@
  */
 import * as THREE from './three/three.webgpu.js';
 import * as CORE from './three/three.core.js';
-import * as TSL from './three/three.tsl.js';
 
 function makeGeometry(positions, colors, uvs, dynamic = false) {
   if (!positions || positions.length < 9) return null;
@@ -173,68 +172,34 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // Terrain uses Three.js' native NodeMaterial texture/vertex-colour path.
   // This avoids a hand-built fragment-colour shader and lets the WebGPU
   // lighting model handle sunlight and shadows exactly once.
-  const waterTime = TSL.uniform(0);
-  const waveStrength = TSL.uniform(0.006);
-  const shimmer = TSL.uniform(1);
-  const waterTint = TSL.uniform(1);
   const solidMaterial = new THREE.MeshLambertNodeMaterial({
     map: atlas,
     side: THREE.DoubleSide,
     vertexColors: true
   });
 
-  // Water is deliberately not sampled from the block atlas. A smooth procedural
-  // blue-green surface avoids the old pixelated water-block tile entirely.
-  const waterMaterial = new THREE.MeshBasicNodeMaterial({
+  // Native Three.js Phong material gives the blue water a real specular
+  // highlight from the moving sun without a hand-written fragment shader.
+  const waterMaterial = new THREE.MeshPhongNodeMaterial({
+    color: 0x145f96,
+    specular: 0xa6ddff,
+    shininess: 92,
     transparent: true,
     opacity: 0.72,
     depthWrite: false,
-    side: THREE.DoubleSide
+    side: THREE.DoubleSide,
+    vertexColors: true
   });
-  const waterVertexTint = TSL.attribute('color', 'vec3');
-  const waterWaveA = TSL.sin(
-    TSL.positionLocal.x.mul(1.7).add(TSL.positionLocal.z.mul(1.15)).add(waterTime.mul(1.25))
-  );
-  const waterWaveB = TSL.sin(
-    TSL.positionLocal.x.mul(-0.85).add(TSL.positionLocal.z.mul(2.05)).sub(waterTime.mul(0.82))
-  );
-  // Keep the body of the water a rich, readable blue. Narrow moving
-  // highlights add a restrained reflective shimmer without turning the
-  // whole surface pale or giving it a metallic/plastic appearance.
-  const waterPattern = waterWaveA.mul(0.018).add(waterWaveB.mul(0.012)).add(1);
-  const waterBaseColor = TSL.mix(
-    TSL.vec3(0.012, 0.16, 0.34),
-    TSL.vec3(0.025, 0.31, 0.53),
-    waterWaveA.mul(0.5).add(0.5).mul(0.42)
-  );
-  const waterHighlightA = waterWaveA.mul(0.5).add(0.5).pow(10);
-  const waterHighlightB = waterWaveB.mul(0.5).add(0.5).pow(14);
-  const waterReflection = waterHighlightA.mul(0.11).add(waterHighlightB.mul(0.075))
-    .mul(shimmer).mul(waterTint);
-  const waterReflectedColor = TSL.mix(
-    waterBaseColor,
-    TSL.vec3(0.52, 0.78, 0.96),
-    waterReflection
-  );
-  waterMaterial.colorNode = waterReflectedColor.mul(waterVertexTint).mul(waterPattern);
-  waterMaterial.positionNode = TSL.positionLocal.add(TSL.vec3(
-    0,
-    waterWaveA.mul(0.018).add(waterWaveB.mul(0.012)).mul(waveStrength.div(0.022)),
-    0
-  ));
 
-  const actorMaterial = new THREE.MeshBasicNodeMaterial();
-  actorMaterial.colorNode = TSL.attribute('color', 'vec3');
+  const actorMaterial = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
 
-  const animalTextureNode = TSL.texture(animalAtlas, TSL.uv());
   const animalMaterial = new THREE.MeshBasicNodeMaterial({
+    map: animalAtlas,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     alphaTest: 0.02
   });
-  animalMaterial.colorNode = animalTextureNode.rgb;
-  animalMaterial.opacityNode = animalTextureNode.a;
 
   const crackMaterial = new THREE.LineBasicNodeMaterial({ color: 0x171717 });
   const chunkGroup = new THREE.Group();
@@ -372,10 +337,16 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function updateShaderState(frame) {
-    waterTime.value = Number(frame.shaderTime) || 0;
-    waveStrength.value = effects.waterWaves ? 0.006 : 0;
-    shimmer.value = effects.waterShimmer ? 1 : 0;
-    waterTint.value = effects.waterTint ? 1 : 0;
+    const time = Number(frame.shaderTime) || 0;
+    waterMaterial.color.setHex(effects.waterTint ? 0x145f96 : 0x254c68);
+    waterMaterial.opacity = effects.waterTint ? 0.72 : 0.58;
+    waterMaterial.shininess = effects.waterShimmer
+      ? 82 + (effects.waterWaves ? Math.sin(time * 1.7) * 13 : 0)
+      : 12;
+    waterMaterial.specular.setHex(effects.waterShimmer ? 0xa6ddff : 0x416781);
+    sunLight.color.setHex(effects.warmLighting ? 0xfff0d7 : 0xfff8ec);
+    solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
+    solidMaterial.dithering = effects.terrainDither;
   }
 
   function renderFrame(frame = {}) {
