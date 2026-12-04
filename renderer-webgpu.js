@@ -406,13 +406,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   } catch (error) {
     console.warn('PicoCraft Blockbench tool models could not be loaded; using fallback view models.', error);
   }
-  function blockbenchToolMaterial(id, kind, elementIndex) {
+  function blockbenchToolMaterial(id, kind, elementIndex, materialOverride = '') {
     const woodPart = kind === 'sword' ? elementIndex < 2 :
       kind === 'pickaxe' || kind === 'axe' ? elementIndex === 0 :
       kind === 'shovel' ? elementIndex < 4 : false;
     if (woodPart) return heldDarkMaterial;
-    let variant = 'wood';
-    if ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63)) {
+    let variant = ['wood','stone','iron','gold','diamond'].includes(String(materialOverride).toLowerCase()) ? String(materialOverride).toLowerCase() : 'wood';
+    if (variant === 'wood' && ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63)) {
       variant = id === 20 || id === 26 || id === 59 || id === 62 ? 'stone' : 'iron';
     }
     const colors = {
@@ -428,7 +428,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
     return toolVariantMaterials.get(key);
   }
-  function buildBlockbenchTool(kind, id, parent) {
+  function buildBlockbenchTool(kind, id, parent, materialOverride = '') {
     const definition = blockbenchToolModels && blockbenchToolModels[kind];
     if (!definition || !definition.length) return false;
     for (let index = 0; index < definition.length; index++) {
@@ -441,7 +441,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const rotation = part.rotation || [0,0,0];
       pivot.rotation.set(rotation[0]*Math.PI/180, rotation[1]*Math.PI/180, rotation[2]*Math.PI/180);
       const geometry = new THREE.BoxGeometry(Math.max(.012,size[0]), Math.max(.012,size[1]), Math.max(.012,size[2]));
-      const mesh = new THREE.Mesh(geometry, blockbenchToolMaterial(id, kind, index));
+      const mesh = new THREE.Mesh(geometry, blockbenchToolMaterial(id, kind, index, materialOverride));
       mesh.position.set(center[0]-origin[0]/16, center[1]-origin[1]/16, center[2]-origin[2]/16);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
@@ -497,7 +497,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
     if(group.parent)group.parent.remove(group);
   }
-  function buildHeldItem(id,parent) {
+  function buildHeldItem(id,parent,materialOverride = '') {
     if(!id)return null;
     const group=new THREE.Group();parent.add(group);
     const tool=(id>=19&&id<=21)||(id>=25&&id<=27)||(id>=58&&id<=63);
@@ -513,7 +513,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
     if(tool){
       const kind = sword ? 'sword' : pick ? 'pickaxe' : axe ? 'axe' : 'shovel';
-      if (!buildBlockbenchTool(kind, id, group)) {
+      if (!buildBlockbenchTool(kind, id, group, materialOverride)) {
         makeHeldBox(18,[.045,.43,.045],[0,-.13,0],group,[0,0,-.62]);
         if(sword) {
           makeHeldBox(id,[.085,.34,.055],[0,.17,-.015],group,[0,0,-.18]);
@@ -552,10 +552,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const mainId=Number(held.mainId)||0,offId=Number(held.offhandId)||0;
     // The left arm is part of the offhand and should not appear when empty.
     offHand.visible = offId > 0;
-    if(mainHeldGroup && mainHeldGroup.userData.itemId!==mainId){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
-    if(offHeldGroup && offHeldGroup.userData.itemId!==offId){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
-    if(mainId&&!mainHeldGroup){mainHeldGroup=buildHeldItem(mainId,mainHand);mainHeldGroup.userData.itemId=mainId;}
-    if(offId&&!offHeldGroup){offHeldGroup=buildHeldItem(offId,offHand);offHeldGroup.userData.itemId=offId;}
+        const mainMaterial=String(held.mainMaterial||'').toLowerCase();
+    const offMaterial=String(held.offhandMaterial||'').toLowerCase();
+    if(mainHeldGroup && (mainHeldGroup.userData.itemId!==mainId || mainHeldGroup.userData.materialKey!==mainMaterial)){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
+    if(offHeldGroup && (offHeldGroup.userData.itemId!==offId || offHeldGroup.userData.materialKey!==offMaterial)){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
+    if(mainId&&!mainHeldGroup){mainHeldGroup=buildHeldItem(mainId,mainHand,mainMaterial);mainHeldGroup.userData.itemId=mainId;mainHeldGroup.userData.materialKey=mainMaterial;}
+    if(offId&&!offHeldGroup){offHeldGroup=buildHeldItem(offId,offHand,offMaterial);offHeldGroup.userData.itemId=offId;offHeldGroup.userData.materialKey=offMaterial;}
     if(!mainId&&mainHeldGroup){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
     if(!offId&&offHeldGroup){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
     const action=String(held.action||'idle'),progress=Math.max(0,Math.min(1,Number(held.actionProgress)||0));
@@ -943,6 +945,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     heldSleeveMaterial.dispose();
     heldDarkMaterial.dispose();
     for (const material of heldMaterials.values()) material.dispose();
+    for (const material of toolVariantMaterials.values()) material.dispose();
     viewModelRoot.traverse(object => { if (object.geometry) object.geometry.dispose(); });
     camera.remove(viewModelRoot);
     scene.remove(cloudRoot);
