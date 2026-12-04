@@ -2136,8 +2136,9 @@
                   const lowerB = [centerX + Math.cos(a1) * lower.r, lower.y, centerZ + Math.sin(a1) * lower.r];
                   const upperB = [centerX + Math.cos(a1) * upper.r, upper.y, centerZ + Math.sin(a1) * upper.r];
                   const upperA = [centerX + Math.cos(a0) * upper.r, upper.y, centerZ + Math.sin(a0) * upper.r];
+                  // Reverse the ring order so computed normals face outwards.
                   appendQuad(positions, colors, uvs,
-                    [lowerA, lowerB, upperB, upperA], dripUV, dripShade);
+                    [lowerB, lowerA, upperA, upperB], dripUV, dripShade);
                 }
               }
               continue;
