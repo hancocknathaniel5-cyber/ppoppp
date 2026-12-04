@@ -411,7 +411,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     sunOrb.position.set(
       cam.x + sunX * 105,
-      cam.y + sunHeight * 0.20 * 105,
+      cam.y + sunHeight * 0.62 * 105,
       cam.z + sunZ * 105 * 0.72
     );
     sunOrb.visible = sunHeight > 0.015;
