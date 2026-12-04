@@ -1184,7 +1184,7 @@
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
     let fieldOfView = clamp(Number(options.fieldOfView) || 70, 60, 100);
     let fogMode = ['off', 'light', 'balanced', 'dense'].includes(options.fogMode) ? options.fogMode : 'balanced';
-    let textureFilter = ['pixel', 'smooth', 'enhanced'].includes(options.textureFilter) ? options.textureFilter : 'enhanced';
+    let textureFilter = 'pixel';
     let brightnessMode = ['adaptive', 'balanced', 'darker'].includes(options.brightnessMode) ? options.brightnessMode : 'adaptive';
     let colorProfile = ['natural', 'muted', 'vibrant'].includes(options.colorProfile) ? options.colorProfile : 'natural';
     let renderScale = clamp(Number(options.renderScale) || 100, 65, 115) / 100;
@@ -7361,9 +7361,9 @@
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
         if (['off', 'light', 'balanced', 'dense'].includes(nextSettings.fogMode)) fogMode = nextSettings.fogMode;
-        if (['pixel', 'smooth', 'enhanced'].includes(nextSettings.textureFilter)) {
-          textureFilter = nextSettings.textureFilter;
-          applyBlockTextureFilter(textureFilter);
+        if (nextSettings.textureFilter === 'pixel') {
+          textureFilter = 'pixel';
+          applyBlockTextureFilter('pixel');
         }
         if (['adaptive', 'balanced', 'darker'].includes(nextSettings.brightnessMode)) brightnessMode = nextSettings.brightnessMode;
         if (['natural', 'muted', 'vibrant'].includes(nextSettings.colorProfile)) colorProfile = nextSettings.colorProfile;
