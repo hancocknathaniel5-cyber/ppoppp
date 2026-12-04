@@ -1,47 +1,41 @@
-# PicoCraft Resource Packs — format v1
+# PicoCraft Resource Packs
 
-PicoCraft block textures are **16×16 pixels**. A resource pack is a folder containing a manifest and PNG or WebP textures.
+Resource packs replace atlas tiles. Select one from **Home → Content Loadout** before creating a world, or use the custom folder picker.
 
-## Folder layout
+## Built-in packs
 
-```text
-MyResourcePack/
+- `lush` — richer woodland greens and warmer earth textures
+- `sunlit` — brighter grass, sand and timber colours
+- `deepstone` — cooler, darker stone and forest palette
+
+Each pack includes original 16×16 SVG pixel-art tiles for grass, dirt, stone, log, leaves, sand, planks and cobblestone. The game rasterizes these as atlas tiles before the world is generated.
+
+## Custom pack format
+
+A folder needs a `manifest.json` and texture files:
+
+```
+MyPack/
   manifest.json
   textures/
-    grass.png
-    dirt.png
-    stone.png
+    grass.svg
+    dirt.svg
+    stone.svg
 ```
 
-## manifest.json
+Example manifest:
 
 ```json
 {
   "format": "picocraft-resource-pack",
   "version": 1,
-  "name": "My First Pack",
+  "name": "My Pack",
   "textures": {
-    "1": "textures/grass.png",
-    "2": "textures/dirt.png",
-    "3": "textures/stone.png"
+    "1": "textures/grass.svg",
+    "2": "textures/dirt.svg",
+    "3": "textures/stone.svg"
   }
 }
 ```
 
-The keys are PicoCraft block texture IDs. The values are paths relative to the pack folder. Add more entries to replace more block textures; omitted IDs keep their built-in textures.
-
-## Install
-
-1. Start a world in PicoCraft.
-2. Open Settings while in the world.
-3. Find **Resource pack** and select the pack folder.
-4. PicoCraft reads manifest.json and applies the matching textures immediately.
-
-The loader accepts PNG and WebP files, scales them to 16×16 with pixel-art sampling, and builds padded atlas tiles to prevent neighbouring textures bleeding into each other. Keep each texture small; files larger than 2 MB are ignored.
-
-## Notes
-
-- This is PicoCraft's own simple resource-pack format, not a direct Minecraft Java/Bedrock ZIP pack importer.
-- The current pack format replaces block atlas textures only. It does not yet replace sounds, UI, entity skins, models or shaders.
-- Resource packs are applied to the current running world. Select the pack again after starting another game session.
-- For multiplayer, every player must install the same pack locally. The server does not distribute pack files.
+Supported textures are PNG, WebP and SVG. Block texture IDs use the PicoCraft block catalogue. Textures are normalized to 16×16 and padded for atlas mipmaps. Resource packs replace block textures only; they do not execute scripts or change block behaviour. A pack is selected for each new world from the start menu.
