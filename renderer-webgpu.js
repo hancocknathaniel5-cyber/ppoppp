@@ -397,12 +397,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const heldMaterials = new Map();
   const toolVariantMaterials = new Map();
   let blockbenchToolModels = null;
+  let blockbenchPlayerRig = null;
   try {
     const modelResponse = await fetch(new URL('./assets/models/blockbench-tools.json', import.meta.url));
     if (modelResponse.ok) {
       const modelData = await modelResponse.json();
       blockbenchToolModels = modelData && modelData.models ? modelData.models : null;
     }
+    const rigResponse = await fetch(new URL('./assets/models/player-rig.json', import.meta.url));
+    if (rigResponse.ok) blockbenchPlayerRig = await rigResponse.json();
   } catch (error) {
     console.warn('PicoCraft Blockbench tool models could not be loaded; using fallback view models.', error);
   }
@@ -489,13 +492,32 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     makeHeldBox(0,[.18,.16,.18],[sign*.39,-.20,-.43],arm,[0,0,0],heldSkinMaterial);
     return arm;
   }
+  const playerSkinTexture = new THREE.TextureLoader().load(new URL('./assets/models/player-skin.svg', import.meta.url).href);
+  playerSkinTexture.magFilter = THREE.NearestFilter;
+  playerSkinTexture.minFilter = THREE.NearestFilter;
+  playerSkinTexture.colorSpace = THREE.SRGBColorSpace;
   const playerActorLayers = new Map();
-  function makePlayerPart(parent, bounds, pivotUnits, material) {
+  function makePlayerPart(parent, bounds, pivotUnits, material, faceUV = null) {
     const pivot = new THREE.Group();
     pivot.position.set(pivotUnits[0]/19, pivotUnits[1]/19, pivotUnits[2]/19);
     const size = [(bounds[3]-bounds[0])/19,(bounds[4]-bounds[1])/19,(bounds[5]-bounds[2])/19];
     const center = [(bounds[0]+bounds[3])/38,(bounds[1]+bounds[4])/38,(bounds[2]+bounds[5])/38];
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    const geometry = new THREE.BoxGeometry(...size);
+    if (faceUV) {
+      const uv = geometry.getAttribute('uv');
+      const faceOrder = ['east','west','up','down','south','north'];
+      for (let faceIndex=0; faceIndex<6; faceIndex++) {
+        const rect = faceUV[faceOrder[faceIndex]];
+        if (!rect) continue;
+        const [u0,v0,u1,v1] = rect;
+        for (let vertex=0; vertex<6; vertex++) {
+          const index=faceIndex*6+vertex, u=uv.getX(index), v=uv.getY(index);
+          uv.setXY(index,(u0+u*(u1-u0))/64,1-(v0+(1-v)*(v1-v0))/64);
+        }
+      }
+      uv.needsUpdate=true;
+    }
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(center[0]-pivotUnits[0]/19,center[1]-pivotUnits[1]/19,center[2]-pivotUnits[2]/19);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -517,26 +539,33 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       monochrome:{skin:0xb8b8b8,shirt:0x55595e,pants:0x35383c,hair:0x202124}
     };
     const selected = palette[String(actor.skin||'classic')] || palette.classic;
-    const skin = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.skinColor,selected.skin),roughness:.94});
-    const shirt = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.shirtColor,selected.shirt),roughness:.96});
-    const pants = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.pantsColor,selected.pants),roughness:.96});
+    const skin = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.skinColor,selected.skin),roughness:.94});
+    const shirt = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.shirtColor,selected.shirt),roughness:.96});
+    const pants = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.pantsColor,selected.pants),roughness:.96});
     const hair = new THREE.MeshStandardNodeMaterial({color:selected.hair,roughness:.98});
     const detail = new THREE.MeshStandardNodeMaterial({color:0x25201d,roughness:.9});
+    const parts = blockbenchPlayerRig && Array.isArray(blockbenchPlayerRig.parts) ? blockbenchPlayerRig.parts : [];
+    const getPart = name => parts.find(part=>part.name===name);
+    const addPart = (name, fallbackBounds, fallbackPivot, material) => {
+      const part=getPart(name);
+      return part
+        ? makePlayerPart(group,[...part.from,...part.to],part.pivot,material,part.faces)
+        : makePlayerPart(group,fallbackBounds,fallbackPivot,material);
+    };
     const rig = {
-      leftLeg:makePlayerPart(group,[-2,0,-5,3,14,0],[0,0,-4],pants),
-      rightLeg:makePlayerPart(group,[-2,0,0,3,14,5],[0,0,2],pants),
-      torso:makePlayerPart(group,[-2,14,-5,3,28,5],[0,14,-4],shirt),
-      leftArm:makePlayerPart(group,[-2,14,-10,3,28,-5],[0,14,-9],shirt),
-      rightArm:makePlayerPart(group,[-2,14,5,3,28,10],[0,14,6],shirt),
-      head:makePlayerPart(group,[-5,28,-5,6,38,5],[0,28,-4],skin)
+      leftLeg:addPart('right_leg',[-2,0,-5,3,14,0],[0,0,-4],pants),
+      rightLeg:addPart('left_leg',[-2,0,0,3,14,5],[0,0,2],pants),
+      torso:addPart('torso',[-2,14,-5,3,28,5],[0,14,-4],shirt),
+      leftArm:addPart('right_arm',[-2,14,-10,3,28,-5],[0,14,-9],shirt),
+      rightArm:addPart('left_arm',[-2,14,5,3,28,10],[0,14,6],shirt),
+      head:addPart('head',[-5,28,-5,6,38,5],[0,28,-4],skin)
     };
     makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
-    // Small face details are placed on the model's negative-Z/front face.
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(.07,.055,.025),detail);
-    eyeL.position.set(-.12,1.76,-.285); group.add(eyeL);
-    const eyeR = eyeL.clone(); eyeR.position.x=.12; group.add(eyeR);
+    const bootMaterial = new THREE.MeshStandardNodeMaterial({color:0x28231f,roughness:.98});
+    makePlayerPart(group,[-2,0,-5,3,3,0],[0,0,-4],bootMaterial);
+    makePlayerPart(group,[-2,0,0,3,3,5],[0,0,2],bootMaterial);
     group.userData.rig=rig;
-    group.userData.materials=[skin,shirt,pants,hair,detail];
+    group.userData.materials=[skin,shirt,pants,hair,detail,bootMaterial];
     group.userData.skinKey=String(actor.skin||'classic');
     return group;
   }
