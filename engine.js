@@ -1,5 +1,5 @@
 /*
- * PicoCraft strict WebGPU voxel engine (Three.js r187 + TSL)
+ * PicoCraft strict WebGPU voxel engine (Three.js r187 native materials)
  * A dependency-free voxel engine designed to pair with the PicoCraft menu.
  * Public API: window.PicoCraft.create({ canvas, seed, mode })
  */
