@@ -2034,13 +2034,27 @@
       for (const mod of registeredMods.values()) {
         if (!activeModIds.has(mod.id)) continue;
         for (const feature of mod.worldFeatures) {
-          if (feature.type!=='surface') continue;
           for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
             const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
-            if (top<feature.minY || top>feature.maxY || (feature.biomes.length && !feature.biomes.includes(biome))) continue;
-            if (hash2(wx,wz,seed^feature.blockId*131^0x71a1) > feature.chance) continue;
-            const below=chunk.blocks[chunkIndex(lx,top,lz)];
-            if (below && BLOCKS[below] && BLOCKS[below].solid && !isWaterBiome(biome)) putLocalGenerated(chunk,wx,top+1,wz,feature.blockId);
+            if (feature.biomes.length && !feature.biomes.includes(biome)) continue;
+            if (feature.type==='surface') {
+              if (top<feature.minY || top>feature.maxY || isWaterBiome(biome)) continue;
+              if (hash2(wx,wz,seed^feature.blockId*131^0x71a1) > feature.chance) continue;
+              const below=chunk.blocks[chunkIndex(lx,top,lz)];
+              if (below && BLOCKS[below] && BLOCKS[below].solid) putLocalGenerated(chunk,wx,top+1,wz,feature.blockId);
+            } else {
+              const y0=Math.max(feature.minY,WORLD_MIN_Y+2,top-18);
+              const y1=Math.min(feature.maxY,top-3);
+              for(let wy=y0;wy<=y1;wy++) {
+                const index=chunkIndex(lx,wy,lz);
+                const below=chunk.blocks[chunkIndex(lx,wy-1,lz)];
+                if(chunk.blocks[index]!==0 || !below || !BLOCKS[below] || !BLOCKS[below].solid) continue;
+                if(!isCaveVoxel(wx,wy,wz,top)) continue;
+                if(hash3(wx,wy,wz,seed^feature.blockId*193^0x71a2)>feature.chance) continue;
+                putLocalGenerated(chunk,wx,wy,wz,feature.blockId);
+                break;
+              }
+            }
           }
         }
       }
