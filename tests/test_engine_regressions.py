@@ -375,11 +375,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
     def test_player_walk_animation_swings_limbs_side_to_side(self):
-        self.assertIn("rig.leftLeg.rotation.z=stride", RENDERER)
-        self.assertIn("rig.rightLeg.rotation.z=-stride", RENDERER)
-        self.assertIn("rig.leftArm.rotation.z=armSwing", RENDERER)
-        self.assertIn("rig.rightArm.rotation.z=-armSwing", RENDERER)
-        self.assertIn("rig.leftLeg.rotation.x=0", RENDERER)
+        self.assertIn("rig.leftLeg.rotation.x=stride", RENDERER)
+        self.assertIn("rig.rightLeg.rotation.x=-stride", RENDERER)
+        self.assertIn("rig.leftArm.rotation.x=armSwing", RENDERER)
+        self.assertIn("rig.rightArm.rotation.x=-armSwing", RENDERER)
+        self.assertIn("rig.leftLeg.rotation.z=0", RENDERER)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
         for block_id in [145,146,147,148,149]:
@@ -405,6 +405,32 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("new CORE.OctahedronGeometry", RENDERER)
         self.assertIn("buildHeldItem(id,heldRoot,materialName,!!isBlock)", RENDERER)
         self.assertIn("mainIsBlock", ENGINE)
+
+
+    def test_sticks_are_inventory_items_not_placeable_blocks(self):
+        stick = re.search(r"18: \{ name: 'Stick'[^\n]*\}", ENGINE)
+        self.assertIsNotNone(stick)
+        self.assertIn("!selectedDefinition.solid && !selectedDefinition.placeable", ENGINE)
+        self.assertIn("harvestBlockId === 18", ENGINE)
+        self.assertIn("function dropSelectedItem", ENGINE)
+
+    def test_cherry_petals_are_surface_decorations_above_grass(self):
+        self.assertNotIn("biome === 'cherry' && hash2(x,z,seed ^ 0x81d0)", ENGINE)
+        self.assertIn("plant=roll>0.975?143:129", ENGINE)
+        self.assertIn("const petalUV=blockUV(id),py=y+0.018", ENGINE)
+        self.assertIn("id !== 129", ENGINE)
+
+    def test_tree_generation_has_deterministic_species_and_shape_variants(self):
+        self.assertIn("const variant = Math.floor(hash2(x,z,seed ^ 0x5ca7)*3)", ENGINE)
+        self.assertIn("if(conifer)", ENGINE)
+        self.assertIn("else if(biome==='cherry')", ENGINE)
+        self.assertIn("else if(biome==='jungle')", ENGINE)
+        self.assertIn("else if(biome==='savanna')", ENGINE)
+
+    def test_local_avatar_walk_cycle_uses_distance_not_held_keys(self):
+        self.assertIn("let localAvatarWalkPhase = 0", ENGINE)
+        self.assertIn("movedDistance * 10.5", ENGINE)
+        self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
 
 
 if __name__ == "__main__":
