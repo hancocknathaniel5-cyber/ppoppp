@@ -959,6 +959,11 @@
     // considered each frame. It never creates extra world entities or Pico work.
     const lightSourcesByChunk = new Map();
     const MAX_LOCAL_LIGHTS = 8;
+    let localLightCache = [];
+    let localLightCacheDirty = true;
+    let localLightCacheFrame = -100;
+    let lastLightScanX = NaN;
+    let lastLightScanZ = NaN;
     function isLocalLightBlock(id) {
       return id === 12 || id === 93 || id === 102 || id === 114 || id === 124;
     }
@@ -973,8 +978,10 @@
           lightSourcesByChunk.set(chunkKey, bucket);
         }
         bucket.set(cellKey, { x, y, z, id });
+        localLightCacheDirty = true;
       } else if (bucket) {
         bucket.delete(cellKey);
+        localLightCacheDirty = true;
         if (!bucket.size) lightSourcesByChunk.delete(chunkKey);
       }
     }
@@ -2322,6 +2329,7 @@
             // Generated lights are rebuilt with their chunk; saved placed lights
             // are re-indexed when that chunk is generated again.
             lightSourcesByChunk.delete(key);
+            localLightCacheDirty = true;
           }
         }
       }
@@ -4605,6 +4613,18 @@
     }
 
     function getNearbyLocalLights() {
+      const moved = !Number.isFinite(lastLightScanX) ||
+        (player.x - lastLightScanX) * (player.x - lastLightScanX) +
+        (player.z - lastLightScanZ) * (player.z - lastLightScanZ) >= 4;
+      // Light source discovery is throttled to every six frames unless the
+      // player moves or a block edit changes the local light index.
+      if (!localLightCacheDirty && !moved && frameCounter - localLightCacheFrame < 6) {
+        return localLightCache;
+      }
+      lastLightScanX = player.x;
+      lastLightScanZ = player.z;
+      localLightCacheFrame = frameCounter;
+      localLightCacheDirty = false;
       const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
       const nearby = [];
@@ -4642,7 +4662,9 @@
         }
       }
       nearby.sort((a, b) => a.distanceSq - b.distanceSq);
-      return nearby.slice(0, MAX_LOCAL_LIGHTS).map(({ distanceSq, ...light }) => light);
+      localLightCache = nearby.slice(0, MAX_LOCAL_LIGHTS)
+        .map(({ distanceSq, ...light }) => light);
+      return localLightCache;
     }
 
     function renderWorldLightDecorations(localLights) {
