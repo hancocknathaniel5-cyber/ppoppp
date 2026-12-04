@@ -140,7 +140,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   terrainGraded = terrainGraded.add(ditherNoise).mul(exposure);
 
   const solidMaterial = new THREE.MeshBasicNodeMaterial({
-    side: THREE.FrontSide,
+    // The previous renderer disabled face culling; keep both sides visible.
+    side: THREE.DoubleSide,
     vertexColors: false
   });
   solidMaterial.colorNode = terrainGraded;
