@@ -133,6 +133,9 @@
     108: { name: 'Sticky Piston', solid: true, color: [0.32, 0.55, 0.34] },
     109: { name: 'Copper Lamp', solid: true, color: [0.72, 0.43, 0.28] },
     110: { name: 'Oak Door', solid: true, color: [0.57, 0.38, 0.22] },
+    131: { name: 'Oak Door (upper)', solid: true, color: [0.57, 0.38, 0.22] },
+    132: { name: 'Oak Door (open)', solid: true, color: [0.57, 0.38, 0.22] },
+    133: { name: 'Oak Door (open upper)', solid: true, color: [0.57, 0.38, 0.22] },
     111: { name: 'Oak Stairs', solid: true, color: [0.62, 0.43, 0.25] },
     112: { name: 'Oak Slab', solid: true, color: [0.66, 0.47, 0.28] },
     113: { name: 'Powered Lever', solid: false, placeable: true, color: [0.78, 0.57, 0.30] },
@@ -337,7 +340,8 @@
       116: '#2879bd', 117: '#2879bd', 118: '#2879bd', 119: '#2879bd',
       120: '#2879bd', 121: '#2879bd', 122: '#2879bd',
       123: '#426d3a', 124: '#d6a53c', 125: '#8b6650', 126: '#a47a5e',
-      127: '#8e544c', 128: '#d98bb5', 129: '#e8a7c7', 130: '#bd622d'
+      127: '#8e544c', 128: '#d98bb5', 129: '#e8a7c7', 130: '#bd622d',
+      131: '#986b40', 132: '#986b40', 133: '#986b40'
     };
 
     const oreFlecks = {
@@ -659,7 +663,16 @@
             const r=rnd(px,py,id); if(r>0.67) rect(ox+px,oy+py,1,1,'#f2b5d3');
             else if(r<0.18) rect(ox+px,oy+py,1,1,'#b95d91');
           }
-        } else if (id === 129) {
+        } else if (id === 110 || id === 131 || id === 132 || id === 133) {
+        // Oak door planks, inset panels, cross rails and a small bright handle.
+        for (let x = 2; x < 16; x += 4) rect(ox + x, oy + 1, 1, 14, '#6d482b');
+        rect(ox + 2, oy + 2, 12, 1, '#c3945b');
+        rect(ox + 2, oy + 5, 12, 1, '#6d482b');
+        rect(ox + 3, oy + 6, 10, 3, '#b88750');
+        rect(ox + 2, oy + 10, 12, 1, '#6d482b');
+        rect(ox + 3, oy + 11, 10, 3, '#b88750');
+        rect(ox + 11, oy + 7, 2, 2, '#e5c46b');
+      } else if (id === 129) {
           rect(ox+3,oy+8,4,3,'#e98ab8'); rect(ox+8,oy+6,5,4,'#f2b4d1');
           rect(ox+6,oy+10,3,3,'#d66e9f');
         } else if (id === 130) {
@@ -1690,7 +1703,7 @@
           if (!['plains','forest','birch','savanna'].includes(villageBiome)) continue;
           const villageGround = heightAt(villageX, villageZ);
           if (villageGround < 13 || villageGround > 25) continue;
-          const houses = [[villageX-7,villageZ-4],[villageX+7,villageZ+4]];
+          const houses = [[villageX-8,villageZ-8],[villageX+8,villageZ-8],[villageX-8,villageZ+8],[villageX+8,villageZ+8]];
           for (let hi = 0; hi < houses.length; hi++) {
             const hx = houses[hi][0], hz = houses[hi][1], floorY = heightAt(hx,hz)+1;
             for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
@@ -1709,26 +1722,44 @@
               if (Math.abs(dx) + Math.abs(dz) <= 6) putLocalGenerated(chunk,hx+dx,floorY+4,hz+dz, hi===0 ? 9 : 10);
             }
             putLocalGenerated(chunk,hx,floorY+1,hz-2,17);
+            // Every hut gets a real two-block door, warm interior light and a
+            // small porch step. The upper cell is a state marker, not a second item.
+            putLocalGenerated(chunk,hx,floorY+1,hz+3,110);
+            putLocalGenerated(chunk,hx,floorY+2,hz+3,131);
+            putLocalGenerated(chunk,hx-2,floorY+1,hz-2,102);
+            putLocalGenerated(chunk,hx,floorY,hz+4,68);
           }
-          for (let step = -5; step <= 5; step++) {
-            const roadX = villageX + step;
-            putLocalGenerated(chunk,roadX,heightAt(roadX,villageZ)+1,villageZ,68);
+          // A wider cross-shaped village lane links all four homes to a central plaza.
+          for (let step = -13; step <= 13; step++) {
+            putLocalGenerated(chunk,villageX+step,heightAt(villageX+step,villageZ)+1,villageZ,68);
+            putLocalGenerated(chunk,villageX,heightAt(villageX,villageZ+step)+1,villageZ+step,68);
           }
-          putLocalGenerated(chunk,villageX,villageGround+1,villageZ,10);
+          putLocalGenerated(chunk,villageX,villageGround+1,villageZ,101);
+          putLocalGenerated(chunk,villageX+1,villageGround+1,villageZ,10);
+          putLocalGenerated(chunk,villageX-1,villageGround+1,villageZ,10);
           if (floorDiv(villageX,CHUNK_SIZE) === cx && floorDiv(villageZ,CHUNK_SIZE) === cz && !villagerVillageKeys.has(vxCell+','+vzCell)) {
             villagerVillageKeys.add(vxCell+','+vzCell);
             if (animals.length < 20) {
               const villager = createAnimal('villager', villageX + 0.5, villageZ + 0.5, villageGround + 1);
               const jobs = ['farmer', 'librarian', 'toolsmith', 'builder'];
-              villager.profession = jobs[Math.floor(hash2(vxCell, vzCell, seed ^ 0x4b774) * jobs.length)];
-              villager.tradeCooldown = 0;
-              animals.push(villager);
-              const worksite = { farmer: 100, librarian: 98, toolsmith: 34, builder: 99 }[villager.profession];
-              putLocalGenerated(chunk, villageX + 2, villageGround + 1, villageZ + 1, worksite);
-              if (villager.profession === 'farmer') {
+              const villagers = [
+                { x: villageX, z: villageZ, job: Math.floor(hash2(vxCell,vzCell,seed^0x4b774)*jobs.length) },
+                { x: villageX+2, z: villageZ+2, job: 1 },
+                { x: villageX-2, z: villageZ-2, job: 0 }
+              ];
+              for (let vi=0; vi<villagers.length && animals.length<20; vi++) {
+                const spec=villagers[vi];
+                const villager=createAnimal('villager',spec.x+0.5,spec.z+0.5,heightAt(spec.x,spec.z)+1);
+                villager.profession=jobs[spec.job];
+                villager.tradeCooldown=0;
+                animals.push(villager);
+                const worksite={farmer:100,librarian:98,toolsmith:34,builder:99}[villager.profession];
+                putLocalGenerated(chunk,spec.x+1,heightAt(spec.x,spec.z)+1,spec.z+1,worksite);
+              }
+              if (villagers[0].job === 0) {
                 for (let fx = -2; fx <= 2; fx++) {
-                  putLocalGenerated(chunk, villageX + fx, villageGround, villageZ + 7, 67);
-                  if (Math.abs(fx) < 2) putLocalGenerated(chunk, villageX + fx, villageGround + 1, villageZ + 7, 94);
+                  putLocalGenerated(chunk, villageX + fx, villageGround, villageZ + 11, 67);
+                  if (Math.abs(fx) < 2) putLocalGenerated(chunk, villageX + fx, villageGround + 1, villageZ + 11, 94);
                 }
               }
             }
@@ -2098,6 +2129,7 @@
       if (!chunk.meshBuild) {
         chunk.meshBuild = {
           positions: [], colors: [], uvs: [],
+          glassPositions: [], glassColors: [], glassUVs: [],
           waterPositions: [], waterColors: [], waterUVs: [],
           nextY: WORLD_MIN_Y,
           stale: false
@@ -2107,6 +2139,9 @@
       const positions = build.positions;
       const colors = build.colors;
       const uvs = build.uvs;
+      const glassPositions = build.glassPositions;
+      const glassColors = build.glassColors;
+      const glassUVs = build.glassUVs;
       const waterPositions = build.waterPositions;
       const waterColors = build.waterColors;
       const waterUVs = build.waterUVs;
@@ -2172,6 +2207,15 @@
 
               continue;
             }
+
+            if (id === 110 || id === 132) {
+              // Render the complete two-block door from its lower state cell.
+              // The upper cell stores the paired state and is skipped below.
+              if (id === 110) appendMeshBox(wx,y,wz,.06,0,.46,.94,2,.54,110,positions,colors,uvs);
+              else appendMeshBox(wx,y,wz,.46,0,.06,.54,2,.94,132,positions,colors,uvs);
+              continue;
+            }
+            if (id === 131 || id === 133) continue;
 
             if (id === 12) {
               // Floor torches stand upright; wall torches lean away from support.
@@ -2301,20 +2345,24 @@
               continue;
             }
 
+            const isGlass = id === 11;
+            const targetPositions = isGlass ? glassPositions : positions;
+            const targetColors = isGlass ? glassColors : colors;
+            const targetUVs = isGlass ? glassUVs : uvs;
             const tileUV = blockUV(id);
             for (let f = 0; f < FACE_DATA.length; f++) {
               const face = FACE_DATA[f];
               const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
-              if (isOpaque(neighbor) || neighbor === 87) continue;
-              const color = faceColor(id, face.s, wx, y, wz, f);
+              if (isOpaque(neighbor) || neighbor === 87 || (isGlass && neighbor === 11)) continue;
+              const color = isGlass ? [0.92, 0.98, 1.0] : faceColor(id, face.s, wx, y, wz, f);
               for (let i = 0; i < 6; i++) {
                 const corner = order[i];
                 const v = face.v[corner];
                 const uv = tileUV[corner];
                 const ao = voxelCornerAO(wx, y, wz, face, v);
-                positions.push(wx + v[0], y + v[1], wz + v[2]);
-                colors.push(color[0] * ao, color[1] * ao, color[2] * ao);
-                uvs.push(uv[0], uv[1]);
+                targetPositions.push(wx + v[0], y + v[1], wz + v[2]);
+                targetColors.push(color[0] * ao, color[1] * ao, color[2] * ao);
+                targetUVs.push(uv[0], uv[1]);
               }
             }
           }
@@ -2332,7 +2380,7 @@
         return false;
       }
 
-      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs);
       chunk.threeSynced = true;
       chunk.vertexCount = positions.length / 3;
       chunk.waterVertexCount = waterPositions.length / 3;
@@ -2844,8 +2892,15 @@
       }
       const current = getLoadedBlock(hit.x, hit.y, hit.z);
       if (!current || current !== hit.id) return;
-      if (setBlock(hit.x, hit.y, hit.z, AIR)) {
-        const drop = current === 3 ? 10 : current === 74 ? 75 : current;
+      const isDoorPart = current === 110 || current === 131 || current === 132 || current === 133;
+      const doorLowerY = (current === 131 || current === 133) ? hit.y - 1 : hit.y;
+      const doorBaseId = (current === 132 || current === 133) ? 132 : 110;
+      if (isDoorPart) {
+        setBlock(hit.x, doorLowerY, hit.z, AIR);
+        setBlock(hit.x, doorLowerY + 1, hit.z, AIR);
+      }
+      if (setBlock(hit.x, hit.y, hit.z, AIR) || isDoorPart) {
+        const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : current;
         const requiredTier = minimumPickaxeTier(current);
         const tool = heldToolInfo();
         const canHarvest = requiredTier === 0 || (tool && tool.kind === 'pickaxe' && tool.tier >= requiredTier);
@@ -3574,6 +3629,12 @@
       // large makeChunk() call on the mobile input thread.
       if (!targetChunk) { showMessage('That area is still loading'); return; }
       if (getLoadedBlock(x, y, z) !== 0) return;
+      if (blockId === 110) {
+        if (y + 1 > WORLD_MAX_Y || getLoadedBlock(x,y+1,z) !== 0) { showMessage('A door needs two clear blocks of space'); return; }
+        if (!setBlock(x,y,z,110)) return;
+        if (!setBlock(x,y+1,z,131)) { setBlock(x,y,z,0); return; }
+        removeSelectedItem(); playSound('place',110); showMessage('Oak door placed'); return;
+      }
       if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
           y + 1 > player.y && y < player.y + player.height &&
           z + 1 > player.z - player.radius && z < player.z + player.radius) return;
@@ -4929,8 +4990,11 @@
         const sx = col * 32 + 8, sy = row * 32 + 8;
         const isTool = (id >= 19 && id <= 21) || (id >= 25 && id <= 27) ||
           (id >= 58 && id <= 63);
-        if (isTool) {
-          ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.fillRect(-57, -130, 91, 91);
+        const isPlaceableBlock = !!(BLOCKS[id] && (BLOCKS[id].solid || BLOCKS[id].placeable));
+        if (isTool || !isPlaceableBlock) {
+          // Tools and handheld items use their own sprite silhouette rather
+          // than being incorrectly drawn as full cubes.
+          ctx.fillStyle = 'rgba(0,0,0,.30)'; ctx.fillRect(-57, -130, 91, 91);
           ctx.drawImage(blockAtlasCanvas, sx, sy, 16, 16, -53, -134, 83, 83);
         } else {
           // A perspective cube with a textured top and shaded side faces.
@@ -5533,6 +5597,17 @@
       if (paused || inventoryOpen || dead) return false;
       const hit = raycast(5);
       if (!hit) return false;
+      if (hit.id === 110 || hit.id === 131 || hit.id === 132 || hit.id === 133) {
+        const lowerY=(hit.id===131 || hit.id===133)?hit.y-1:hit.y;
+        const lower=getLoadedBlock(hit.x,lowerY,hit.z);
+        const upper=getLoadedBlock(hit.x,lowerY+1,hit.z);
+        if (![110,132].includes(lower) || ![131,133].includes(upper)) { showMessage('Door is missing a half'); return true; }
+        const opening=lower===110;
+        setBlock(hit.x,lowerY,hit.z,opening?132:110);
+        setBlock(hit.x,lowerY+1,hit.z,opening?133:131);
+        showMessage(opening?'Door opened':'Door closed');
+        return true;
+      }
       if (hit.id === 104 || hit.id === 113 || hit.id === 105) {
         const next = hit.id === 113 ? 104 : (hit.id === 104 ? 113 : 105);
         setBlock(hit.x, hit.y, hit.z, next);
