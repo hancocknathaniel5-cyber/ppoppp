@@ -194,6 +194,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
   }
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 420);
+  scene.add(camera);
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
@@ -780,6 +781,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     heldSleeveMaterial.dispose();
     heldDarkMaterial.dispose();
     for (const material of heldMaterials.values()) material.dispose();
+    viewModelRoot.traverse(object => { if (object.geometry) object.geometry.dispose(); });
     camera.remove(viewModelRoot);
     scene.remove(cloudRoot);
     solidMaterial.dispose();
