@@ -501,5 +501,23 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("if (distanceSquared > 5) continue;", ENGINE)
         self.assertIn("elevation > shorelineLevel + 5", ENGINE)
 
+
+    def test_terrain_fields_use_bounded_seed_local_caches(self):
+        self.assertIn("const TERRAIN_CACHE_LIMIT = 4096;", ENGINE)
+        self.assertIn("const rawHeightCache = new Map();", ENGINE)
+        self.assertIn("const waterLevelCache = new Map();", ENGINE)
+        self.assertIn("const shorelineCache = new Map();", ENGINE)
+        self.assertIn("const biomeCache = new Map();", ENGINE)
+        self.assertIn("function rememberTerrainValue(cache, key, value)", ENGINE)
+        self.assertIn("cache.delete(oldestKey);", ENGINE)
+        self.assertIn("function rawHeightAtUncached(", ENGINE)
+        self.assertIn("function naturalWaterLevelAtUncached(", ENGINE)
+        self.assertIn("function shorelineWaterLevelAtUncached(", ENGINE)
+        self.assertIn("function biomeAtUncached(", ENGINE)
+
+    def test_urgent_chunk_mesh_rebuilds_are_sliced_to_avoid_frame_spikes(self):
+        self.assertIn("Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)", ENGINE)
+        self.assertNotIn("? WORLD_HEIGHT\n        :", ENGINE)
+
 if __name__ == "__main__":
     unittest.main()
