@@ -104,6 +104,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const device = renderer.backend.device;
+  if (!device || !device.limits) {
+    renderer.dispose();
+    throw new Error('Three.js initialized without exposing its WebGPU device limits.');
+  }
+  const deviceInfo = {
+    backend: 'WebGPU',
+    maxTextureDimension2D: Number(device.limits.maxTextureDimension2D) || 0,
+    maxBufferSize: Number(device.limits.maxBufferSize) || 0,
+    maxStorageBufferBindingSize: Number(device.limits.maxStorageBufferBindingSize) || 0,
+    features: device.features ? Array.from(device.features) : []
+  };
   if (device && device.lost && typeof device.lost.then === 'function') {
     device.lost.then(info => {
       if (disposed) return;
@@ -543,6 +554,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setLineLayer,
     setTextureFilter,
     setEffects,
+    getDeviceInfo: () => ({ ...deviceInfo, deviceLost }),
     renderFrame,
     dispose
   };
