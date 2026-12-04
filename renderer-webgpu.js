@@ -395,6 +395,63 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const heldSleeveMaterial = new THREE.MeshStandardNodeMaterial({ color:0x315477, roughness:0.95 });
   const heldDarkMaterial = new THREE.MeshStandardNodeMaterial({ color:0x493323, roughness:0.88 });
   const heldMaterials = new Map();
+  const toolVariantMaterials = new Map();
+  let blockbenchToolModels = null;
+  try {
+    const modelResponse = await fetch(new URL('./assets/models/blockbench-tools.json', import.meta.url));
+    if (modelResponse.ok) {
+      const modelData = await modelResponse.json();
+      blockbenchToolModels = modelData && modelData.models ? modelData.models : null;
+    }
+  } catch (error) {
+    console.warn('PicoCraft Blockbench tool models could not be loaded; using fallback view models.', error);
+  }
+  function blockbenchToolMaterial(id, kind, elementIndex) {
+    const woodPart = kind === 'sword' ? elementIndex < 2 :
+      kind === 'pickaxe' || kind === 'axe' ? elementIndex === 0 :
+      kind === 'shovel' ? elementIndex < 4 : false;
+    if (woodPart) return heldDarkMaterial;
+    let variant = 'wood';
+    if ((id >= 20 && id <= 21) || (id >= 26 && id <= 27) || (id >= 59 && id <= 60) || (id >= 62 && id <= 63)) {
+      variant = id === 20 || id === 26 || id === 59 || id === 62 ? 'stone' : 'iron';
+    }
+    const colors = {
+      wood: 0x9a6a37, stone: 0x777d82, iron: 0xc5cbd1,
+      gold: 0xf2c230, diamond: 0x42d8c8
+    };
+    const key = variant;
+    if (!toolVariantMaterials.has(key)) {
+      toolVariantMaterials.set(key, new THREE.MeshStandardNodeMaterial({
+        color: colors[variant], roughness: variant === 'iron' ? 0.34 : 0.78,
+        metalness: variant === 'iron' || variant === 'gold' ? 0.42 : 0.04
+      }));
+    }
+    return toolVariantMaterials.get(key);
+  }
+  function buildBlockbenchTool(kind, id, parent) {
+    const definition = blockbenchToolModels && blockbenchToolModels[kind];
+    if (!definition || !definition.length) return false;
+    for (let index = 0; index < definition.length; index++) {
+      const part = definition[index];
+      const from = part.from, to = part.to, origin = part.origin || [0,0,0];
+      const size = [(to[0]-from[0])/16, (to[1]-from[1])/16, (to[2]-from[2])/16];
+      const center = [(from[0]+to[0])/32, (from[1]+to[1])/32, (from[2]+to[2])/32];
+      const pivot = new THREE.Group();
+      pivot.position.set(origin[0]/16, origin[1]/16, origin[2]/16);
+      const rotation = part.rotation || [0,0,0];
+      pivot.rotation.set(rotation[0]*Math.PI/180, rotation[1]*Math.PI/180, rotation[2]*Math.PI/180);
+      const geometry = new THREE.BoxGeometry(Math.max(.012,size[0]), Math.max(.012,size[1]), Math.max(.012,size[2]));
+      const mesh = new THREE.Mesh(geometry, blockbenchToolMaterial(id, kind, index));
+      mesh.position.set(center[0]-origin[0]/16, center[1]-origin[1]/16, center[2]-origin[2]/16);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      pivot.add(mesh);
+      parent.add(pivot);
+    }
+    parent.position.set(0, kind === 'sword' ? -.12 : -.48, 0);
+    parent.userData.blockbenchTool = kind;
+    return true;
+  }
   function heldTileUV(id) {
     const tile=Math.max(0,Math.min(254,Number(id)-1));
     const col=tile%8,row=Math.floor(tile/8);
@@ -455,20 +512,23 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return group;
     }
     if(tool){
-      makeHeldBox(18,[.045,.43,.045],[0,-.13,0],group,[0,0,-.62]);
-      if(sword){
-        makeHeldBox(id,[.085,.34,.055],[0,.17,-.015],group,[0,0,-.18]);
-        makeHeldBox(18,[.22,.045,.07],[0,-.015,0],group);
-        makeHeldBox(18,[.07,.08,.07],[0,-.20,0],group);
-      }else if(pick){
-        makeHeldBox(id,[.34,.075,.09],[0,.20,0],group,[0,0,-.05]);
-        makeHeldBox(id,[.07,.11,.08],[-.12,.18,0],group);
-        makeHeldBox(id,[.07,.11,.08],[.12,.18,0],group);
-      }else if(axe){
-        makeHeldBox(id,[.16,.22,.10],[.10,.13,0],group,[0,0,-.14]);
-        makeHeldBox(id,[.13,.14,.10],[.045,.19,0],group);
-      }else if(shovel){
-        makeHeldBox(id,[.15,.19,.085],[0,.20,0],group);
+      const kind = sword ? 'sword' : pick ? 'pickaxe' : axe ? 'axe' : 'shovel';
+      if (!buildBlockbenchTool(kind, id, group)) {
+        makeHeldBox(18,[.045,.43,.045],[0,-.13,0],group,[0,0,-.62]);
+        if(sword) {
+          makeHeldBox(id,[.085,.34,.055],[0,.17,-.015],group,[0,0,-.18]);
+          makeHeldBox(18,[.22,.045,.07],[0,-.015,0],group);
+          makeHeldBox(18,[.07,.08,.07],[0,-.20,0],group);
+        } else if(pick) {
+          makeHeldBox(id,[.34,.075,.09],[0,.20,0],group,[0,0,-.05]);
+          makeHeldBox(id,[.07,.11,.08],[-.12,.18,0],group);
+          makeHeldBox(id,[.07,.11,.08],[.12,.18,0],group);
+        } else if(axe) {
+          makeHeldBox(id,[.16,.22,.10],[.10,.13,0],group,[0,0,-.14]);
+          makeHeldBox(id,[.13,.14,.10],[.045,.19,0],group);
+        } else if(shovel) {
+          makeHeldBox(id,[.15,.19,.085],[0,.20,0],group);
+        }
       }
       return group;
     }
