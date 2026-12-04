@@ -172,7 +172,9 @@
   function waterLevelOf(id) { return id === 64 ? 0 : (id >= 116 && id <= 121 ? id - 115 : id === 122 ? 7 : 99); }
   function waterBlockForLevel(level) { return level <= 0 ? 64 : level <= 6 ? 115 + level : 122; }
   function waterSurfaceHeight(id) {
-    const heights = [1.0, 0.88, 0.75, 0.62, 0.49, 0.36, 0.23, 0.10];
+    // Eight visibly distinct fluid stages, with a smoother taper toward the
+    // shallow edge instead of the old evenly stepped block profile.
+    const heights = [1.0, 0.86, 0.72, 0.58, 0.44, 0.30, 0.17, 0.06];
     return heights[waterLevelOf(id)] || 1.0;
   }
   function key2(x, z) { return x + ',' + z; }
@@ -1982,10 +1984,26 @@
               const h = waterSurfaceHeight(id);
               const above = getLoadedBlock(wx, y + 1, wz);
               if (!isWaterBlock(above) && !isOpaque(above)) {
+                // Four smaller quads give the vertex shader enough points to
+                // form gentle travelling ripples instead of one flat square.
+                const mx = wx + 0.5, mz = wz + 0.5;
+                const waterTopTint = [0.90, 0.98, 1.0];
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, wz], [wx + 1, y + h, wz],
-                  [wx + 1, y + h, wz + 1], [wx, y + h, wz + 1]
-                ], waterTileUV, [0.90, 0.98, 1.0]);
+                  [wx, y + h, wz], [mx, y + h, wz],
+                  [mx, y + h, mz], [wx, y + h, mz]
+                ], waterTileUV, waterTopTint);
+                appendQuad(waterPositions, waterColors, waterUVs, [
+                  [mx, y + h, wz], [wx + 1, y + h, wz],
+                  [wx + 1, y + h, mz], [mx, y + h, mz]
+                ], waterTileUV, waterTopTint);
+                appendQuad(waterPositions, waterColors, waterUVs, [
+                  [mx, y + h, mz], [wx + 1, y + h, mz],
+                  [wx + 1, y + h, wz + 1], [mx, y + h, wz + 1]
+                ], waterTileUV, waterTopTint);
+                appendQuad(waterPositions, waterColors, waterUVs, [
+                  [wx, y + h, mz], [mx, y + h, mz],
+                  [mx, y + h, wz + 1], [wx, y + h, wz + 1]
+                ], waterTileUV, waterTopTint);
               }
 
               const sides = [
