@@ -390,6 +390,26 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setDynamicLayer('animals', positions, [], uvs, animalMaterial, 15);
   }
 
+  const animalActors = new Map(), animalMaterials = new Map();
+  function animalMaterialFor(type) {
+    if(animalMaterials.has(type))return animalMaterials.get(type);
+    const palette={pig:[0xd98591,0xf0a5ad],cow:[0xe8e3d8,0x59483f],sheep:[0xe8e3d4,0xb9a99b],dog:[0xb98a5b,0x49352a],cat:[0xb9a18b,0x51483e],villager:[0xb88a63,0x493b32]};
+    const mats=(palette[type]||palette.pig).map(color=>new THREE.MeshBasicNodeMaterial({color}));animalMaterials.set(type,mats);return mats;
+  }
+  function makeAnimalActor(type){
+    const group=new THREE.Group(),[coat,detail]=animalMaterialFor(type),villager=type==='villager',cow=type==='cow';
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.48,.72,.38]:cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=villager?.93:.48;group.add(torso);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.38,.42,.38]:cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,villager?1.48:.77,.27);group.add(head);
+    if(cow||type==='pig'||villager){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:villager?.10:.23,cow?.18:villager?.19:.15,cow?.12:.10),detail);muzzle.position.set(0,cow?.69:villager?1.42:.72,cow?.49:villager?.25:.46);group.add(muzzle);}
+    const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
+  }
+  function setAnimalModels(actors){
+    const active=new Set();for(let index=0;index<actors.length;index++){const actor=actors[index],key=String(actor.uid||index);active.add(key);let group=animalActors.get(key);
+      if(!group||group.userData.type!==actor.type){if(group)scene.remove(group);group=makeAnimalActor(actor.type);group.userData.type=actor.type;animalActors.set(key,group);scene.add(group);}
+      group.position.set(actor.x,actor.y,actor.z);group.rotation.y=Number(actor.yaw)||0;const swing=Math.sin(Number(actor.walk)||0)*.55,legs=group.userData.legs||[];for(let leg=0;leg<legs.length;leg++)legs[leg].rotation.x=(leg===0||leg===3)?swing:-swing;
+    }for(const [key,group]of animalActors)if(!active.has(key)){scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);}
+  }
+
   function setTextureFilter(mode) {
     const pixel = mode === 'pixel';
     atlas.magFilter = pixel ? THREE.NearestFilter : THREE.LinearFilter;
@@ -602,6 +622,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     removeChunk,
     setGeometryLayer: (name, positions, colors, uvs) => setDynamicLayer(name, positions, colors, uvs, actorMaterial, 20),
     setAnimalLayer,
+    setAnimalModels,
     setLineLayer,
     setTextureFilter,
     refreshAtlas,
