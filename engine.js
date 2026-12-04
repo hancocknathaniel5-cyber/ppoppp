@@ -6083,6 +6083,8 @@
         heldItems: {
           mainId: mainHeldId,
           offhandId: offHeldId,
+          mainMaterial: BLOCKS[mainHeldId] && BLOCKS[mainHeldId].material || '',
+          offhandMaterial: BLOCKS[offHeldId] && BLOCKS[offHeldId].material || '',
           firstPerson: cameraViewMode === 0,
           action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
           actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
