@@ -2137,7 +2137,7 @@ body[data-theme="sunset"] {
       <div class="setting">
         <div>
           <strong>Render distance</strong>
-          <small>Higher values show more chunks but use much more device power. 7–8 chunks are experimental and may lag on phones.</small>
+          <small>Desktop mode supports up to 16 chunks. Higher distances use more GPU memory and processing; reduce this on weaker devices.</small>
         </div>
         <select id="renderDistance">
           <option value="1">Tiny · 1 chunk</option>
@@ -2147,7 +2147,11 @@ body[data-theme="sunset"] {
           <option value="5">Very high · 5 chunks</option>
           <option value="6">Extreme · 6 chunks (heavy)</option>
           <option value="7">Ultra · 7 chunks (very heavy)</option>
-          <option value="8">Maximum · 8 chunks (experimental)</option>
+          <option value="8" selected>Very high · 8 chunks</option>
+          <option value="10">Ultra · 10 chunks</option>
+          <option value="12">Extreme · 12 chunks</option>
+          <option value="14">Very extreme · 14 chunks</option>
+          <option value="16">Maximum · 16 chunks</option>
         </select>
       </div>
 
