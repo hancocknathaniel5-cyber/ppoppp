@@ -365,7 +365,7 @@
       return hash2(x + id * 17, y - id * 31, 0x4f31 + id * 113);
     }
 
-    for (let id = 1; id <= 130; id++) {
+    for (let id = 1; id <= 133; id++) {
       const col = (id - 1) % cols;
       const row = Math.floor((id - 1) / cols);
       const ox = col * tile;
@@ -1740,7 +1740,6 @@
           if (floorDiv(villageX,CHUNK_SIZE) === cx && floorDiv(villageZ,CHUNK_SIZE) === cz && !villagerVillageKeys.has(vxCell+','+vzCell)) {
             villagerVillageKeys.add(vxCell+','+vzCell);
             if (animals.length < 20) {
-              const villager = createAnimal('villager', villageX + 0.5, villageZ + 0.5, villageGround + 1);
               const jobs = ['farmer', 'librarian', 'toolsmith', 'builder'];
               const villagers = [
                 { x: villageX, z: villageZ, job: Math.floor(hash2(vxCell,vzCell,seed^0x4b774)*jobs.length) },
