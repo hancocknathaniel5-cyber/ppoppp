@@ -47,7 +47,7 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.7.0-webgpu-preview.zip index.html engine.js renderer-webgpu.js three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.7.0-README.txt
+          zip -r dist/PicoCraft-4.7.0-webgpu-preview.zip index.html engine.js renderer-webgpu.js assets/models three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.7.0-README.txt
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
