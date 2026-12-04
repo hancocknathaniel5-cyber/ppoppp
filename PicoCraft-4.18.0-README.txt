@@ -1,0 +1,14 @@
+PicoCraft 4.18.0 — Chunk Performance
+
+PERFORMANCE
+- Bounded per-world LRU caches reuse deterministic terrain height, water level, shoreline and biome calculations across adjacent chunk generation and structure placement.
+- Each cache is capped at 4,096 coordinates.
+- Urgent edited-chunk mesh rebuilds are sliced over multiple preparation passes instead of processing the entire 161-block vertical range in one frame. The previous mesh remains visible until replacement completes.
+
+DEPENDENCIES
+- No new runtime libraries are required. The engine already has deterministic seeded hashing, value noise, Amanatides–Woo voxel DDA raycasting, and procedural Web Audio effects.
+- Avoids duplicate libraries, CDN dependence and additional Pico-hosted assets.
+
+ARCHITECTURE
+- The Pico host serves the game files; Three.js/WebGPU and chunk generation run on each player's browser/device.
+- This update reduces repeated terrain calculations and worst-case mesh spikes, but browser profiling is still required to quantify FPS gains on each device.
