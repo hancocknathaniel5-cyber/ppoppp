@@ -255,6 +255,69 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
+
+  // Make a transparent glow-only atlas from the same 16x16 ore pixels. The
+  // mineral palette test keeps the surrounding stone dark, so only ore seams
+  // receive the additive emissive pass.
+  const oreGlowAtlasCanvas = document.createElement('canvas');
+  oreGlowAtlasCanvas.width = atlasCanvas.width;
+  oreGlowAtlasCanvas.height = atlasCanvas.height;
+  const oreGlowContext = oreGlowAtlasCanvas.getContext('2d', { willReadFrequently: true });
+  const oreGlowPalettes = {
+    8:  { colors:['#20272d','#35414a','#11171d'], glow:[115,143,174] },
+    13: { colors:['#a96543','#e4a77b','#75432f'], glow:[255,166,116] },
+    14: { colors:['#d99b18','#ffe36b','#9e6810'], glow:[255,218,103] },
+    15: { colors:['#19aeb9','#b1fff6','#08717f'], glow:[110,255,248] },
+    16: { colors:['#b65b32','#f5a36d','#73391f'], glow:[255,151,98] },
+    79: { colors:['#161e28','#283747','#0d131b'], glow:[115,143,174] },
+    80: { colors:['#945b43','#d99b79','#673c32'], glow:[255,169,130] },
+    81: { colors:['#c28b20','#ffe16a','#805a12'], glow:[255,218,103] },
+    82: { colors:['#118eaa','#a6faff','#075c76'], glow:[110,250,255] },
+    83: { colors:['#a94e2e','#e98e5d','#6e3327'], glow:[255,151,98] },
+    84: { colors:['#4da9d8','#c1f1ff','#28658d'], glow:[143,225,255] },
+    85: { colors:['#38b9e8','#c1f6ff','#236c9d'], glow:[116,231,255] },
+    86: { colors:['#8050b7','#d4aaff','#38235f'], glow:[205,151,255] }
+  };
+  const oreHexToRgb = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
+  function rebuildOreGlowAtlas() {
+    if (!oreGlowContext) return;
+    oreGlowContext.clearRect(0,0,oreGlowAtlasCanvas.width,oreGlowAtlasCanvas.height);
+    const sourceContext = atlasCanvas.getContext('2d', { willReadFrequently: true });
+    if (!sourceContext) return;
+    for (const [rawId, info] of Object.entries(oreGlowPalettes)) {
+      const id = Number(rawId), col = (id - 1) % 8, row = Math.floor((id - 1) / 8);
+      const source = sourceContext.getImageData(col * 32 + 8, row * 32 + 8, 16, 16);
+      const target = oreGlowContext.createImageData(32,32);
+      const palette = info.colors.map(oreHexToRgb);
+      for (let py = 0; py < 32; py++) {
+        const sy = Math.max(0, Math.min(15, py - 8));
+        for (let px = 0; px < 32; px++) {
+          const sx = Math.max(0, Math.min(15, px - 8));
+          const src = (sy * 16 + sx) * 4;
+          const r=source.data[src],g=source.data[src+1],b=source.data[src+2];
+          let nearest=Infinity;
+          for (const c of palette) {
+            const dr=r-c[0],dg=g-c[1],db=b-c[2];
+            nearest=Math.min(nearest,dr*dr+dg*dg+db*db);
+          }
+          if (nearest > 38 * 38 || source.data[src+3] < 180) continue;
+          const dst=(py*32+px)*4;
+          target.data[dst]=info.glow[0];
+          target.data[dst+1]=info.glow[1];
+          target.data[dst+2]=info.glow[2];
+          target.data[dst+3]=nearest < 17*17 ? 178 : 130;
+        }
+      }
+      oreGlowContext.putImageData(target,col*32,row*32);
+    }
+    if (oreGlowAtlas) oreGlowAtlas.needsUpdate = true;
+  }
+  rebuildOreGlowAtlas();
+  const oreGlowAtlas = new CORE.CanvasTexture(oreGlowAtlasCanvas);
+  oreGlowAtlas.colorSpace = THREE.SRGBColorSpace;
+  oreGlowAtlas.magFilter = THREE.NearestFilter;
+  oreGlowAtlas.minFilter = THREE.NearestFilter;
+  oreGlowAtlas.generateMipmaps = false;
   atlas.magFilter = THREE.LinearFilter;
   // Each 16x16 tile has an 8px extruded gutter, allowing smooth mipmapping
   // and anisotropic filtering without neighbouring block textures bleeding.
@@ -293,6 +356,21 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexColors: true
+  });
+
+  const oreGlowMaterial = new THREE.MeshBasicNodeMaterial({
+    map: oreGlowAtlas,
+    transparent: true,
+    opacity: 0.78,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.DoubleSide,
+    alphaTest: 0.025,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
   });
 
   const glassMaterial = new THREE.MeshStandardNodeMaterial({
@@ -470,6 +548,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       chunkGroup.remove(entry.solid);
       entry.solid.geometry.dispose();
     }
+    if (entry.oreGlow) {
+      chunkGroup.remove(entry.oreGlow);
+      entry.oreGlow.geometry.dispose();
+    }
     if (entry.water) {
       chunkGroup.remove(entry.water);
       entry.water.geometry.dispose();
@@ -481,24 +563,34 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     chunks.delete(key);
   }
 
-  function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions = [], glassColors = [], glassUVs = []) {
+  function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs,
+    glassPositions = [], glassColors = [], glassUVs = [], oreGlowPositions = [], oreGlowUVs = []) {
     if (disposed || deviceLost) return;
     removeChunk(chunk.cx, chunk.cz);
     const solidGeometry = makeGeometry(positions, colors, uvs);
     // Each voxel face has independent vertices, so computed normals stay flat.
     if (solidGeometry) solidGeometry.computeVertexNormals();
+    const oreGlowGeometry = makeGeometry(oreGlowPositions, [], oreGlowUVs);
+    if (oreGlowGeometry) oreGlowGeometry.computeVertexNormals();
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
     const glassGeometry = makeGeometry(glassPositions, glassColors, glassUVs);
     if (glassGeometry) glassGeometry.computeVertexNormals();
     // Phong water needs valid face normals for specular sunlight reflections.
     if (waterGeometry) waterGeometry.computeVertexNormals();
-    if (!solidGeometry && !waterGeometry && !glassGeometry) return;
-    const entry = { solid: null, water: null, glass: null };
+    if (!solidGeometry && !waterGeometry && !glassGeometry && !oreGlowGeometry) return;
+    const entry = { solid: null, oreGlow: null, water: null, glass: null };
     if (solidGeometry) {
       entry.solid = new THREE.Mesh(solidGeometry, solidMaterial);
       entry.solid.castShadow = true;
       entry.solid.receiveShadow = true;
       chunkGroup.add(entry.solid);
+    }
+    if (oreGlowGeometry) {
+      entry.oreGlow = new THREE.Mesh(oreGlowGeometry, oreGlowMaterial);
+      entry.oreGlow.castShadow = false;
+      entry.oreGlow.receiveShadow = false;
+      entry.oreGlow.renderOrder = 4;
+      chunkGroup.add(entry.oreGlow);
     }
     if (glassGeometry) {
       entry.glass = new THREE.Mesh(glassGeometry, glassMaterial);
@@ -608,6 +700,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   function refreshAtlas() {
     atlas.needsUpdate = true;
+    rebuildOreGlowAtlas();
   }
 
   function setEffects(next = {}) {
@@ -661,7 +754,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 16);
     for (const entry of chunks.values()) {
       // Chunk coordinates are stored on their key to avoid retaining world objects.
-      for (const mesh of [entry.solid, entry.glass, entry.water]) {
+      for (const mesh of [entry.solid, entry.oreGlow, entry.glass, entry.water]) {
         if (!mesh) continue;
         const key = mesh.userData.picocraftChunkKey || '';
         const parts = key.split(',');
@@ -779,6 +872,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       dynamicLayers.delete(name);
     }
     atlas.dispose();
+    oreGlowAtlas.dispose();
+    oreGlowMaterial.dispose();
     animalAtlas.dispose();
     cloudSphereGeometry.dispose();
     cloudTopMaterial.dispose();
@@ -811,11 +906,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   // Store coordinates on each chunk mesh for a cheap visibility pass.
   const originalSyncChunkMesh = syncChunkMesh;
-  function syncChunkMeshWithKeys(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs) {
-    originalSyncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs);
+  function syncChunkMeshWithKeys(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs,
+    glassPositions, glassColors, glassUVs, oreGlowPositions, oreGlowUVs) {
+    originalSyncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs,
+      glassPositions, glassColors, glassUVs, oreGlowPositions, oreGlowUVs);
     const entry = chunks.get(chunk.cx + ',' + chunk.cz);
     if (entry) {
       if (entry.solid) entry.solid.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
+      if (entry.oreGlow) entry.oreGlow.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
       if (entry.water) entry.water.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
       if (entry.glass) entry.glass.userData.picocraftChunkKey = chunk.cx + ',' + chunk.cz;
     }
