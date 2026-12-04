@@ -5598,8 +5598,8 @@
         const bob=moving?Math.abs(Math.sin(entry.walkPhase))*.035:0;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
-          id:playerKey,x,y,z,yaw:a,skin:skinKey,stride,armSwing,bob,
-          shirtColor:entry.shirtColor||null,pantsColor:entry.pantsColor||null
+          id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
+          shirtColor:entry.shirtColor||shirt,pantsColor:entry.pantsColor||null
         });
         appendHeldTool(entry,positions,colors,uvs);
         if (entry.offhand) appendHeldTool(entry,positions,colors,uvs,entry.offhand,-1);
