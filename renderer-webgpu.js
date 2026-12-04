@@ -92,6 +92,23 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     throw new Error('PicoCraft could not initialize WebGPU: ' + (error && error.message ? error.message : String(error)));
   }
 
+  const device = renderer.backend.device;
+  if (device && device.lost && typeof device.lost.then === 'function') {
+    device.lost.then(info => {
+      if (disposed) return;
+      deviceLost = true;
+      const message = info && info.message
+        ? info.message
+        : 'The WebGPU device was lost.';
+      const error = new Error(message + ' Reload PicoCraft to create a new WebGPU device.');
+      if (typeof options.onDeviceLost === 'function') options.onDeviceLost(error);
+    }).catch(error => {
+      if (disposed) return;
+      deviceLost = true;
+      if (typeof options.onDeviceLost === 'function') options.onDeviceLost(error);
+    });
+  }
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x5785a8);
   const fog = new CORE.Fog(0x5785a8, 8, 48);
@@ -193,6 +210,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const chunks = new Map();
   const dynamicLayers = new Map();
   let disposed = false;
+  let deviceLost = false;
   let lastWidth = 0;
   let lastHeight = 0;
   const effects = {
@@ -220,7 +238,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs) {
-    if (disposed) return;
+    if (disposed || deviceLost) return;
     removeChunk(chunk.cx, chunk.cz);
     const solidGeometry = makeGeometry(positions, colors, uvs);
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
@@ -239,7 +257,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function setDynamicLayer(name, positions, colors = [], uvs = [], material = actorMaterial, renderOrder = 20) {
-    if (disposed) return;
+    if (disposed || deviceLost) return;
     let entry = dynamicLayers.get(name);
     if (!positions || positions.length < 9) {
       if (entry) {
@@ -271,7 +289,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function setLineLayer(name, positions) {
-    if (disposed) return;
+    if (disposed || deviceLost) return;
     let entry = dynamicLayers.get(name);
     if (!positions || positions.length < 6) {
       if (entry) {
@@ -330,7 +348,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function renderFrame(frame = {}) {
-    if (disposed) return;
+    if (disposed || deviceLost) return;
     const width = Math.max(1, Math.floor(frame.width || canvas.width || 1));
     const height = Math.max(1, Math.floor(frame.height || canvas.height || 1));
     if (width !== lastWidth || height !== lastHeight) {
