@@ -2787,7 +2787,7 @@
     function faceColor(id, shade, x, y, z, faceIndex) {
       const variation = 0.94 + hash3(x * 3 + faceIndex, y, z, seed) * 0.06;
       const surface = heightAt(x, z);
-      const caveShade = y < surface - 3 ? 0.82 : 1.0;
+      const caveShade = y < surface - 3 ? 0.96 : 1.0;
       // Mild baked face contrast and cave tint are combined with per-corner AO;
       // the native WebGPU Standard material supplies the actual sunlight.
       const directionalShade = 0.88 + clamp(shade, 0.45, 1.0) * 0.12;
@@ -5458,22 +5458,23 @@
       const isSwing = kind === 'swing';
       const isHit = kind === 'hit';
       const isPlace = kind === 'place';
+      const isBreak = kind === 'break';
       const profiles = {
-        wood: [150, 90, 'noise'],
-        stone: [245, 115, 'noise'],
-        coal: [310, 115, 'noise'],
-        iron: [390, 140, 'noise'],
-        gold: [520, 170, 'tone'],
-        diamond: [920, 230, 'tone'],
-        copper: [350, 130, 'noise'],
-        dirt: [115, 70, 'noise'],
-        sand: [190, 55, 'noise'],
-        leaves: [620, 160, 'noise'],
-        glass: [880, 260, 'tone'],
-        pickup: [980, 90, 'tone'],
-        swing: [170, 65, 'noise'],
-        hit: [125, 115, 'noise'],
-        default: [210, 95, 'noise']
+        wood: [178, 105, 1050, 0.075],
+        stone: [218, 125, 760, 0.085],
+        coal: [265, 120, 850, 0.075],
+        iron: [345, 145, 1450, 0.065],
+        gold: [480, 165, 1900, 0.055],
+        diamond: [720, 205, 2300, 0.05],
+        copper: [310, 135, 1250, 0.07],
+        dirt: [132, 85, 520, 0.09],
+        sand: [165, 75, 680, 0.075],
+        leaves: [420, 115, 2100, 0.07],
+        glass: [760, 180, 2600, 0.035],
+        pickup: [680, 125, 1800, 0.025],
+        swing: [205, 90, 1250, 0.055],
+        hit: [118, 135, 560, 0.11],
+        default: [205, 105, 850, 0.075]
       };
       let material = 'default';
       if ([4, 9, 17, 18, 19, 20, 21].includes(blockId)) material = 'wood';
@@ -5488,42 +5489,82 @@
       else if (blockId === 2 || blockId === 1) material = 'dirt';
       else if (blockId === 11) material = 'glass';
       const profile = profiles[isPickup ? 'pickup' : isSwing ? 'swing' : isHit ? 'hit' : material];
+      const variation = 0.91 + Math.random() * 0.18;
+      const base = profile[0] * variation * (isStep ? 0.68 : isPlace ? 0.88 : 1);
+      const duration = isStep ? 0.105 : isPickup ? 0.19 : isSwing ? 0.12 : isHit ? 0.19 : profile[1] / 1000;
+      const toneVolume = isStep ? 0.035 : isPickup ? 0.085 : isSwing ? 0.045 : isHit ? 0.12 : isBreak ? 0.085 : isPlace ? 0.07 : 0.10;
+      const brightMaterial = ['glass', 'gold', 'diamond'].includes(material);
+      
+      // A soft body tone gives each material a recognisable weight.
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
-      const base = profile[0] * (isStep ? 0.62 : isPlace ? 0.9 : 1) * (0.96 + Math.random() * 0.08);
-      oscillator.type = ['glass', 'gold', 'diamond'].includes(material) ? 'sine' : 'triangle';
+      oscillator.type = brightMaterial || isPickup ? 'sine' : 'triangle';
       oscillator.frequency.setValueAtTime(base, now);
-      oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, base * 0.48), now + (isStep ? 0.07 : 0.16));
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(42, base * (isPickup ? 1.38 : 0.52)), now + duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(isStep ? 0.055 : isPickup ? 0.10 : isSwing ? 0.065 : isHit ? 0.15 : 0.12, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isStep ? 0.09 : isPickup ? 0.13 : isSwing ? 0.08 : isHit ? 0.16 : 0.20));
+      gain.gain.linearRampToValueAtTime(toneVolume, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       oscillator.connect(gain);
       gain.connect(audioMaster);
       oscillator.start(now);
-      oscillator.stop(now + (isStep ? 0.10 : 0.22));
+      oscillator.stop(now + duration + 0.015);
 
-      if (!['glass', 'gold', 'diamond'].includes(material) && !isStep) {
-        const length = Math.max(1, Math.floor(ctx.sampleRate * 0.10));
-        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-        const noise = ctx.createBufferSource();
-        const filter = ctx.createBiquadFilter();
-        const noiseGain = ctx.createGain();
-        noise.buffer = buffer;
-        filter.type = 'lowpass';
-        filter.frequency.value = material === 'leaves' ? 1300 : 900;
-        noiseGain.gain.setValueAtTime(0.0001, now);
-        noiseGain.gain.linearRampToValueAtTime(0.055, now + 0.005);
-        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-        noise.connect(filter);
-        filter.connect(noiseGain);
-        noiseGain.connect(audioMaster);
-        noise.start(now);
-        noise.stop(now + 0.12);
+      // A quiet low thump makes wood, stone and dirt feel less like electronic beeps.
+      if (!brightMaterial && !isPickup && !isSwing) {
+        const thump = ctx.createOscillator();
+        const thumpGain = ctx.createGain();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(Math.max(48, base * 0.42), now);
+        thump.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+        thumpGain.gain.setValueAtTime(0.0001, now);
+        thumpGain.gain.linearRampToValueAtTime(isStep ? 0.025 : 0.045, now + 0.004);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+        thump.connect(thumpGain);
+        thumpGain.connect(audioMaster);
+        thump.start(now);
+        thump.stop(now + 0.09);
+      }
+
+      // Filtered noise supplies the crack, scrape or soft rustle on top.
+      const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.12));
+      const buffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < noiseLength; i++) {
+        const fade = 1 - i / noiseLength;
+        data[i] = (Math.random() * 2 - 1) * fade * fade;
+      }
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const noiseGain = ctx.createGain();
+      noise.buffer = buffer;
+      filter.type = brightMaterial ? 'highpass' : 'lowpass';
+      filter.frequency.value = profile[2];
+      filter.Q.value = 0.65;
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.linearRampToValueAtTime(profile[3] * (isStep ? 0.72 : 1), now + 0.004);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + (isStep ? 0.075 : 0.12));
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioMaster);
+      noise.start(now);
+      noise.stop(now + 0.13);
+
+      // Pickups get a gentle two-note sparkle instead of a single piercing beep.
+      if (isPickup) {
+        const chime = ctx.createOscillator();
+        const chimeGain = ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(base * 1.48, now + 0.035);
+        chime.frequency.exponentialRampToValueAtTime(base * 1.22, now + 0.17);
+        chimeGain.gain.setValueAtTime(0.0001, now);
+        chimeGain.gain.linearRampToValueAtTime(0.035, now + 0.045);
+        chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+        chime.connect(chimeGain);
+        chimeGain.connect(audioMaster);
+        chime.start(now + 0.035);
+        chime.stop(now + 0.21);
       }
     }
-
     function updateFootsteps(dt, moved) {
       if (!moved || !onGround || paused || inventoryOpen || dead) {
         footstepTimer = Math.min(footstepTimer, 0.08);
