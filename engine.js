@@ -3654,6 +3654,9 @@
       if (!targetChunk) { showMessage('That area is still loading'); return; }
       if (getLoadedBlock(x, y, z) !== 0) return;
       if (blockId === 110) {
+        if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
+            y + 2 > player.y && y + 1 < player.y + player.height &&
+            z + 1 > player.z - player.radius && z < player.z + player.radius) return;
         if (y + 1 > WORLD_MAX_Y || getLoadedBlock(x,y+1,z) !== 0) { showMessage('A door needs two clear blocks of space'); return; }
         if (!setBlock(x,y,z,110)) return;
         if (!setBlock(x,y+1,z,131)) { setBlock(x,y,z,0); return; }
