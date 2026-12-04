@@ -4980,9 +4980,9 @@
       const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
       // Keep night visibly deep-blue rather than near-black, with a brighter
       // natural daytime blue and a softer warm transition at dawn/dusk.
-      const skyNight = [0.075, 0.105, 0.16];
-      const skyDay = [0.40, 0.66, 0.85];
-      const skyDawn = [0.68, 0.43, 0.34];
+      const skyNight = [0.14, 0.19, 0.29];
+      const skyDay = [0.62, 0.82, 0.98];
+      const skyDawn = [0.88, 0.56, 0.42];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
       );
