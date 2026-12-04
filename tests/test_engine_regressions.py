@@ -340,6 +340,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("function setPlayerActorLayer(", RENDERER)
         self.assertIn("setPlayerActorLayer('local'", ENGINE)
         self.assertIn("setPlayerActorLayer('remote'", ENGINE)
+        self.assertIn("new THREE.TextureLoader().load", RENDERER)
+        self.assertIn("attachTool(rig.rightArm", RENDERER)
+        self.assertIn("held:mainHeldId", ENGINE)
 
     def test_model_assets_are_included_in_companion_and_preview_packages(self):
         builder = (ROOT / "tools" / "build_companion.py").read_text(encoding="utf-8")
