@@ -936,8 +936,11 @@
         rect(ox + 3, oy + 11, 10, 3, '#b88750');
         rect(ox + 11, oy + 7, 2, 2, '#e5c46b');
       } else if (id === 129) {
-          rect(ox+3,oy+8,4,3,'#e98ab8'); rect(ox+8,oy+6,5,4,'#f2b4d1');
-          rect(ox+6,oy+10,3,3,'#d66e9f');
+          // Petal tile has transparent gaps so only the blossom shapes remain.
+          ctx.clearRect(ox,oy,tile,tile);
+          rect(ox+2,oy+6,4,3,'#f5c2d8'); rect(ox+5,oy+4,3,3,'#e98ab8');
+          rect(ox+9,oy+5,5,3,'#f7d0e0'); rect(ox+7,oy+9,4,3,'#d66e9f');
+          rect(ox+3,oy+11,3,2,'#d978a5'); rect(ox+11,oy+10,3,3,'#f2b4d1');
         } else if (id === 130) {
           for (let py=0;py<16;py++) for(let px=0;px<16;px++) {
             const r=rnd(px,py,id); if(r>0.72) rect(ox+px,oy+py,1,1,'#e7a14a');
@@ -949,7 +952,7 @@
       // Fine deterministic pixel grain adds material variation without
       // external downloads, extra dependencies or runtime texture generation.
       if (id <= 17 || (id >= 28 && id <= 34) || (id >= 65 && id <= 68) ||
-          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || (id >= 123 && id <= 130) || id === 144) {
+          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || ((id >= 123 && id <= 130) && id !== 129) || id === 144) {
         for (let py = 0; py < 16; py++) {
           for (let px = 0; px < 16; px++) {
             const grain = rnd(px + 19, py + 37, id + 211);
@@ -964,7 +967,7 @@
     // areas as a single flat colour. The deterministic pattern stays identical
     // across clients and world reloads.
     for (let id = 1; id <= 255; id++) {
-      if (id === 11 || id === 31 || id === 64 || (id >= 116 && id <= 122) || id === 87) continue;
+      if (id === 11 || id === 31 || id === 64 || (id >= 116 && id <= 122) || id === 87 || id === 129) continue;
       const col = (id - 1) % cols, row = Math.floor((id - 1) / cols);
       const ox = col * tile, oy = row * tile;
       const count = (id === 1 || id === 3 || id === 74 || id === 2 || id === 5 || id === 33) ? 34 : 20;
@@ -1836,7 +1839,6 @@
               else if (biome === 'badlands') id = 29;
               else if (biome === 'swamp' && hash2(x, z, seed ^ 0x77a1) > 0.62) id = 67;
               else if (isWaterBiome(biome) || isShore || biome === 'desert') id = 6;
-              else if (biome === 'cherry' && hash2(x,z,seed ^ 0x81d0) > 0.76) id = 129;
               else id = 1;
             } else if (y >= top - 3) {
               if (biome === 'badlands') id = 29;
@@ -2254,7 +2256,7 @@
         else if (biome==='swamp' || biome==='mangrove_swamp') { if (roll>0.978) plant=140; }
         else if (biome==='flower_forest') { if (roll>0.84) plant=roll>0.94?139:roll>0.89?138:143; }
         else if (biome==='meadow') { if (roll>0.79) plant=roll>0.93?139:roll>0.87?138:143; }
-        else if (biome==='cherry') { if (roll>0.86) plant=143; }
+        else if (biome==='cherry') { if (roll>0.86) plant=roll>0.975?143:129; }
         else if (biome==='forest' || biome==='dark_forest' || biome==='birch' || biome==='taiga' || biome==='old_growth_taiga' || biome==='grove') {
           if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
         } else if (roll>0.94) plant=136;
@@ -2755,6 +2757,16 @@
 
             if (id === 142) {
               appendMeshBox(wx,y,wz,.04,.025,.04,.96,.075,.96,142,positions,colors,uvs);
+              continue;
+            }
+
+            if (id === 129) {
+              // Pink petals are a thin, alpha-cut scatter on top of grass,
+              // rather than a full-height block buried in the terrain layer.
+              const petalUV=blockUV(id),py=y+0.018;
+              appendQuad(positions,colors,uvs,[
+                [wx,py,wz+1],[wx+1,py,wz+1],[wx+1,py,wz],[wx,py,wz]
+              ],petalUV,[1.0,0.96,1.0]);
               continue;
             }
 
