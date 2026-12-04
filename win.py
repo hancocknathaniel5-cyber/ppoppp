@@ -1,4 +1,4 @@
-# PicoCraft Windows development host - v4.5.0 Stability Hotfix 1
+# PicoCraft HTTPS-only development host - v4.7.1
 # Keep win.py, index.html and engine.js in the same folder.
 # main_pico.py remains the separate Raspberry Pi Pico firmware.
 
@@ -19,13 +19,19 @@ from urllib.parse import urlparse, unquote
 
 HOST = "0.0.0.0"
 PORT = int(os.environ.get("PICOCRAFT_PORT", "8000"))
-MAX_CLIENTS = max(4, min(12, int(os.environ.get("PICOCRAFT_MAX_CLIENTS", "8"))))
+LOW_RESOURCE_PROFILE = os.environ.get("PICOCRAFT_PROFILE", "").strip().lower() in {"pico", "pico2w", "low-memory"}
+if LOW_RESOURCE_PROFILE:
+    MAX_CLIENTS = max(2, min(4, int(os.environ.get("PICOCRAFT_MAX_CLIENTS", "4"))))
+    MAX_ROOMS = 4
+    MAX_WORLD_EDITS = 1200
+else:
+    MAX_CLIENTS = max(4, min(12, int(os.environ.get("PICOCRAFT_MAX_CLIENTS", "8"))))
+    MAX_ROOMS = 12
+    MAX_WORLD_EDITS = 5000
 ROOM_LIMIT = MAX_CLIENTS
-MAX_ROOMS = 12
-MAX_WORLD_EDITS = 5000
 VALID_GAMES = {"parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek", "survival", "world"}
 ALLOWED_SKINS = {"classic", "forest", "ember", "ocean", "violet", "monochrome"}
-MAX_MESSAGE_BYTES = 131072
+MAX_MESSAGE_BYTES = 32768 if LOW_RESOURCE_PROFILE else 131072
 
 clients = {}
 rooms = {}
@@ -90,7 +96,7 @@ def world_start_payload(room):
     }
 
 
-MAX_OUTBOUND_MESSAGES = 64
+MAX_OUTBOUND_MESSAGES = 16 if LOW_RESOURCE_PROFILE else 64
 
 
 def ws_send(sock, obj, send_queue=None):
@@ -233,7 +239,7 @@ def process_message(pid, data):
         if t == "hello":
             info["name"] = safe_name(data.get("n"))
             info["skin"] = safe_skin(data.get("skin"))
-            ws_send(info["sock"], {"t": "hi", "id": pid, "version": "4.7.0-webgpu-preview", "skin": info["skin"]}, info["send_lock"])
+            ws_send(info["sock"], {"t": "hi", "id": pid, "version": "4.7.1-webgpu-secure", "skin": info["skin"]}, info["send_lock"])
             # A player may change style while already connected. Refresh the
             # roster and avatar state so other clients see the new palette.
             active_room = rooms.get(info.get("room")) if info.get("room") else None
@@ -799,23 +805,25 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
 
 
 def configure_tls(server):
-    """Enable HTTPS/WSS when a trusted certificate and matching private key are supplied."""
+    """Require TLS; the host never starts an unencrypted HTTP listener."""
     cert_path = os.environ.get("PICOCRAFT_TLS_CERT", "").strip()
     key_path = os.environ.get("PICOCRAFT_TLS_KEY", "").strip()
-    if not cert_path and not key_path:
-        return False
     if not cert_path or not key_path:
-        raise RuntimeError("Set both PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY to enable HTTPS.")
+        raise RuntimeError(
+            "HTTPS is mandatory. Set PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY "
+            "to a trusted certificate and its matching private key before starting PicoCraft."
+        )
 
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.options |= getattr(ssl, "OP_NO_COMPRESSION", 0)
     context.load_cert_chain(certfile=cert_path, keyfile=key_path)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     return True
 
 
 if __name__ == "__main__":
-    print("PicoCraft Windows Host v4.7.0 WebGPU preview")
+    print("PicoCraft HTTPS-only Host v4.7.1")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
     server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
     server.daemon_threads = True
@@ -825,14 +833,15 @@ if __name__ == "__main__":
         print("Open on this PC: %s://127.0.0.1:%d" % (scheme, PORT))
         print("On your home network: %s://<this-PC-local-IP>:%d" % (scheme, PORT))
         print("API status: %s://127.0.0.1:%d/api/status" % (scheme, PORT))
-        if tls_enabled:
-            print("TLS enabled. WebSocket multiplayer uses WSS automatically.")
-        else:
-            print("TLS is off. Set PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY for HTTPS/WSS testing.")
+        print("TLS enabled. WebSocket multiplayer uses WSS automatically.")
         print("Maximum connected players:", MAX_CLIENTS)
-        print("Set PICOCRAFT_MAX_CLIENTS to adjust the Windows host limit (4-12).")
+        print("Resource profile:", "Pico 2 W low-memory" if LOW_RESOURCE_PROFILE else "Windows development")
+        print("Set PICOCRAFT_MAX_CLIENTS to adjust the host limit.")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\\nStopping PicoCraft...")
+    except (RuntimeError, OSError, ssl.SSLError) as error:
+        print("[FATAL] PicoCraft did not start:", error)
+        print("No HTTP fallback is available. Configure a trusted TLS certificate and key.")
     finally:
         server.server_close()
