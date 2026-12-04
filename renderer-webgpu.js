@@ -84,7 +84,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
-  renderer.setClearColor(0x78bce9, 1);
+  renderer.setClearColor(0x91cafa, 1);
   // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
   // so the feature remains practical on integrated GPUs and low-power devices.
   if (renderer.shadowMap) {
@@ -120,8 +120,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x78bce9);
-  const fog = new CORE.Fog(0x78bce9, 8, 48);
+  scene.background = new THREE.Color(0x91cafa);
+  const fog = new CORE.Fog(0x91cafa, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
 
@@ -129,20 +129,31 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // lighting while the sun shadow map creates visible cast shadows.
   const skyFill = new THREE.HemisphereLight(0xd9efff, 0x806d55, 0.95);
   scene.add(skyFill);
-  const sunLight = new THREE.DirectionalLight(0xfff7e8, 1.65);
+  const sunLight = new THREE.DirectionalLight(0xfff7e8, 2.4);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 0.5;
-  sunLight.shadow.camera.far = 100;
-  sunLight.shadow.camera.left = -34;
-  sunLight.shadow.camera.right = 34;
-  sunLight.shadow.camera.top = 34;
-  sunLight.shadow.camera.bottom = -34;
-  sunLight.shadow.bias = -0.00012;
-  sunLight.shadow.normalBias = 0.012;
+  sunLight.shadow.camera.far = 115;
+  sunLight.shadow.camera.left = -42;
+  sunLight.shadow.camera.right = 42;
+  sunLight.shadow.camera.top = 42;
+  sunLight.shadow.camera.bottom = -42;
+  sunLight.shadow.bias = -0.00008;
+  sunLight.shadow.normalBias = 0.018;
   sunLight.shadow.radius = 2;
   scene.add(sunLight);
   scene.add(sunLight.target);
+
+  // A small emissive-looking disc gives the daylight source a visible position
+  // in the sky. The directional light remains the source of terrain lighting.
+  const sunOrb = new THREE.Mesh(
+    new CORE.SphereGeometry(3.2, 16, 10),
+    new THREE.MeshBasicNodeMaterial({ color: 0xffe9ad, toneMapped: false, fog: false })
+  );
+  sunOrb.frustumCulled = false;
+  sunOrb.castShadow = false;
+  sunOrb.receiveShadow = false;
+  scene.add(sunOrb);
 
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
@@ -159,42 +170,18 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   animalAtlas.generateMipmaps = false;
   animalAtlas.needsUpdate = true;
 
-  // TSL replaces the old GLSL onBeforeCompile hooks. Terrain colour is
-  // sampled from the atlas, multiplied by baked face/AO colours, then graded.
-  const saturation = TSL.uniform(0.94);
-  const contrast = TSL.uniform(1.035);
-  const warmth = TSL.uniform(0);
-  const dither = TSL.uniform(0);
-  const exposure = TSL.uniform(1);
+  // Terrain uses Three.js' native NodeMaterial texture/vertex-colour path.
+  // This avoids a hand-built fragment-colour shader and lets the WebGPU
+  // lighting model handle sunlight and shadows exactly once.
   const waterTime = TSL.uniform(0);
-  const waveStrength = TSL.uniform(0.022);
+  const waveStrength = TSL.uniform(0.006);
   const shimmer = TSL.uniform(1);
   const waterTint = TSL.uniform(1);
-
-  const terrainSample = TSL.texture(atlas, TSL.uv());
-  const terrainTint = TSL.attribute('color', 'vec3');
-  const terrainBase = terrainSample.rgb.mul(terrainTint);
-  const terrainLuma = TSL.dot(terrainBase, TSL.vec3(0.2126, 0.7152, 0.0722));
-  let terrainGraded = TSL.mix(TSL.vec3(terrainLuma), terrainBase, saturation);
-  terrainGraded = terrainGraded.sub(TSL.vec3(0.5)).mul(contrast).add(0.5);
-  terrainGraded = terrainGraded.add(TSL.vec3(
-    warmth.mul(0.55), warmth.mul(0.12), warmth.mul(-0.45)
-  ));
-  const screenCoord = TSL.screenUV;
-  const ditherNoise = TSL.fract(
-    TSL.sin(TSL.dot(screenCoord, TSL.vec2(12.9898, 78.233))).mul(43758.5453)
-  ).sub(0.5).mul(dither);
-  terrainGraded = terrainGraded.add(ditherNoise).mul(exposure);
-
-  // Keep terrain in the stable unlit WebGPU path: voxel face shading and
-  // ambient occlusion are already baked into vertex colours by engine.js.
-  // Applying a second physical-light pass was multiplying those values again,
-  // making the entire world unnecessarily dark.
   const solidMaterial = new THREE.MeshLambertNodeMaterial({
+    map: atlas,
     side: THREE.DoubleSide,
-    vertexColors: false
+    vertexColors: true
   });
-  solidMaterial.colorNode = terrainGraded;
 
   // Water is deliberately not sampled from the block atlas. A smooth procedural
   // blue-green surface avoids the old pixelated water-block tile entirely.
@@ -385,19 +372,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function updateShaderState(frame) {
-    const profile = frame.colorProfile || 'natural';
-    const profileSaturation = profile === 'muted' ? 0.90 : profile === 'vibrant' ? 1.08 : 1;
-    const brightness = frame.brightnessMode === 'darker' ? 1.0 :
-      frame.brightnessMode === 'balanced' ? 1.16 : 1.12 + (Number(frame.daylight) || 0) * 0.06;
-    saturation.value = effects.colorGrading ? profileSaturation : 1;
-    contrast.value = effects.colorGrading ? 1.0 : 1;
-    warmth.value = effects.warmLighting ? Math.max(0, Math.min(1, Number(frame.daylight) || 0)) * 0.025 : 0;
-    dither.value = effects.terrainDither ? 0.25 / 255 : 0;
     waterTime.value = Number(frame.shaderTime) || 0;
-    waveStrength.value = effects.waterWaves ? 0.022 : 0;
+    waveStrength.value = effects.waterWaves ? 0.006 : 0;
     shimmer.value = effects.waterShimmer ? 1 : 0;
     waterTint.value = effects.waterTint ? 1 : 0;
-    exposure.value = brightness;
   }
 
   function renderFrame(frame = {}) {
@@ -434,24 +412,35 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       }
     }
 
-    const sky = frame.fogColor || frame.skyMix || [0.34, 0.52, 0.66];
-    // Sky values are authored as display/sRGB values; explicit conversion
-    // prevents the blue sky from looking pale and washed out.
+    const sky = frame.fogColor || frame.skyMix || [0.56, 0.78, 0.96];
+    // Values are display/sRGB colours. Convert explicitly for WebGPU output.
     scene.background.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
     fog.color.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
 
     const time = ((Number(frame.worldTime) || 0) % 1 + 1) % 1;
     const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
     const sunAngle = time * Math.PI * 2;
+    const sunHeight = Math.sin(sunAngle);
+    const sunX = Math.cos(sunAngle);
+    const sunZ = Math.sin(sunAngle * 0.72);
+    const sunDistance = 78;
     sunLight.position.set(
-      Math.cos(sunAngle) * 42,
-      Math.max(5, Math.sin(sunAngle) * 42),
-      Math.sin(sunAngle * 0.72) * 30
+      cam.x + sunX * sunDistance,
+      cam.y + sunHeight * sunDistance,
+      cam.z + sunZ * sunDistance * 0.72
     );
-    sunLight.target.position.set(cam.x, Math.max(0, cam.y - 5), cam.z);
-    // Brighter indirect fill lifts shaded faces without flattening cast shadows.
-    sunLight.intensity = 0.12 + daylight * 1.55;
-    skyFill.intensity = 0.88 + daylight * 0.52;
+    sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
+    sunOrb.position.set(
+      cam.x + sunX * 105,
+      cam.y + sunHeight * 105,
+      cam.z + sunZ * 105 * 0.72
+    );
+    sunOrb.visible = sunHeight > 0.015;
+    const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
+      frame.brightnessMode === 'balanced' ? 0.94 : 1;
+    // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
+    sunLight.intensity = (0.12 + daylight * 2.85) * brightnessScale;
+    skyFill.intensity = (1.15 + daylight * 0.95) * brightnessScale;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
@@ -475,6 +464,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     atlas.dispose();
     animalAtlas.dispose();
     solidMaterial.dispose();
+    sunOrb.geometry.dispose();
+    sunOrb.material.dispose();
     waterMaterial.dispose();
     actorMaterial.dispose();
     animalMaterial.dispose();
