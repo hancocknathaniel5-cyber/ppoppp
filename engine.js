@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.12.0-world-and-water-update';
+  const VERSION = '4.13.0-content-and-gameplay-update';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -157,7 +157,15 @@
     129: { name: 'Pink Petals', solid: false, placeable: true, color: [0.91, 0.61, 0.75] },
     130: { name: 'Autumn Leaves', solid: true, color: [0.72, 0.37, 0.18] },
     134: { name: 'Bucket', solid: false, color: [0.70, 0.76, 0.81] },
-    135: { name: 'Water Bucket', solid: false, color: [0.34, 0.67, 0.88] }
+    135: { name: 'Water Bucket', solid: false, color: [0.34, 0.67, 0.88] },
+    136: { name: 'Tall Grass', solid: false, placeable: true, model: 'plant', color: [0.32, 0.62, 0.25] },
+    137: { name: 'Fern', solid: false, placeable: true, model: 'plant', color: [0.22, 0.52, 0.28] },
+    138: { name: 'Poppy', solid: false, placeable: true, model: 'plant', color: [0.86, 0.22, 0.20] },
+    139: { name: 'Daisy', solid: false, placeable: true, model: 'plant', color: [0.92, 0.89, 0.75] },
+    140: { name: 'Blue Orchid', solid: false, placeable: true, model: 'plant', color: [0.38, 0.62, 0.85] },
+    141: { name: 'Dead Bush', solid: false, placeable: true, model: 'plant', color: [0.56, 0.39, 0.22] },
+    142: { name: 'Lily Pad', solid: false, placeable: true, model: 'plant', color: [0.22, 0.51, 0.27] },
+    143: { name: 'Small Flower Mix', solid: false, placeable: true, model: 'plant', color: [0.88, 0.58, 0.72] }
   };
 
   const registeredMods = new Map();
@@ -169,24 +177,64 @@
     return [0.62,0.62,0.66];
   }
   function registerMod(definition) {
-    if (modRegistryLocked) throw new Error('Load PicoCraft mods before creating a world. Reload the game to change the mod set.');
+    if (modRegistryLocked) throw new Error('Stop the current world before changing its mod set.');
     if (!definition || typeof definition !== 'object') throw new TypeError('A mod must export a definition object.');
     const id=String(definition.id||'').trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(id)) throw new Error('Invalid mod id.');
     if (registeredMods.has(id)) throw new Error('Mod already registered: '+id);
-    if (definition.apiVersion != null && Number(definition.apiVersion)!==1) throw new Error('Unsupported PicoCraft mod API version.');
-    const allocated=[];
+    if (definition.apiVersion != null && ![1,2].includes(Number(definition.apiVersion))) throw new Error('Unsupported PicoCraft Mod API version.');
+    const allocated=[], idsByName=new Map();
     for (const source of (Array.isArray(definition.blocks)?definition.blocks:[])) {
       if (!source || typeof source!=='object' || !String(source.name||'').trim()) continue;
       while(nextModBlockId<=255 && BLOCKS[nextModBlockId]) nextModBlockId++;
       if(nextModBlockId>255) throw new Error('PicoCraft mod block limit reached (56 custom blocks).');
-      const blockId=nextModBlockId++;
-      BLOCKS[blockId]={name:String(source.name).slice(0,40),solid:source.solid!==false,transparent:source.transparent===true,placeable:true,color:normalizeModColor(source.color),modId:id};
-      allocated.push({id:blockId,name:BLOCKS[blockId].name});
+      const blockId=nextModBlockId++, name=String(source.name).slice(0,40);
+      BLOCKS[blockId]={
+        name, solid:source.solid!==false, transparent:source.transparent===true,
+        placeable:source.placeable!==false, model:source.model==='plant'?'plant':'cube',
+        color:normalizeModColor(source.color), modId:id
+      };
+      allocated.push({id:blockId,name});
+      idsByName.set(name.toLowerCase(),blockId);
     }
-    const record=Object.freeze({id,name:String(definition.name||id).slice(0,60),version:String(definition.version||'1.0.0').slice(0,24),blocks:allocated,onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null});
+    const resolveItem=value=>{
+      if (Number.isInteger(Number(value)) && Number(value)>0) return Number(value);
+      return idsByName.get(String(value||'').toLowerCase()) || 0;
+    };
+    const recipes=[];
+    for (const recipe of (Array.isArray(definition.recipes)?definition.recipes:[])) {
+      if (!recipe || !Array.isArray(recipe.pattern) || !recipe.pattern.length || !recipe.output) continue;
+      const pattern=recipe.pattern.map(row=>Array.isArray(row)?row.map(cell=>cell===0||cell==null?0:resolveItem(cell)):[]);
+      const outputId=resolveItem(recipe.output.item ?? recipe.output.id);
+      if (!outputId || pattern.some(row=>!row.length)) continue;
+      recipes.push({
+        name:String(recipe.name||'Mod Recipe').slice(0,48),
+        pattern,
+        output:{id:outputId,count:clamp(Math.floor(Number(recipe.output.count)||1),1,64)}
+      });
+    }
+    const worldFeatures=[];
+    for (const feature of (Array.isArray(definition.worldFeatures)?definition.worldFeatures:[])) {
+      if (!feature || typeof feature!=='object') continue;
+      const blockId=resolveItem(feature.block);
+      if (!blockId || BLOCKS[blockId].model!=='plant') continue;
+      worldFeatures.push({
+        blockId,
+        biomes:Array.isArray(feature.biomes)?feature.biomes.map(String).slice(0,12):[],
+        chance:clamp(Number(feature.chance)||0,0,0.35),
+        type:feature.type==='cave'?'cave':'surface',
+        minY:Number.isFinite(Number(feature.minY))?clamp(Number(feature.minY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MIN_Y+1,
+        maxY:Number.isFinite(Number(feature.maxY))?clamp(Number(feature.maxY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MAX_Y
+      });
+    }
+    const record=Object.freeze({
+      id, name:String(definition.name||id).slice(0,60),
+      version:String(definition.version||'1.0.0').slice(0,24),
+      blocks:allocated, recipes, worldFeatures,
+      onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null
+    });
     registeredMods.set(id,record);
-    return {id:record.id,name:record.name,version:record.version,blocks:allocated.map(block=>({...block}))};
+    return {id:record.id,name:record.name,version:record.version,blocks:allocated.map(block=>({...block})),recipes:recipes.length,worldFeatures:worldFeatures.length};
   }
   async function loadMod(url) {
     if(typeof url!=='string'||!url.trim()) throw new TypeError('loadMod requires a module URL.');
@@ -335,6 +383,29 @@
     return out;
   }
 
+  function applyBuiltinTexturePreset(canvas, preset) {
+    if (!canvas || preset === 'classic') return;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return;
+    const image=ctx.getImageData(0,0,canvas.width,canvas.height),data=image.data;
+    const presets={
+      lush:{r:1.015,g:1.075,b:0.965,s:1.045},
+      sunlit:{r:1.075,g:1.025,b:0.945,s:1.035},
+      deepstone:{r:0.945,g:0.965,b:1.055,s:0.96}
+    };
+    const p=presets[preset];if(!p)return;
+    for(let id=1;id<=255;id++){
+      if(id===11||id===31||id===64||id===87||(id>=116&&id<=122))continue;
+      const col=(id-1)%8,row=Math.floor((id-1)/8);
+      for(let y=row*32+8;y<row*32+24;y++)for(let x=col*32+8;x<col*32+24;x++){
+        const at=(y*canvas.width+x)*4,r=data[at],g=data[at+1],b=data[at+2],grey=(r+g+b)/3;
+        data[at]=clamp((grey+(r-grey)*p.s)*p.r,0,255);
+        data[at+1]=clamp((grey+(g-grey)*p.s)*p.g,0,255);
+        data[at+2]=clamp((grey+(b-grey)*p.s)*p.b,0,255);
+      }
+    }
+    ctx.putImageData(image,0,0);
+  }
+
   // Every block uses a native 16x16 pixel tile inside a guttered 8x32 atlas.
   function createBlockAtlas() {
     const cols = 8;
@@ -361,6 +432,8 @@
       34: '#777a7d', 35: '#bfc5cc', 36: '#e7ba39', 37: '#bd7245',
       98: '#8a603c', 99: '#946a3e', 100: '#80603b', 101: '#d8a83d', 102: '#e8b85b',
       134: '#9aa5ae', 135: '#3e83b5',
+      136: '#4d8c3d', 137: '#397b46', 138: '#d83c36', 139: '#e8e4cf',
+      140: '#5d91d1', 141: '#8b6940', 142: '#40864e', 143: '#d98bb5',
       103: '#777d83', 104: '#8b7659', 105: '#8b8e91', 106: '#a18a64', 107: '#9a805c',
       108: '#5e9560', 109: '#b66d45', 110: '#986b40', 111: '#a47a4b', 112: '#b18a59',
       113: '#c99549', 114: '#ffd27a', 115: '#b39a70',
@@ -687,6 +760,14 @@
         rect(ox + 3, oy + 2, 10, 1, '#8e9ba5');
         rect(ox + 5, oy + 1, 1, 2, '#bdc8d0');
         rect(ox + 10, oy + 1, 1, 2, '#bdc8d0');
+      } else if (id >= 136 && id <= 143) {
+        const stem=id===141?'#87633c':'#397c3e';
+        for(let k=0;k<4;k++){
+          const x=3+k*3,top=4+(k%2)*2;
+          rect(ox+x,oy+top,1,12-top,stem);
+          rect(ox+x-2,oy+top+2,3,2,id===138?'#d83c36':id===139?'#eee9d6':id===140?'#6c9fe2':id===143?'#df8ab9':id===141?'#a4814e':'#6aa64c');
+        }
+        if(id===138||id===139||id===140||id===143){rect(ox+5,oy+2,5,4,id===138?'#de3b32':id===139?'#f4f0dc':id===140?'#79b8ed':'#edabd0');rect(ox+7,oy+3,2,2,'#e8c65c');}
       } else if (id === 87) {
         // Layered cloud tile: bright crowns, soft midtones and a deeper blue underside.
         rect(ox + 1, oy + 8, 14, 6, '#a9c8df');
@@ -986,6 +1067,8 @@
     }
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
+    const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
+    const texturePackPreset = ['classic','lush','sunlit','deepstone'].includes(options.texturePackPreset) ? options.texturePackPreset : 'classic';
     let renderDistance = clamp(Number(options.renderDistance) || 16, 1, 16);
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
     let fieldOfView = clamp(Number(options.fieldOfView) || 70, 60, 100);
@@ -1262,6 +1345,7 @@
     modRegistryLocked = true;
     const blockAtlasAssets = createBlockAtlas();
     const blockAtlasCanvas = blockAtlasAssets.canvas;
+    applyBuiltinTexturePreset(blockAtlasCanvas, texturePackPreset);
     const animalAtlasCanvas = createAnimalAtlas();
     let threeRenderer = null;
     async function applyResourcePack(files) {
