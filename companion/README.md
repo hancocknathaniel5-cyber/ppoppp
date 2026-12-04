@@ -1,4 +1,4 @@
-# PicoCraft Companion 4.10
+# PicoCraft Companion 4.12
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
@@ -14,7 +14,7 @@ This creates `dist/PicoCraft-Companion` and includes the local mod examples unde
 
 ## Install for local testing
 
-1. Open `chrome://extensions`.
+1. Open `brave://extensions` in Brave.
 2. Enable **Developer mode**.
 3. Choose **Load unpacked**.
 4. Select the `dist/PicoCraft-Companion` folder.
@@ -38,3 +38,11 @@ The build deliberately excludes `three/three.module.js`, the legacy WebGL bundle
 ## Resource packs
 
 See `resource-packs/README.md` for the PicoCraft 16×16 texture pack format. Resource packs are selected from a folder in the in-game Settings screen.
+
+## 4.12 world and water update
+
+- Clouds are now smooth, three-dimensional cumulus forms in a higher, separate sky layer instead of voxel-shaped cloud banks.
+- Water uses smoothed shared surface corners, full-height falling columns and a faster bounded flow simulation.
+- Craft a bucket from three iron ingots. Use it on a source-water block to fill it, then use the water bucket to place a new source.
+- Player block placement, completed mining and received multiplayer block edits rebuild the changed chunk immediately. Survival mining time still follows block hardness and tool tier.
+- The procedural 16×16 block atlas now adds subtle deterministic material grain and surface variation.
