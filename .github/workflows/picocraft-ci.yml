@@ -45,7 +45,7 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.6.2-stability-diagnostics.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py PicoCraft-4.5.0-README.txt PicoCraft-4.6.2-README.txt
+          zip -r dist/PicoCraft-4.6.2-stability-diagnostics.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.5.0-README.txt PicoCraft-4.6.2-README.txt
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
