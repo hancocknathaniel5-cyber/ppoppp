@@ -157,6 +157,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   sunLight.shadow.radius = 2;
   scene.add(sunLight);
   scene.add(sunLight.target);
+  const moonLight = new THREE.DirectionalLight(0x9bb8ef, 0.18);
+  moonLight.castShadow = false;
+  scene.add(moonLight);
+  scene.add(moonLight.target);
 
   // A fixed pool of nearby point lights gives torches, lanterns and bright
   // utility blocks real local illumination. The strict cap avoids unbounded
@@ -181,7 +185,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   sunOrb.castShadow = false;
   sunOrb.receiveShadow = false;
   scene.add(sunOrb);
-
+  const moonOrb = new THREE.Mesh(
+    new CORE.SphereGeometry(5.2, 20, 14),
+    new THREE.MeshBasicNodeMaterial({ color: 0xcbdcff, toneMapped: false, fog: false })
+  );
+  moonOrb.frustumCulled = false;
+  moonOrb.castShadow = false;
+  moonOrb.receiveShadow = false;
+  scene.add(moonOrb);
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
@@ -476,6 +487,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       cam.z + sunZ * sunOrbDistance * 0.72
     );
     sunOrb.visible = sunHeight > -0.035;
+    moonOrb.position.set(
+      cam.x - sunX * sunOrbDistance,
+      cam.y - sunHeight * 0.22 * sunOrbDistance,
+      cam.z - sunZ * sunOrbDistance * 0.72
+    );
+    moonOrb.visible = sunHeight < 0.035;
+    moonLight.position.set(cam.x - sunX * 28, cam.y - Math.max(4, sunHeight * 10), cam.z - sunZ * 30);
+    moonLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.92 :
       frame.brightnessMode === 'balanced' ? 1.08 : 1.16;
     // Daylight remains broad and bright, but the night baseline is intentionally
@@ -484,6 +503,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const twilightFactor = 1 - Math.min(1, Math.abs(sunHeight) / 0.34);
     const twilightBlend = smoothstep(0, 1, twilightFactor);
     sunLight.intensity = (0.006 + daylightFactor * 3.05) * brightnessScale;
+    moonLight.intensity = (1 - daylightFactor) * 0.20 * brightnessScale;
     skyFill.intensity = (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
     skyFill.color.setRGB(
       0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
@@ -547,6 +567,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     glassMaterial.dispose();
     sunOrb.geometry.dispose();
     sunOrb.material.dispose();
+    moonOrb.geometry.dispose();
+    moonOrb.material.dispose();
+    scene.remove(moonLight);
+    scene.remove(moonLight.target);
     for (const light of localLightPool) {
       scene.remove(light);
       light.visible = false;
