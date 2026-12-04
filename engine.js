@@ -1480,11 +1480,19 @@
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = baseX + lx, wz = baseZ + lz;
-          // Smooth world-space noise makes connected, naturally rounded cloud banks.
+          // Smooth broad noise creates joined cloud banks. A denser centre field
+          // adds upper and lower voxel layers, giving banks volume instead of
+          // a thin, ragged sheet.
           const cloudMass = valueNoise(wx * 0.020, wz * 0.020, seed ^ 0x71c10);
-          const cloudDetail = valueNoise(wx * 0.070, wz * 0.070, seed ^ 0x71c12);
-          if (cloudMass > 0.57 && cloudDetail > 0.24) {
+          const cloudDetail = valueNoise(wx * 0.050, wz * 0.050, seed ^ 0x71c12);
+          if (cloudMass > 0.57) {
             chunk.blocks[chunkIndex(lx, 48, lz)] = 87;
+            if (cloudMass > 0.68 && cloudDetail > 0.36) {
+              chunk.blocks[chunkIndex(lx, 49, lz)] = 87;
+            }
+            if (cloudMass > 0.73 && cloudDetail < 0.66) {
+              chunk.blocks[chunkIndex(lx, 47, lz)] = 87;
+            }
           }
         }
       }
@@ -2140,19 +2148,19 @@
               // Single consistent cloud volume; hide faces shared with adjacent
               // cloud cells so connected banks have no overlapping inner shells.
               const cloudUV = blockUV(87);
-              const cloudMinY = 0.20, cloudMaxY = 0.78;
               for (let f = 0; f < FACE_DATA.length; f++) {
                 const face = FACE_DATA[f];
                 const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
                 if (neighbor === 87) continue;
-                const tint = [0.94, 0.98, 1.0];
+                // Full connected cells across three possible heights make the
+                // cloud bank volumetric; only its outer silhouette is rendered.
+                const cloudTint = f === 2 ? [1.0, 1.0, 1.0] : [0.90, 0.95, 1.0];
                 for (let i = 0; i < 6; i++) {
-                  const v = face.v[order[i]];
-                  const uv = cloudUV[order[i]];
-                  positions.push(wx + (v[0] ? 0.98 : 0.02),
-                    y + (v[1] ? cloudMaxY : cloudMinY),
-                    wz + (v[2] ? 0.98 : 0.02));
-                  colors.push(tint[0], tint[1], tint[2]);
+                  const corner = order[i];
+                  const v = face.v[corner];
+                  const uv = cloudUV[corner];
+                  positions.push(wx + v[0], y + v[1], wz + v[2]);
+                  colors.push(cloudTint[0], cloudTint[1], cloudTint[2]);
                   uvs.push(uv[0], uv[1]);
                 }
               }
