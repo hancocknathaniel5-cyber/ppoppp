@@ -561,6 +561,20 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       head:addPart('head',[-5,28,-5,6,38,5],[0,28,-4],skin)
     };
     makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
+    const attachTool = (arm, itemId, materialName) => {
+      const id=Number(itemId)||0;
+      const kind=id>=19&&id<=21?'pickaxe':id>=25&&id<=27?'sword':id>=58&&id<=60?'axe':id>=61&&id<=63?'shovel':null;
+      if (!kind) return;
+      const toolRoot=new THREE.Group();
+      if (buildBlockbenchTool(kind,id,toolRoot,materialName)) {
+        toolRoot.position.set(0,-.10,.08);
+        toolRoot.scale.setScalar(19/16);
+        toolRoot.rotation.set(.18,0,-.18);
+        arm.add(toolRoot);
+      }
+    };
+    attachTool(rig.rightArm,actor.held,actor.mainMaterial);
+    attachTool(rig.leftArm,actor.offhand,actor.offhandMaterial);
     const bootMaterial = new THREE.MeshStandardNodeMaterial({color:0x28231f,roughness:.98});
     makePlayerPart(group,[-2,0,-5,3,3,0],[0,0,-4],bootMaterial);
     makePlayerPart(group,[-2,0,0,3,3,5],[0,0,2],bootMaterial);
@@ -577,13 +591,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       active.add(key);
       let group = current.get(key);
       const skinKey = String(actor.skin||'classic');
-      if (!group || group.userData.skinKey !== skinKey) {
+      const modelKey = [skinKey,actor.held||0,actor.offhand||0,actor.mainMaterial||'',actor.offhandMaterial||''].join('|');
+      if (!group || group.userData.modelKey !== modelKey) {
         if (group) {
           scene.remove(group);
           group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
           for (const material of group.userData.materials||[]) material.dispose();
         }
         group = createBlockbenchPlayerActor(actor);
+        group.userData.modelKey=modelKey;
         current.set(key,group);
         scene.add(group);
       }
