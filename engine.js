@@ -610,12 +610,13 @@
           for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x += 8) rect(ox + x, oy + y, 7, 1, '#666d73');
         }
       } else if (id === 87) {
-        // Clear, bright cloud tile with distinct soft-blue underside.
-        rect(ox + 1, oy + 7, 14, 6, '#dcecf6');
-        rect(ox + 3, oy + 5, 10, 5, '#f7fbff');
-        rect(ox + 6, oy + 3, 6, 5, '#ffffff');
-        rect(ox + 2, oy + 9, 12, 2, '#edf6fc');
-        rect(ox + 4, oy + 12, 8, 1, '#b9d4e5');
+        // Layered cloud tile: bright crowns, soft midtones and a deeper blue underside.
+        rect(ox + 1, oy + 8, 14, 6, '#a9c8df');
+        rect(ox + 2, oy + 6, 12, 6, '#d5e8f5');
+        rect(ox + 4, oy + 4, 9, 6, '#f4faff');
+        rect(ox + 6, oy + 2, 6, 6, '#ffffff');
+        rect(ox + 3, oy + 9, 10, 2, '#b6d2e6');
+        rect(ox + 5, oy + 5, 5, 1, '#ffffff');
       } else if (id >= 88 && id <= 91) {
         const coral = ['#b85a61','#cf8044','#527fa7','#8964a0'][id-88];
         const shadow = ['#713b45','#87512f','#34556f','#5b426f'][id-88];
@@ -1481,24 +1482,30 @@
         }
       }
 
-      // Sparse deterministic cloud banks. Clouds are non-solid decorative blocks,
-      // generated from world coordinates so their pattern is stable across chunk edges.
-      // The cloud layer stays above ordinary terrain and costs only a few mesh faces.
+      // Sparse deterministic cloud banks. The centre layer sits higher above the
+      // tallest ordinary terrain, with several connected layers forming rounded,
+      // three-dimensional banks. World-space noise keeps chunk edges seamless.
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = baseX + lx, wz = baseZ + lz;
-          // Smooth broad noise creates joined cloud banks. A denser centre field
-          // adds upper and lower voxel layers, giving banks volume instead of
-          // a thin, ragged sheet.
-          const cloudMass = valueNoise(wx * 0.020, wz * 0.020, seed ^ 0x71c10);
-          const cloudDetail = valueNoise(wx * 0.050, wz * 0.050, seed ^ 0x71c12);
-          if (cloudMass > 0.57) {
-            chunk.blocks[chunkIndex(lx, 48, lz)] = 87;
-            if (cloudMass > 0.68 && cloudDetail > 0.36) {
-              chunk.blocks[chunkIndex(lx, 49, lz)] = 87;
+          const cloudMass = valueNoise(wx * 0.018, wz * 0.018, seed ^ 0x71c10);
+          const cloudDetail = valueNoise(wx * 0.046, wz * 0.046, seed ^ 0x71c12);
+          const cloudPuff = valueNoise(wx * 0.087, wz * 0.087, seed ^ 0x71c14);
+          if (cloudMass > 0.54) {
+            // Main body and lower shaded lobes.
+            chunk.blocks[chunkIndex(lx, 53, lz)] = 87;
+            if (cloudMass > 0.68 && cloudDetail < 0.64) {
+              chunk.blocks[chunkIndex(lx, 52, lz)] = 87;
             }
-            if (cloudMass > 0.73 && cloudDetail < 0.66) {
-              chunk.blocks[chunkIndex(lx, 47, lz)] = 87;
+            // Raised central puffs make the banks visibly thicker.
+            if (cloudMass > 0.65 && cloudDetail > 0.34) {
+              chunk.blocks[chunkIndex(lx, 54, lz)] = 87;
+            }
+            if (cloudMass > 0.73 && cloudDetail > 0.43 && cloudPuff > 0.30) {
+              chunk.blocks[chunkIndex(lx, 55, lz)] = 87;
+            }
+            if (cloudMass > 0.84 && cloudDetail > 0.58 && cloudPuff > 0.48) {
+              chunk.blocks[chunkIndex(lx, 56, lz)] = 87;
             }
           }
         }
@@ -5018,7 +5025,8 @@
       // Brighter daytime and a readable blue night sky, while retaining a
       // warmer horizon during dawn and dusk.
       const skyNight = [0.20, 0.30, 0.45];
-      const skyDay = [0.68, 0.87, 0.99];
+      // A more saturated, bright blue gives daytime a clear open-sky appearance.
+      const skyDay = [0.36, 0.68, 0.99];
       const skyDawn = [0.94, 0.63, 0.49];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
