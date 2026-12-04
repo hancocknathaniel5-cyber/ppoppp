@@ -2465,7 +2465,7 @@
 
       // Keep the current view plus a small travel buffer. Chunk generation is
       // incremental, so this cap protects memory during long exploration.
-      const cacheLimit = Math.max(100, Math.min(600, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1))));
+      const cacheLimit = Math.max(100, Math.min(1100, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1)) + 100));
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
