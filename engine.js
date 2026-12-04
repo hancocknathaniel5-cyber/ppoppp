@@ -5675,15 +5675,17 @@
         const animDt = entry.lastAnimTime ? Math.max(0, Math.min(.05, now-entry.lastAnimTime)) : 0;
         entry.lastAnimTime=now;
         entry.walkPhase=(entry.walkPhase||0)+(moving?Math.min(7,speed)*animDt*2.8:0);
-        const stride=moving?Math.sin(entry.walkPhase)*.23:0;
-        const armSwing=moving?Math.sin(entry.walkPhase+Math.PI)*.20:0;
+        const stride=moving?Math.sin(entry.walkPhase)*.29:0;
+        const armSwing=moving?Math.sin(entry.walkPhase+Math.PI)*.25:0;
         const bob=moving?Math.abs(Math.sin(entry.walkPhase))*.035:0;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
           id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
           shirtColor:entry.shirtColor||shirt,pantsColor:entry.pantsColor||null,
           held:Number(entry.held)||0,offhand:Number(entry.offhand)||0,
-          mainMaterial:String(entry.material||''),offhandMaterial:String(entry.offhandMaterial||'')
+          mainMaterial:String(entry.material||''),offhandMaterial:String(entry.offhandMaterial||''),
+          mainIsBlock:!!(BLOCKS[Number(entry.held)]&&BLOCKS[Number(entry.held)].solid),
+          offhandIsBlock:!!(BLOCKS[Number(entry.offhand)]&&BLOCKS[Number(entry.offhand)].solid)
         });
         const clipX=currentMVP[0]*x+currentMVP[4]*(y+2.05)+currentMVP[8]*z+currentMVP[12];
         const clipY=currentMVP[1]*x+currentMVP[5]*(y+2.05)+currentMVP[9]*z+currentMVP[13];
@@ -5708,8 +5710,8 @@
       const now = performance.now() * 0.006;
       const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') ||
         keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
-      const stride = moving ? Math.sin(now) * .23 : 0;
-      const armSwing = moving ? Math.sin(now + Math.PI) * .20 : 0;
+      const stride = moving ? Math.sin(now) * .29 : 0;
+      const armSwing = moving ? Math.sin(now + Math.PI) * .25 : 0;
       const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
       const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
         ? Number(inventory[selectedSlot].id) || 0 : 0;
@@ -5719,7 +5721,9 @@
         skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
         held:mainHeldId,offhand:offHeldId,
         mainMaterial:BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].material||'',
-        offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||''
+        offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||'',
+        mainIsBlock:!!(BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].solid),
+        offhandIsBlock:!!(BLOCKS[offHeldId]&&BLOCKS[offHeldId].solid)
       }]);
     }
     function renderLocalHeldItem() {
@@ -6152,6 +6156,8 @@
           offhandId: offHeldId,
           mainMaterial: BLOCKS[mainHeldId] && BLOCKS[mainHeldId].material || '',
           offhandMaterial: BLOCKS[offHeldId] && BLOCKS[offHeldId].material || '',
+          mainIsBlock: !!(BLOCKS[mainHeldId] && BLOCKS[mainHeldId].solid),
+          offhandIsBlock: !!(BLOCKS[offHeldId] && BLOCKS[offHeldId].solid),
           firstPerson: cameraViewMode === 0,
           action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
           actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
