@@ -230,8 +230,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("dead.append(pid)", HOST)
 
     def test_newer_block_ids_can_be_shown_in_held_and_offhand_slots(self):
-        self.assertEqual(HOST.count('min(130, int(p.get("held", 0)))'), 2)
-        self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
+        self.assertEqual(HOST.count('min(149, int(p.get("held", 0)))'), 2)
+        self.assertEqual(HOST.count('min(149, int(p.get("offhand", 0)))'), 2)
 
 
     def test_animation_loop_recovers_from_update_and_render_errors(self):
@@ -368,6 +368,44 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_current_minigame_roster_contains_the_preserved_core_modes(self):
         for game in ["parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek"]:
             self.assertIn(f'data-minigame="{game}"', PAGE)
+
+    def test_leaf_alpha_cutouts_do_not_remove_opaque_neighbour_faces(self):
+        self.assertIn("function isLeafBlock(id)", ENGINE)
+        self.assertIn("isWaterBlock(id) || isLeafBlock(id)", ENGINE)
+        self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
+
+    def test_player_walk_animation_swings_limbs_side_to_side(self):
+        self.assertIn("rig.leftLeg.rotation.z=stride", RENDERER)
+        self.assertIn("rig.rightLeg.rotation.z=-stride", RENDERER)
+        self.assertIn("rig.leftArm.rotation.z=armSwing", RENDERER)
+        self.assertIn("rig.rightArm.rotation.z=-armSwing", RENDERER)
+        self.assertIn("rig.leftLeg.rotation.x=0", RENDERER)
+
+    def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
+        for block_id in [145,146,147,148,149]:
+            self.assertIn(str(block_id) + ": { name: 'Diamond", ENGINE)
+        for tool_id in [146,147,148,149]:
+            self.assertIn("output: { id: " + str(tool_id) + ", count: 1 }", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Pickaxe'", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Axe'", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Shovel'", ENGINE)
+        self.assertIn("id === 145", ENGINE)
+        self.assertIn("id === 147", RENDERER)
+
+    def test_items_can_be_dropped_and_recollected_in_both_modes(self):
+        self.assertIn("function dropSelectedItem(dropStack = false)", ENGINE)
+        self.assertIn("key === 'x' && !inventoryOpen", ENGINE)
+        self.assertIn("dropSelectedItem(!!event.shiftKey)", ENGINE)
+        self.assertIn('data-action="drop"', ENGINE)
+        self.assertIn("function addDroppedItems(id, amount)", ENGINE)
+        self.assertIn("1 <= item_id <= 149", HOST)
+
+    def test_held_inventory_items_use_item_specific_models(self):
+        self.assertIn("if(id===35||id===36||id===37)", RENDERER)
+        self.assertIn("new CORE.OctahedronGeometry", RENDERER)
+        self.assertIn("buildHeldItem(id,heldRoot,materialName,!!isBlock)", RENDERER)
+        self.assertIn("mainIsBlock", ENGINE)
+
 
 if __name__ == "__main__":
     unittest.main()
