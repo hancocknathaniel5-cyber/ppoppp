@@ -102,7 +102,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("gpuTimerExtension", ENGINE)
 
     def test_local_three_webgpu_and_tsl_builds_are_pinned_to_r187(self):
-        self.assertIn("REVISION = '187'", WEBGPU_BUNDLE)
+        self.assertIn("REVISION = '187'", (ROOT / "three" / "three.core.js").read_text(encoding="utf-8"))
+        self.assertIn("REVISION", WEBGPU_BUNDLE)
         self.assertIn("from './three.core.js'", WEBGPU_BUNDLE)
         self.assertIn("from './three.core.js'", TSL_BUNDLE)
         self.assertIn("TSL.attribute('color', 'vec3')", RENDERER)
