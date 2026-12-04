@@ -276,5 +276,37 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("PicoCraft-4.7.0-README.txt", workflow)
         self.assertIn("PicoCraft-4.7.0-webgpu-preview.zip", workflow)
 
+    def test_torches_and_lanterns_have_non_cube_models(self):
+        self.assertIn("if (id === 12)", ENGINE)
+        self.assertIn("A torch is a slim wooden shaft with a raised flame", ENGINE)
+        self.assertIn("if (id === 102)", ENGINE)
+        self.assertIn("Hanging lantern: compact metal cage around a warm glass core", ENGINE)
+        self.assertIn("renderWorldLightDecorations(localLights)", ENGINE)
+        self.assertIn("setGeometryLayer('worldLights'", ENGINE)
+
+    def test_local_light_sources_are_indexed_and_bounded(self):
+        self.assertIn("const lightSourcesByChunk = new Map();", ENGINE)
+        self.assertIn("const MAX_LOCAL_LIGHTS = 8;", ENGINE)
+        self.assertIn("function trackLocalLight(", ENGINE)
+        self.assertIn("function getNearbyLocalLights()", ENGINE)
+        self.assertIn("lightSourcesByChunk.delete(key)", ENGINE)
+        self.assertIn("localLights,", ENGINE)
+
+    def test_webgpu_renderer_uses_eight_real_point_lights_without_shadow_maps(self):
+        self.assertIn("const MAX_LOCAL_LIGHTS = 8;", RENDERER)
+        self.assertIn("new THREE.PointLight(0xffb45c, 0, 12, 2)", RENDERER)
+        self.assertIn("light.castShadow = false;", RENDERER)
+        self.assertIn("const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];", RENDERER)
+        self.assertIn("light.position.set(source.x, source.y, source.z);", RENDERER)
+        self.assertIn("light.intensity = Math.max(0, Number(source.intensity) || 24) * flicker;", RENDERER)
+
+    def test_night_ambient_is_lowered_so_local_torches_are_visible(self):
+        self.assertIn("const daylightFactor = Math.pow(daylight, 1.35);", RENDERER)
+        self.assertIn("skyFill.intensity = (0.18 + Math.pow(daylight, 0.82) * 0.92) * brightnessScale;", RENDERER)
+
+    def test_current_minigame_roster_contains_the_preserved_core_modes(self):
+        for game in ["parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek"]:
+            self.assertIn(f'data-minigame="{game}"', PAGE)
+
 if __name__ == "__main__":
     unittest.main()
