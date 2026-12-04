@@ -81,7 +81,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   renderer._getFallback = null;
   renderer.setPixelRatio(1);
   renderer.autoClear = true;
-  renderer.setClearColor(0x67b5ed, 1);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.setClearColor(0x78bce9, 1);
   // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
   // so the feature remains practical on integrated GPUs and low-power devices.
   if (renderer.shadowMap) {
@@ -117,27 +120,27 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x67b5ed);
-  const fog = new CORE.Fog(0x67b5ed, 8, 48);
+  scene.background = new THREE.Color(0x78bce9);
+  const fog = new CORE.Fog(0x78bce9, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
 
   // Soft sky fill plus a moving directional sun gives blocks proper face
   // lighting while the sun shadow map creates visible cast shadows.
-  const skyFill = new THREE.HemisphereLight(0xc9e7ff, 0x66513a, 0.78);
+  const skyFill = new THREE.HemisphereLight(0xd9efff, 0x806d55, 0.95);
   scene.add(skyFill);
-  const sunLight = new THREE.DirectionalLight(0xfff1d8, 2.0);
+  const sunLight = new THREE.DirectionalLight(0xfff7e8, 1.65);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 100;
   sunLight.shadow.camera.left = -34;
   sunLight.shadow.camera.right = 34;
   sunLight.shadow.camera.top = 34;
   sunLight.shadow.camera.bottom = -34;
-  sunLight.shadow.bias = -0.00025;
-  sunLight.shadow.normalBias = 0.025;
-  sunLight.shadow.radius = 3;
+  sunLight.shadow.bias = -0.00012;
+  sunLight.shadow.normalBias = 0.012;
+  sunLight.shadow.radius = 2;
   scene.add(sunLight);
   scene.add(sunLight.target);
 
@@ -447,8 +450,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 5), cam.z);
     // Brighter indirect fill lifts shaded faces without flattening cast shadows.
-    sunLight.intensity = 0.18 + daylight * 1.55;
-    skyFill.intensity = 0.62 + daylight * 0.68;
+    sunLight.intensity = 0.12 + daylight * 1.55;
+    skyFill.intensity = 0.88 + daylight * 0.52;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
