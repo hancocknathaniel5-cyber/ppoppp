@@ -3370,6 +3370,8 @@
       if (heldId === 27) damageAmount = 4;
       if (heldId === 58 || heldId === 59) damageAmount = 2;
       if (heldId === 60) damageAmount = 3;
+      if (heldId === 147) damageAmount = 5;
+      if (heldId === 148) damageAmount = 4;
 
       animal.health = Math.max(0, animal.health - damageAmount);
       animal.hurtTimer = 0.18;
@@ -6430,7 +6432,7 @@
       lastPlayerAttack = now;
       playSound('swing', 0);
       const heldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0;
-      const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5 };
+      const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5, 147: 9, 148: 6 };
       const damageAmount = damageByWeapon[heldId] || 1;
       if (typeof options.onPlayerAttack === 'function') {
         try { options.onPlayerAttack({ id: nearest.id, name: nearest.name, damage: damageAmount, weapon: heldId }); }
