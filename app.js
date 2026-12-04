@@ -269,7 +269,7 @@ function startGame(gameOptions = null) {
         worldType: gameOptions ? "void" : "normal",
         localPlayerId: myId,
         playerSkin: getPlayerSkin(),
-        renderDistance: savedGameSettings.renderDistance || 8,
+        renderDistance: savedGameSettings.renderDistance || 16,
         fieldOfView: savedGameSettings.fieldOfView || 70,
         lookSensitivity: savedGameSettings.lookSensitivity || 4,
         fogMode: savedGameSettings.fogMode || "balanced",
@@ -1378,7 +1378,7 @@ function loadSettings() {
       saved.reducedMotion === true;
 
     $("hudScale").value = saved.hudScale || 100;
-    $("renderDistance").value = saved.renderDistance || 8;
+    $("renderDistance").value = saved.renderDistance || 16;
     $("fogMode").value = saved.fogMode || "balanced";
     $("brightnessMode").value = ["adaptive", "balanced", "darker"].includes(saved.brightnessMode) ? saved.brightnessMode : "adaptive";
     $("colorProfile").value = ["natural", "muted", "vibrant"].includes(saved.colorProfile) ? saved.colorProfile : "natural";
@@ -1509,7 +1509,7 @@ $("resetSettings").addEventListener("click", () => {
   $("showPerformance").checked = true;
   $("reducedMotion").checked = false;
   $("hudScale").value = 100;
-  $("renderDistance").value = 3;
+  $("renderDistance").value = 16;
   $("fogMode").value = "balanced";
   $("brightnessMode").value = "adaptive";
   $("colorProfile").value = "natural";
