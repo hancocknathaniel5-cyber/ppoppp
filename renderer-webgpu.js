@@ -150,7 +150,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   terrainGraded = terrainGraded.add(TSL.vec3(
     warmth.mul(0.55), warmth.mul(0.12), warmth.mul(-0.45)
   ));
-  const screenCoord = TSL.screenUV();
+  const screenCoord = TSL.screenUV;
   const ditherNoise = TSL.fract(
     TSL.sin(TSL.dot(screenCoord, TSL.vec2(12.9898, 78.233))).mul(43758.5453)
   ).sub(0.5).mul(dither);
