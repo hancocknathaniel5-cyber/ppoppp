@@ -2689,6 +2689,7 @@ function startGame(gameOptions = null) {
               if (parts.length === 3 && parts.every(Number.isFinite)) gameAtLoad.applyRemoteBlock(parts[0],parts[1],parts[2],Number(entry[1])||0);
             }
           }
+          applyPendingWorldBlockEdits(gameAtLoad);
         }).catch(error => console.warn("World snapshot could not be applied:", error));
       }
 
@@ -3962,6 +3963,25 @@ let worldRoomName = "My PicoCraft World";
 let worldRoomPlayers = [];
 let remoteWorldPlayers = [];
 let remoteWorldBlocks = [];
+// Buffer block deltas that arrive while a joining client's world is starting.
+let pendingWorldBlockEdits = [];
+const MAX_PENDING_WORLD_EDITS = 1024;
+function queueWorldBlockEdit(edit) {
+  const x = Number(edit && edit.x), y = Number(edit && edit.y), z = Number(edit && edit.z);
+  const block = Number(edit && edit.block);
+  if (![x,y,z,block].every(Number.isFinite) || ![x,y,z,block].every(Number.isInteger) ||
+      block < 0 || block > 130) return;
+  pendingWorldBlockEdits.push({x,y,z,block});
+  if (pendingWorldBlockEdits.length > MAX_PENDING_WORLD_EDITS) {
+    pendingWorldBlockEdits.splice(0, pendingWorldBlockEdits.length - MAX_PENDING_WORLD_EDITS);
+  }
+}
+function applyPendingWorldBlockEdits(game) {
+  if (!game || !game.applyRemoteBlock) return;
+  for (const edit of pendingWorldBlockEdits.splice(0)) {
+    game.applyRemoteBlock(edit.x,edit.y,edit.z,edit.block);
+  }
+}
 let worldPositionTick = 0;
 
 function applyWorldPlayers(list) {
@@ -4126,6 +4146,7 @@ function joinWorldRoom() {
 }
 
 function resetWorldRoomState(statusText) {
+  pendingWorldBlockEdits = [];
   worldRoomCode = "";
   worldRoomSeed = "";
   worldRoomTime = null;
@@ -4228,8 +4249,14 @@ function handleRoomMessage(data) {
       if (picoGame && picoGame.setWorldTime) picoGame.setWorldTime(time);
     }
   } else if (data.t === "block_set") {
-    if (String(data.id) !== String(myId) && picoGame && picoGame.applyRemoteBlock) {
-      picoGame.applyRemoteBlock(data.x,data.y,data.z,data.block);
+    if (String(data.id) !== String(myId)) {
+      if (picoGame && picoGame.applyRemoteBlock) {
+        const x = Number(data.x), y = Number(data.y), z = Number(data.z), block = Number(data.block);
+        if ([x,y,z,block].every(Number.isFinite)) picoGame.applyRemoteBlock(x,y,z,block);
+        else queueWorldBlockEdit(data);
+      } else {
+        queueWorldBlockEdit(data);
+      }
     }
   } else if (data.t === "world_left") {
     resetWorldRoomState("You left the world.");
