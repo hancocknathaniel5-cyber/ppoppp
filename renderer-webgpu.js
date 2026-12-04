@@ -1032,7 +1032,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
 
     const caveMode = frame.underground === true;
-  const sky = caveMode ? [0.009, 0.013, 0.022] : (frame.fogColor || frame.skyMix || [0.56, 0.78, 0.96]);
+  const sky = caveMode ? [0.22, 0.25, 0.30] : (frame.fogColor || frame.skyMix || [0.56, 0.78, 0.96]);
     // Values are display/sRGB colours. Convert explicitly for WebGPU output.
     scene.background.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
     fog.color.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
@@ -1077,18 +1077,18 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const daylightFactor = smoothstep(0.015, 0.98, daylight);
     const twilightFactor = 1 - Math.min(1, Math.abs(sunHeight) / 0.34);
     const twilightBlend = smoothstep(0, 1, twilightFactor);
-    sunLight.intensity = caveMode ? 0.0015 : (0.006 + daylightFactor * 3.05) * brightnessScale;
-    moonLight.intensity = caveMode ? 0.004 : (1 - daylightFactor) * 0.20 * brightnessScale;
-    skyFill.intensity = caveMode ? 0.028 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
+    sunLight.intensity = caveMode ? 0.08 : (0.006 + daylightFactor * 3.05) * brightnessScale;
+    moonLight.intensity = caveMode ? 0.10 : (1 - daylightFactor) * 0.20 * brightnessScale;
+    skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
     skyFill.color.setRGB(
-      caveMode ? 0.16 : 0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
-      caveMode ? 0.19 : 0.39 + daylightFactor * 0.55 + twilightBlend * 0.025,
-      caveMode ? 0.27 : 0.62 + daylightFactor * 0.36 - twilightBlend * 0.10
+      caveMode ? 0.48 : 0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
+      caveMode ? 0.53 : 0.39 + daylightFactor * 0.55 + twilightBlend * 0.025,
+      caveMode ? 0.62 : 0.62 + daylightFactor * 0.36 - twilightBlend * 0.10
     );
     skyFill.groundColor.setRGB(
-      caveMode ? 0.012 : 0.045 + daylightFactor * 0.36,
-      caveMode ? 0.014 : 0.055 + daylightFactor * 0.29,
-      caveMode ? 0.022 : 0.10 + daylightFactor * 0.18
+      caveMode ? 0.16 : 0.045 + daylightFactor * 0.36,
+      caveMode ? 0.18 : 0.055 + daylightFactor * 0.29,
+      caveMode ? 0.24 : 0.10 + daylightFactor * 0.18
     );
     sunLight.color.setRGB(
       caveMode ? 0.28 : 0.56 + daylightFactor * 0.44 + twilightBlend * 0.08 + (effects.warmLighting ? 0.05 : 0),
@@ -1117,9 +1117,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       light.intensity = Math.max(0, Number(source.intensity) || 24) * flicker;
     }
     sunLight.shadow.camera.updateProjectionMatrix();
-    fog.near = caveMode ? 3.5 : Math.max(0, Number(frame.fogStart) || 0);
+    fog.near = caveMode ? 7 : Math.max(0, Number(frame.fogStart) || 0);
     fog.far = caveMode
-      ? Math.min(34, Math.max(18, Number(frame.fogEnd) || 48))
+      ? Math.max(72, Number(frame.fogEnd) || 72)
       : Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
     scene.fog = frame.fogEnabled === false ? null : fog;
     updateShaderState(frame);
