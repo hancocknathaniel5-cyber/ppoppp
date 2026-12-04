@@ -622,10 +622,20 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       rig.rightLeg.rotation.z=0;
       rig.leftArm.rotation.z=0;
       rig.rightArm.rotation.z=0;
-      rig.leftLeg.rotation.x=stride;
-      rig.rightLeg.rotation.x=-stride;
-      rig.leftArm.rotation.x=armSwing;
-      rig.rightArm.rotation.x=-armSwing;
+      // Smooth small frame-to-frame movement changes instead of snapping each
+      // limb directly to a noisy position-derived animation sample.
+      const animNow=performance.now();
+      const lastAnim=Number(group.userData.lastAnimUpdate)||0;
+      const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
+      const animBlend=lastAnim?1-Math.exp(-animDt*18):1;
+      const setLimbRotation=(limb,target)=>{
+        limb.rotation.x += (target-limb.rotation.x)*animBlend;
+      };
+      setLimbRotation(rig.leftLeg,stride);
+      setLimbRotation(rig.rightLeg,-stride);
+      setLimbRotation(rig.leftArm,armSwing);
+      setLimbRotation(rig.rightArm,-armSwing);
+      group.userData.lastAnimUpdate=animNow;
     }
     for (const [key,group] of current) if (!active.has(key)) {
       scene.remove(group);
