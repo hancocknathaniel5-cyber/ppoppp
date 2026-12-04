@@ -5500,14 +5500,17 @@
         canvas.height = pixelHeight;
       }
       const sunHeight = Math.sin(worldTime * Math.PI * 2);
-      const daylight = 0.08 + Math.pow(clamp((sunHeight + 0.10) / 0.72, 0, 1), 0.9) * 0.92;
-      const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
+      const daylightPosition = clamp((sunHeight + 0.18) / 0.46, 0, 1);
+      const daylightSmooth = daylightPosition * daylightPosition * (3 - 2 * daylightPosition);
+      const daylight = 0.035 + daylightSmooth * 0.965;
+      const twilightPosition = clamp(1 - Math.abs(sunHeight) / 0.42, 0, 1);
+      const twilight = twilightPosition * twilightPosition * (3 - 2 * twilightPosition);
       // Brighter daytime and a readable blue night sky, while retaining a
       // warmer horizon during dawn and dusk.
-      const skyNight = [0.20, 0.30, 0.45];
+      const skyNight = [0.035, 0.065, 0.13];
       // A more saturated, bright blue gives daytime a clear open-sky appearance.
       const skyDay = [0.48, 0.76, 1.00];
-      const skyDawn = [0.94, 0.63, 0.49];
+      const skyDawn = [0.98, 0.48, 0.31];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
       );
