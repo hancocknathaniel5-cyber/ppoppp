@@ -133,9 +133,9 @@
     108: { name: 'Sticky Piston', solid: true, color: [0.32, 0.55, 0.34] },
     109: { name: 'Copper Lamp', solid: true, color: [0.72, 0.43, 0.28] },
     110: { name: 'Oak Door', solid: true, color: [0.57, 0.38, 0.22] },
-    131: { name: 'Oak Door (upper)', solid: true, color: [0.57, 0.38, 0.22] },
-    132: { name: 'Oak Door (open)', solid: false, color: [0.57, 0.38, 0.22] },
-    133: { name: 'Oak Door (open upper)', solid: false, color: [0.57, 0.38, 0.22] },
+    131: { name: 'Oak Door (upper)', solid: true, internal: true, color: [0.57, 0.38, 0.22] },
+    132: { name: 'Oak Door (open)', solid: false, internal: true, color: [0.57, 0.38, 0.22] },
+    133: { name: 'Oak Door (open upper)', solid: false, internal: true, color: [0.57, 0.38, 0.22] },
     111: { name: 'Oak Stairs', solid: true, color: [0.62, 0.43, 0.25] },
     112: { name: 'Oak Slab', solid: true, color: [0.66, 0.47, 0.28] },
     113: { name: 'Powered Lever', solid: false, placeable: true, color: [0.78, 0.57, 0.30] },
@@ -1115,7 +1115,7 @@
     const craftingGrid = Array.from({ length: 9 }, () => ({ id: 0, count: 0 }));
     let selectedCraftSlot = 0;
     let activeCraftMatch = null;
-    const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid);
+    const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid && !BLOCKS[id].internal);
     // Both modes start with an empty inventory and hotbar.
     // Creative items are deliberately added from the Creative Items catalogue.
     const ARMOR_SLOT_FOR_ITEM = { 41: 'head', 42: 'chest', 43: 'legs', 44: 'feet' };
@@ -1706,17 +1706,17 @@
       // Sparse deterministic villages: two small huts, a gravel lane and a villager.
       // Structures are generated per world-coordinate grid cell so chunk borders align.
       const villageGrid = 112;
-      const minVillageX = floorDiv(baseX - 18, villageGrid);
-      const maxVillageX = floorDiv(baseX + CHUNK_SIZE + 18, villageGrid);
-      const minVillageZ = floorDiv(baseZ - 18, villageGrid);
-      const maxVillageZ = floorDiv(baseZ + CHUNK_SIZE + 18, villageGrid);
+      const minVillageX = floorDiv(baseX - 27, villageGrid);
+      const maxVillageX = floorDiv(baseX + CHUNK_SIZE + 27, villageGrid);
+      const minVillageZ = floorDiv(baseZ - 27, villageGrid);
+      const maxVillageZ = floorDiv(baseZ + CHUNK_SIZE + 27, villageGrid);
       for (let vzCell = minVillageZ; vzCell <= maxVillageZ; vzCell++) {
         for (let vxCell = minVillageX; vxCell <= maxVillageX; vxCell++) {
           const villageRoll = hash2(vxCell, vzCell, seed ^ 0x4b771);
           if (villageRoll < 0.885) continue;
           const villageX = vxCell * villageGrid + 18 + Math.floor(hash2(vxCell, vzCell, seed ^ 0x4b772) * 76);
           const villageZ = vzCell * villageGrid + 18 + Math.floor(hash2(vzCell, vxCell, seed ^ 0x4b773) * 76);
-          if (Math.abs(villageX - (baseX + 8)) > 19 || Math.abs(villageZ - (baseZ + 8)) > 19) continue;
+          if (Math.abs(villageX - (baseX + 8)) > 27 || Math.abs(villageZ - (baseZ + 8)) > 27) continue;
           const villageBiome = biomeAt(villageX, villageZ);
           if (!['plains','forest','birch','savanna'].includes(villageBiome)) continue;
           const villageGround = heightAt(villageX, villageZ);
@@ -2911,7 +2911,6 @@
       if (!current || current !== hit.id) return;
       const isDoorPart = current === 110 || current === 131 || current === 132 || current === 133;
       const doorLowerY = (current === 131 || current === 133) ? hit.y - 1 : hit.y;
-      const doorBaseId = (current === 132 || current === 133) ? 132 : 110;
       if (isDoorPart) {
         setBlock(hit.x, doorLowerY, hit.z, AIR);
         setBlock(hit.x, doorLowerY + 1, hit.z, AIR);
