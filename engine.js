@@ -1379,8 +1379,15 @@
         if (!Number.isInteger(id) || id < 1 || id > 255 || typeof relativePath !== 'string') continue;
         const path = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
         const file = byPath.get(path) || byPath.get(path.split('/').pop());
-        if (!file || file.size > 2 * 1024 * 1024 || (!/^image\/(png|webp)$/i.test(file.type) && !/\.(png|webp)$/i.test(file.name))) continue;
-        const bitmap = await createImageBitmap(file);
+        const encodedPNG = /\.png\.b64$/i.test(file && file.name || '');
+        if (!file || file.size > 2 * 1024 * 1024 || (!encodedPNG && !/^image\/(png|webp)$/i.test(file.type) && !/\.(png|webp)$/i.test(file.name))) continue;
+        let bitmap;
+        if (encodedPNG) {
+          const binary = atob((await file.text()).trim());
+          const bytes = new Uint8Array(binary.length);
+          for (let n=0;n<binary.length;n++) bytes[n]=binary.charCodeAt(n);
+          bitmap = await createImageBitmap(new Blob([bytes], {type:'image/png'}));
+        } else bitmap = await createImageBitmap(file);
         const tileCanvas = document.createElement('canvas');
         tileCanvas.width = 16; tileCanvas.height = 16;
         const tileContext = tileCanvas.getContext('2d', { willReadFrequently: true });
