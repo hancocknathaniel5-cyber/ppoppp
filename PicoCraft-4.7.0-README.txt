@@ -39,3 +39,20 @@ HTTPS/WSS have not been tested on hardware. Browser and hardware acceptance
 checks are listed in docs/4.7-webgpu-migration.md.
 
 Keep TLS certificate and private-key files outside this repository.
+
+
+LOCAL LIGHTING AND TORCHES
+- Torch ID 12 now renders as a narrow wooden shaft with a two-colour animated flame.
+- Lantern ID 102 renders as a metal cage with a warm glass core.
+- Torches, lanterns, sea lanterns, lit copper lamps and glow berries create real nearby point-light illumination.
+- The browser keeps a fixed pool of at most 8 nearest local lights, with no point-light shadow maps. This bounds GPU cost on phones and integrated graphics.
+- Night ambient fill is reduced so placed lights visibly brighten nearby blocks and cave spaces.
+- Light sources are indexed by chunk and re-indexed when saved edits or generated chunks are loaded; evicted chunks release their generated-light entries.
+
+CONTENT CARRIED FORWARD
+- Creative and Survival single-player, empty starting inventories, saved worlds, crafting, furnaces, block tools, caves, ores, water, biomes, animals and villagers.
+- Mobile joystick, multi-touch actions, PC controls, inventory/hotbar, graphics settings, camera switching and diagnostics.
+- Parkour, Bedwars, Skyblock, Oneblock, PvP Arena, Spleef and Hide & Seek.
+- Normal multiplayer lobby codes, ready/start flow, player states and shared block edits.
+
+The original 4.6.0 README described the integrated Three.js renderer architecture. It did not define a separate 4.6.0-only minigame or content list; the feature scope above is reconstructed from the project planning and later retained release notes.
