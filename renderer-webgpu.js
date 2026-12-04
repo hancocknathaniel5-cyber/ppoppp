@@ -81,7 +81,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   renderer._getFallback = null;
   renderer.setPixelRatio(1);
   renderer.autoClear = true;
-  renderer.setClearColor(0x000000, 1);
+  renderer.setClearColor(0x67b5ed, 1);
+  // Real shadow maps are enabled on the WebGPU renderer. Keep the map modest
+  // so the feature remains practical on integrated GPUs and low-power devices.
+  if (renderer.shadowMap) {
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  }
 
   try {
     await renderer.init();
@@ -111,10 +117,29 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x5785a8);
-  const fog = new CORE.Fog(0x5785a8, 8, 48);
+  scene.background = new THREE.Color(0x67b5ed);
+  const fog = new CORE.Fog(0x67b5ed, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
+
+  // Soft sky fill plus a moving directional sun gives blocks proper face
+  // lighting while the sun shadow map creates visible cast shadows.
+  const skyFill = new THREE.HemisphereLight(0xc9e7ff, 0x66513a, 0.78);
+  scene.add(skyFill);
+  const sunLight = new THREE.DirectionalLight(0xfff1d8, 2.0);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.near = 0.5;
+  sunLight.shadow.camera.far = 100;
+  sunLight.shadow.camera.left = -34;
+  sunLight.shadow.camera.right = 34;
+  sunLight.shadow.camera.top = 34;
+  sunLight.shadow.camera.bottom = -34;
+  sunLight.shadow.bias = -0.00025;
+  sunLight.shadow.normalBias = 0.025;
+  sunLight.shadow.radius = 3;
+  scene.add(sunLight);
+  scene.add(sunLight.target);
 
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
@@ -162,9 +187,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // ambient occlusion are already baked into vertex colours by engine.js.
   // Applying a second physical-light pass was multiplying those values again,
   // making the entire world unnecessarily dark.
-  const solidMaterial = new THREE.MeshBasicNodeMaterial({
+  const solidMaterial = new THREE.MeshStandardNodeMaterial({
     side: THREE.DoubleSide,
-    vertexColors: false
+    vertexColors: false,
+    roughness: 0.96,
+    metalness: 0
   });
   solidMaterial.colorNode = terrainGraded;
 
@@ -246,12 +273,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     if (disposed || deviceLost) return;
     removeChunk(chunk.cx, chunk.cz);
     const solidGeometry = makeGeometry(positions, colors, uvs);
+    // Each voxel face has independent vertices, so computed normals stay flat.
+    if (solidGeometry) solidGeometry.computeVertexNormals();
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
     if (!solidGeometry && !waterGeometry) return;
     const entry = { solid: null, water: null };
     if (solidGeometry) {
       entry.solid = new THREE.Mesh(solidGeometry, solidMaterial);
-  
+      entry.solid.castShadow = true;
+      entry.solid.receiveShadow = true;
       chunkGroup.add(entry.solid);
     }
     if (waterGeometry) {
@@ -390,8 +420,23 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
 
     const sky = frame.fogColor || frame.skyMix || [0.34, 0.52, 0.66];
-    scene.background.setRGB(sky[0], sky[1], sky[2]);
-    fog.color.setRGB(sky[0], sky[1], sky[2]);
+    // Sky values are authored as display/sRGB values; explicit conversion
+    // prevents the blue sky from looking pale and washed out.
+    scene.background.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
+    fog.color.setRGB(sky[0], sky[1], sky[2], THREE.SRGBColorSpace);
+
+    const time = ((Number(frame.worldTime) || 0) % 1 + 1) % 1;
+    const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
+    const sunAngle = time * Math.PI * 2;
+    sunLight.position.set(
+      Math.cos(sunAngle) * 42,
+      Math.max(5, Math.sin(sunAngle) * 42),
+      Math.sin(sunAngle * 0.72) * 30
+    );
+    sunLight.target.position.set(cam.x, Math.max(0, cam.y - 5), cam.z);
+    sunLight.intensity = 0.12 + daylight * 2.05;
+    skyFill.intensity = 0.34 + daylight * 0.58;
+    sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
     scene.fog = frame.fogEnabled === false ? null : fog;
