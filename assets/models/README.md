@@ -4,7 +4,7 @@ The editable source models were supplied in the Blockbench archive. The runtime 
 
 - `blockbench-tools.json`: extracted cube geometry for the sword, pickaxe, axe and shovel. The renderer applies wood/stone/iron materials and accepts gold/diamond material overrides.
 - `player-rig.json`: six-part player layout and animation pivots based on `model-player.bbmodel`.
-- `player-skin.svg`: custom pixel-art player skin concept and palette atlas source.
+- `player-skin.svg`: custom 64×64 pixel-art atlas mapped to the Blockbench player's UV layout and applied to the player meshes.
 - `tool-materials.json`: material ID mapping and wood/stone/iron/gold/diamond palettes.
 
 The first-person held tools now use the Blockbench cube geometry. Local and multiplayer third-person avatars use a six-part rig with walking limb animation. These models are built with the existing Three.js r187 WebGPU renderer; no second renderer or runtime dependency is introduced.
