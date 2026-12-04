@@ -1,0 +1,15 @@
+{
+  "format": "picocraft-resource-pack",
+  "version": 1,
+  "name": "Lush Worlds",
+  "textures": {
+    "1": "textures/grass.svg",
+    "2": "textures/dirt.svg",
+    "3": "textures/stone.svg",
+    "4": "textures/log.svg",
+    "5": "textures/leaves.svg",
+    "6": "textures/sand.svg",
+    "9": "textures/planks.svg",
+    "10": "textures/cobble.svg"
+  }
+}
