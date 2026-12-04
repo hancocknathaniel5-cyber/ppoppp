@@ -119,6 +119,80 @@ $("navMini").addEventListener("click", () => openMenu("miniScreen"));
 $("heroMini").addEventListener("click", () => openMenu("miniScreen"));
 $("navSettings").addEventListener("click", () => openMenu("settingsScreen"));
 
+const CONTENT_LOADOUT_KEY = "picocraft_content_loadout_v1";
+const MOD_ENTRYPOINTS = {
+  "wild-garden": "./mods/wild-garden.js",
+  "forest-life": "./mods/forest-life.js",
+  "stoneworks": "./mods/stoneworks.js"
+};
+let customContentPackFiles = null;
+function readContentLoadout() {
+  const enabledMods = [
+    $("homeModWildGarden")?.checked ? "wild-garden" : null,
+    $("homeModForestLife")?.checked ? "forest-life" : null,
+    $("homeModStoneworks")?.checked ? "stoneworks" : null
+  ].filter(Boolean);
+  let pack = $("homeTexturePack")?.value || "classic";
+  if (pack === "custom" && !customContentPackFiles) pack = "classic";
+  return { enabledMods, pack };
+}
+function saveContentLoadout() {
+  const value=readContentLoadout();
+  try { localStorage.setItem(CONTENT_LOADOUT_KEY,JSON.stringify({enabledMods:value.enabledMods,pack:value.pack})); } catch (_) {}
+  const status=$("homeContentStatus");
+  if(status) status.textContent = value.enabledMods.length+" mods enabled · "+(value.pack==="classic"?"Classic textures":value.pack==="custom"?"Custom resource pack":value.pack+" resource pack");
+}
+function initContentLoadout() {
+  let saved={};
+  try { saved=JSON.parse(localStorage.getItem(CONTENT_LOADOUT_KEY)||"{}"); } catch (_) {}
+  const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","forest-life","stoneworks"];
+  $("homeModWildGarden").checked=enabled.includes("wild-garden");
+  $("homeModForestLife").checked=enabled.includes("forest-life");
+  $("homeModStoneworks").checked=enabled.includes("stoneworks");
+  $("homeTexturePack").value=["classic","lush","sunlit","deepstone"].includes(saved.pack)?saved.pack:"classic";
+  for(const id of ["homeModWildGarden","homeModForestLife","homeModStoneworks","homeTexturePack"]){
+    $(id).addEventListener("change",saveContentLoadout);
+  }
+  $("homeCustomResourcePack").addEventListener("change",event=>{
+    customContentPackFiles=Array.from(event.target.files||[]);
+    if(customContentPackFiles.length){
+      $("homeTexturePack").value="custom";
+      $("homeContentStatus").textContent="Custom pack selected · "+customContentPackFiles.length+" files";
+      try{localStorage.setItem(CONTENT_LOADOUT_KEY,JSON.stringify({...readContentLoadout(),pack:"custom"}));}catch(_){}
+    }
+  });
+  $("homeClearCustomPack").addEventListener("click",()=>{
+    customContentPackFiles=null;
+    $("homeCustomResourcePack").value="";
+    $("homeTexturePack").value="classic";
+    saveContentLoadout();
+  });
+  saveContentLoadout();
+}
+async function applyBundledContentPack(game,packId) {
+  if(!game || !game.loadResourcePack || packId==="classic")return null;
+  if(packId==="custom"){
+    if(!customContentPackFiles || !customContentPackFiles.length)throw new Error("Choose a custom resource pack folder first.");
+    return game.loadResourcePack(customContentPackFiles);
+  }
+  if(!["lush","sunlit","deepstone"].includes(packId))throw new Error("Unknown resource pack: "+packId);
+  const root="./resource-packs/"+packId+"/";
+  const manifestResponse=await fetch(root+"manifest.json");
+  if(!manifestResponse.ok)throw new Error("Could not load the "+packId+" resource pack manifest.");
+  const manifestText=await manifestResponse.text();
+  const manifest=JSON.parse(manifestText);
+  const files=[new File([manifestText],"manifest.json",{type:"application/json"})];
+  for(const relativePath of Object.values(manifest.textures||{})){
+    const response=await fetch(root+relativePath);
+    if(!response.ok)throw new Error("Missing texture: "+relativePath);
+    const data=await response.text();
+    const name=String(relativePath).split("/").pop();
+    files.push(new File([data],name,{type:name.toLowerCase().endsWith(".svg")?"image/svg+xml":"text/plain"}));
+  }
+  return game.loadResourcePack(files);
+}
+initContentLoadout();
+
 function refreshGraphicsInfo() {
   const status = $("graphicsStatus");
   if (!status) return;
@@ -260,6 +334,13 @@ function startGame(gameOptions = null) {
     try {
       let savedGameSettings = {};
       try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
+      const contentLoadout = gameOptions ? {enabledMods:[],pack:"classic"} : readContentLoadout();
+      if (!gameOptions) {
+        const alreadyLoaded = new Set((window.PicoCraft.getMods ? window.PicoCraft.getMods() : []).map(mod=>mod.id));
+        for (const modId of contentLoadout.enabledMods) {
+          if (!alreadyLoaded.has(modId)) await window.PicoCraft.loadMod(MOD_ENTRYPOINTS[modId]);
+        }
+      }
       picoGame = window.PicoCraft.create({
         canvas: $("gv"),
         seed,
@@ -267,6 +348,8 @@ function startGame(gameOptions = null) {
         skipSavedEdits: joiningOnlineWorld,
         mode: engineMode,
         worldType: gameOptions ? "void" : "normal",
+        enabledMods: contentLoadout.enabledMods,
+        texturePackPreset: "classic",
         localPlayerId: myId,
         playerSkin: getPlayerSkin(),
         renderDistance: savedGameSettings.renderDistance || 16,
@@ -320,6 +403,15 @@ function startGame(gameOptions = null) {
       });
       await picoGame.ready;
       worldEngineReady = true;
+      if (!gameOptions && contentLoadout.pack !== "classic") {
+        try {
+          const loadedPack = await applyBundledContentPack(picoGame,contentLoadout.pack);
+          if (loadedPack) showToast("Resource pack enabled: "+loadedPack.name);
+        } catch (packError) {
+          console.warn("Resource pack could not be enabled:",packError);
+          showToast("Resource pack not loaded: "+packError.message);
+        }
+      }
       if (worldRoomCode) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
