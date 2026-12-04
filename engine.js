@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.15.0-ores-and-lava-update';
+  const VERSION = '4.16.0-inventory-and-control-qol';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -4506,14 +4506,85 @@
       equippedArmor[slotName] = { id: 0, count: 0 };
       updateUI(); scheduleSave();
     }
-    function sortInventory() {
-      const nonEmpty = inventory.filter(slot => slot.id && slot.count > 0).map(slot => ({ ...slot }));
-      nonEmpty.sort((a, b) => a.id - b.id || b.count - a.count);
-      inventory.fill(null);
-      for (let i = 0; i < inventory.length; i++) inventory[i] = nonEmpty[i] || { id: 0, count: 0 };
+    function finishInventoryMove(message) {
       updateUI();
-      showMessage('Inventory sorted');
+      if (inventoryOpen && !furnaceOpen) populateRecipes();
+      if (furnaceOpen) refreshFurnaceUI();
       scheduleSave();
+      if (message) showMessage(message);
+    }
+
+    // Shift-click quickly moves a whole stack between the hotbar and backpack.
+    // Matching stacks are topped up first, then empty slots are used.
+    function quickMoveInventorySlot(index) {
+      if (!inventoryOpen || !Number.isInteger(index) || index < 0 || index >= inventory.length) return false;
+      const source = inventory[index];
+      if (!source || !source.id || source.count <= 0) return false;
+      const targetStart = index < 9 ? 9 : 0;
+      const targetEnd = index < 9 ? 36 : 9;
+      const maxStack = itemMaxStack(source.id);
+      let remaining = source.count;
+
+      for (let pass = 0; pass < 2 && remaining > 0; pass++) {
+        for (let targetIndex = targetStart; targetIndex < targetEnd && remaining > 0; targetIndex++) {
+          const target = inventory[targetIndex];
+          const canMerge = pass === 0
+            ? target.id === source.id && target.count < maxStack
+            : (!target.id || target.count <= 0);
+          if (!canMerge) continue;
+          const available = pass === 0 ? maxStack - target.count : maxStack;
+          const moved = Math.min(available, remaining);
+          if (moved <= 0) continue;
+          if (!target.id) inventory[targetIndex] = { id: source.id, count: moved };
+          else target.count += moved;
+          remaining -= moved;
+        }
+      }
+
+      const moved = source.count - remaining;
+      if (moved <= 0) {
+        showMessage(index < 9 ? 'Backpack is full' : 'Hotbar is full');
+        return false;
+      }
+      source.count = remaining;
+      if (remaining <= 0) inventory[index] = { id: 0, count: 0 };
+      finishInventoryMove(moved + ' ' + BLOCKS[source.id].name + (moved === 1 ? ' moved' : ' moved') + (index < 9 ? ' to backpack' : ' to hotbar'));
+      return true;
+    }
+
+    // Right-click splits half a stack into the first empty slot on the other
+    // side of the inventory. It never silently discards an overflow amount.
+    function splitInventoryStack(index) {
+      if (!inventoryOpen || !Number.isInteger(index) || index < 0 || index >= inventory.length) return false;
+      const source = inventory[index];
+      if (!source || !source.id || source.count < 2 || itemMaxStack(source.id) < 2) {
+        showMessage('Need at least two stackable items to split');
+        return false;
+      }
+      const targetStart = index < 9 ? 9 : 0;
+      const targetEnd = index < 9 ? 36 : 9;
+      let targetIndex = -1;
+      for (let i = targetStart; i < targetEnd; i++) {
+        if (!inventory[i].id || inventory[i].count <= 0) { targetIndex = i; break; }
+      }
+      if (targetIndex < 0) {
+        showMessage(index < 9 ? 'No empty backpack slot' : 'No empty hotbar slot');
+        return false;
+      }
+      const moved = Math.floor(source.count / 2);
+      if (moved < 1) return false;
+      inventory[targetIndex] = { id: source.id, count: moved };
+      source.count -= moved;
+      finishInventoryMove('Split ' + BLOCKS[source.id].name + ' stack');
+      return true;
+    }
+
+    function sortInventory() {
+      // Keep the player's chosen hotbar arrangement intact; only tidy the backpack.
+      const nonEmpty = inventory.slice(9).filter(slot => slot.id && slot.count > 0).map(slot => ({ ...slot }));
+      nonEmpty.sort((a, b) => a.id - b.id || b.count - a.count);
+      for (let i = 9; i < inventory.length; i++) inventory[i] = nonEmpty[i - 9] || { id: 0, count: 0 };
+      finishInventoryMove('Backpack sorted · hotbar unchanged');
     }
 
     function addUI() {
@@ -4601,6 +4672,8 @@
         .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
         .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
         .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
+        .pc-hud-hidden #pc-status,.pc-hud-hidden #pc-hotbar,.pc-hud-hidden #pc-vitals,.pc-hud-hidden #pc-crosshair,.pc-hud-hidden #pc-breakbar{opacity:0!important;pointer-events:none!important;transition:opacity .15s ease;}
+
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
         .pc-crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px Arial;color:white;opacity:.9;}
         .pc-message{position:absolute;left:50%;top:63%;transform:translate(-50%,-50%);padding:7px 12px;background:#101b16e8;border-radius:7px;font-size:13px;opacity:0;transition:opacity .15s;}.pc-message.visible{opacity:1}
@@ -4637,7 +4710,15 @@
         slot.className = 'pc-slot';
         slot.dataset.slot = String(i);
         slot.title = 'Hotbar slot ' + (i + 1);
-        slot.addEventListener('click', () => selectSlot(i));
+        slot.addEventListener('click', event => {
+          if (inventoryOpen && event.shiftKey) { event.preventDefault(); quickMoveInventorySlot(i); return; }
+          selectSlot(i);
+        });
+        slot.addEventListener('contextmenu', event => {
+          if (!inventoryOpen) return;
+          event.preventDefault();
+          splitInventoryStack(i);
+        });
         enableSlotDrag(slot, { type: 'inventory', index: i });
         hotbarElement.appendChild(slot);
       }
@@ -4687,14 +4768,20 @@
         slot.className = 'pc-slot';
         slot.dataset.slot = String(i);
         slot.title = 'Inventory slot';
-        slot.addEventListener('click', () => {
+        slot.addEventListener('click', event => {
           if (!inventoryOpen || !inventory[i].id || inventory[i].count <= 0) return;
+          if (event.shiftKey) { event.preventDefault(); quickMoveInventorySlot(i); return; }
           if (armorSlotForItem(inventory[i].id)) equipArmorFromInventory(i);
           else if (furnaceOpen) {
             if (SMELT_RECIPES[inventory[i].id] && !furnaceState.input.id) putFurnaceSlot('input', { type: 'inventory', index: i });
             else if (fuelSeconds(inventory[i].id) && !furnaceState.fuel.id) putFurnaceSlot('fuel', { type: 'inventory', index: i });
             else showMessage('Drag the item into an empty furnace slot');
           } else insertCraftingItem(i);
+        });
+        slot.addEventListener('contextmenu', event => {
+          if (!inventoryOpen) return;
+          event.preventDefault();
+          splitInventoryStack(i);
         });
         enableSlotDrag(slot, { type: 'inventory', index: i });
         inventoryElement.appendChild(slot);
@@ -6208,6 +6295,10 @@
       if (key === ' ' || key === 'w' || key === 'a' || key === 's' || key === 'd') ensureAudio();
       keys.add(key);
       if (/^[1-9]$/.test(key)) selectSlot(Number(key) - 1);
+      if (!event.repeat && key === 'h' && !inventoryOpen) {
+        const hidden = uiRoot && uiRoot.classList.toggle('pc-hud-hidden');
+        showMessage(hidden ? 'HUD hidden · press H to show' : 'HUD visible');
+      }
       if (!event.repeat && (key === 'f5' || key === 'c')) cycleCameraView();
       if (!event.repeat && key === 'f3') toggleDiagnostics();
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
@@ -6266,6 +6357,27 @@
 
     function onMouseDown(event) {
       if (paused || inventoryOpen || dead) return;
+      // Creative middle-click copies the looked-at block into the hotbar,
+      // selecting an existing copy first so it never wastes inventory space.
+      if (event.button === 1 && mode === 'creative') {
+        event.preventDefault();
+        const hit = raycast(MAX_RAY_DISTANCE);
+        if (!hit || !BLOCKS[hit.id]) { showMessage('No block to pick'); return; }
+        let existing = inventory.findIndex((slot, index) => index < 9 && slot.id === hit.id && slot.count > 0);
+        if (existing >= 0) {
+          selectSlot(existing);
+          showMessage('Picked ' + BLOCKS[hit.id].name);
+          return;
+        }
+        existing = inventory.findIndex(slot => slot.id === hit.id && slot.count > 0);
+        if (existing >= 9) {
+          handleSlotDrop({ type: 'inventory', index: existing }, { type: 'inventory', index: selectedSlot });
+          showMessage('Picked ' + BLOCKS[hit.id].name);
+          return;
+        }
+        addCreativeItem(hit.id);
+        return;
+      }
       if (!pointerLocked && !touchMode) {
         if (canvas.requestPointerLock) canvas.requestPointerLock();
         return;
