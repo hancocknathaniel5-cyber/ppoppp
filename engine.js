@@ -333,7 +333,7 @@
     return out;
   }
 
-  // A compact 8x8 atlas supplies the original blocks, coloured wool and beds.
+  // Every block uses a native 16x16 pixel tile inside a guttered 8x32 atlas.
   function createBlockAtlas() {
     const cols = 8;
     const rows = 32;
@@ -1223,6 +1223,68 @@
     const blockAtlasCanvas = blockAtlasAssets.canvas;
     const animalAtlasCanvas = createAnimalAtlas();
     let threeRenderer = null;
+    async function applyResourcePack(files) {
+      await ready;
+      if (!files || !files.length) throw new Error('Choose a resource-pack folder first.');
+      const fileList = Array.from(files);
+      const manifestFile = fileList.find(file => /(^|\/)manifest\.json$/i.test(file.webkitRelativePath || file.name));
+      if (!manifestFile) throw new Error('Resource pack needs a manifest.json file.');
+      if (manifestFile.size > 256 * 1024) throw new Error('Resource-pack manifest is too large.');
+      const manifest = JSON.parse(await manifestFile.text());
+      if (manifest.format !== 'picocraft-resource-pack' || Number(manifest.version) !== 1) {
+        throw new Error('Unsupported resource-pack format. Expected PicoCraft pack version 1.');
+      }
+      const textureMap = manifest.textures && typeof manifest.textures === 'object' ? manifest.textures : {};
+      const entries = Object.entries(textureMap);
+      if (!entries.length || entries.length > 255) throw new Error('Resource pack must define between 1 and 255 block textures.');
+      const byPath = new Map();
+      for (const file of fileList) {
+        const path = String(file.webkitRelativePath || file.name).replace(/\\/g, '/');
+        byPath.set(path, file);
+        byPath.set(path.split('/').pop(), file);
+      }
+      const ctx = blockAtlasCanvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('Could not access the block texture atlas.');
+      ctx.imageSmoothingEnabled = false;
+      let loaded = 0;
+      for (const [rawId, relativePath] of entries) {
+        const id = Number(rawId);
+        if (!Number.isInteger(id) || id < 1 || id > 255 || typeof relativePath !== 'string') continue;
+        const path = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
+        const file = byPath.get(path) || byPath.get(path.split('/').pop());
+        if (!file || file.size > 2 * 1024 * 1024 || !/^image\/(png|webp)$/i.test(file.type)) continue;
+        const bitmap = await createImageBitmap(file);
+        const tileCanvas = document.createElement('canvas');
+        tileCanvas.width = 16; tileCanvas.height = 16;
+        const tileContext = tileCanvas.getContext('2d', { willReadFrequently: true });
+        tileContext.imageSmoothingEnabled = false;
+        tileContext.drawImage(bitmap, 0, 0, 16, 16);
+        if (bitmap.close) bitmap.close();
+        const pixels = tileContext.getImageData(0, 0, 16, 16).data;
+        const padded = ctx.createImageData(32, 32);
+        for (let py = 0; py < 32; py++) {
+          const sy = clamp(py - 8, 0, 15);
+          for (let px = 0; px < 32; px++) {
+            const sx = clamp(px - 8, 0, 15);
+            const si = (sy * 16 + sx) * 4;
+            const di = (py * 32 + px) * 4;
+            padded.data[di] = pixels[si];
+            padded.data[di + 1] = pixels[si + 1];
+            padded.data[di + 2] = pixels[si + 2];
+            padded.data[di + 3] = pixels[si + 3];
+          }
+        }
+        const col = (id - 1) % 8, row = Math.floor((id - 1) / 8);
+        ctx.putImageData(padded, col * 32, row * 32);
+        loaded++;
+      }
+      if (!loaded) throw new Error('No valid 16x16 PNG or WebP block textures were found.');
+      if (threeRenderer) threeRenderer.refreshAtlas();
+      itemIconCache.clear();
+      showMessage('Resource pack applied: ' + String(manifest.name || 'Custom pack') + ' - ' + loaded + ' textures');
+      return { name: String(manifest.name || 'Custom pack'), textures: loaded };
+    }
+
     let threeRendererActive = false;
     let threeRendererDisposed = false;
     const rendererReady = import(WEBGPU_RENDERER_URL).then(module =>
@@ -6216,6 +6278,7 @@
       cycleCameraView,
       toggleDiagnostics,
       runDiagnostics: runLocalDiagnostics,
+      loadResourcePack: applyResourcePack,
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
