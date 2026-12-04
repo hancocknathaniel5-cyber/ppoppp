@@ -1051,6 +1051,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       dynamicLayers.delete(name);
     }
     atlas.dispose();
+    playerSkinTexture.dispose();
     oreGlowAtlas.dispose();
     oreGlowMaterial.dispose();
     animalAtlas.dispose();
