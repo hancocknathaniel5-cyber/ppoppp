@@ -4604,6 +4604,75 @@
       }
     }
 
+    function getNearbyLocalLights() {
+      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      const nearby = [];
+      // A 5x5 chunk window is enough for all configured light radii. Only
+      // indexed light blocks are visited; no full-world voxel scan is performed.
+      for (let cz = pcz - 2; cz <= pcz + 2; cz++) {
+        for (let cx = pcx - 2; cx <= pcx + 2; cx++) {
+          const bucket = lightSourcesByChunk.get(key2(cx, cz));
+          if (!bucket) continue;
+          for (const source of bucket.values()) {
+            let color = 0xffb45c;
+            let intensity = 32;
+            let range = 10;
+            let yOffset = 0.78;
+            if (source.id === 102) {
+              color = 0xffc16c; intensity = 39; range = 13; yOffset = 0.62;
+            } else if (source.id === 114) {
+              color = 0xffad52; intensity = 45; range = 15; yOffset = 0.50;
+            } else if (source.id === 93) {
+              color = 0xb9eaff; intensity = 38; range = 14; yOffset = 0.50;
+            } else if (source.id === 124) {
+              color = 0xffbd55; intensity = 20; range = 8; yOffset = 0.55;
+            }
+            const x = source.x + 0.5;
+            const y = source.y + yOffset;
+            const z = source.z + 0.5;
+            const dx = x - player.x;
+            const dy = y - (player.y + 1.0);
+            const dz = z - player.z;
+            const distanceSq = dx * dx + dy * dy + dz * dz;
+            if (distanceSq <= (range + 2) * (range + 2)) {
+              nearby.push({ x, y, z, color, intensity, range, id: source.id, distanceSq });
+            }
+          }
+        }
+      }
+      nearby.sort((a, b) => a.distanceSq - b.distanceSq);
+      return nearby.slice(0, MAX_LOCAL_LIGHTS).map(({ distanceSq, ...light }) => light);
+    }
+
+    function renderWorldLightDecorations(localLights) {
+      const positions = [], colors = [], uvs = [];
+      for (const light of localLights) {
+        const x = light.x;
+        const y = light.y;
+        const z = light.z;
+        if (light.id === 12) {
+          // A bright two-tone cubic flame sits just above the wooden torch head.
+          const flicker = 0.94 + Math.sin(frameCounter * 0.42 + x * 2.7 + z * 3.9) * 0.06;
+          appendRemoteBox([x, y + 0.02, z, 0.18 * flicker, 0.28 * flicker, 0.18 * flicker, 0],
+            [1.0, 0.27, 0.035], positions, colors, uvs);
+          appendRemoteBox([x, y + 0.06, z, 0.085 * flicker, 0.17 * flicker, 0.085 * flicker, 0],
+            [1.0, 0.82, 0.24], positions, colors, uvs);
+        } else if (light.id === 102) {
+          // Lantern cage and the warm glass core; the point light illuminates nearby blocks.
+          const iron = [0.20, 0.24, 0.28];
+          appendRemoteBox([x, y + 0.12, z, 0.38, 0.045, 0.38, 0], iron, positions, colors, uvs);
+          appendRemoteBox([x, y - 0.28, z, 0.38, 0.045, 0.38, 0], iron, positions, colors, uvs);
+          for (const ox of [-0.16, 0.16]) for (const oz of [-0.16, 0.16]) {
+            appendRemoteBox([x + ox, y - 0.08, z + oz, 0.035, 0.36, 0.035, 0], iron, positions, colors, uvs);
+          }
+          appendRemoteBox([x, y - 0.08, z, 0.20, 0.28, 0.20, 0],
+            [1.0, 0.62, 0.24], positions, colors, uvs);
+        }
+      }
+      threeRenderer.setGeometryLayer('worldLights', positions, colors, uvs);
+    }
+
     function appendHeldTool(entry, outP, outC, outUV, overrideId = null, side = 0) {
       const id = overrideId == null ? (Number(entry.held) || 0) : (Number(overrideId) || 0);
       if (!id) return;
@@ -5129,6 +5198,8 @@
       renderAnimals(yaw);
       renderBreakingCracks();
       renderLocalHeldItem();
+      const localLights = voidWorld ? [] : getNearbyLocalLights();
+      renderWorldLightDecorations(localLights);
       threeRenderer.renderFrame({
         width: canvas.width, height: canvas.height, fov: fieldOfView,
         camPos: renderCamera, targetPos: targetPoint, playerPos: player,
@@ -5136,6 +5207,7 @@
         fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
         colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
         renderDistance, chunkSize: CHUNK_SIZE,
+        localLights,
         breakTarget: breakHeld ? breakTarget : null
       });
     }
