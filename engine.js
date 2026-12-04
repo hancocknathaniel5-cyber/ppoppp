@@ -610,11 +610,12 @@
           for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x += 8) rect(ox + x, oy + y, 7, 1, '#666d73');
         }
       } else if (id === 87) {
-        // Soft, low-contrast pixel cloud tile.
-        rect(ox + 2, oy + 6, 12, 6, '#e5e9e9');
-        rect(ox + 4, oy + 4, 7, 3, '#f0f2f1');
-        rect(ox + 7, oy + 3, 5, 3, '#f4f5f3');
-        rect(ox + 3, oy + 11, 10, 1, '#cbd2d3');
+        // Clear, bright cloud tile with distinct soft-blue underside.
+        rect(ox + 1, oy + 7, 14, 6, '#dcecf6');
+        rect(ox + 3, oy + 5, 10, 5, '#f7fbff');
+        rect(ox + 6, oy + 3, 6, 5, '#ffffff');
+        rect(ox + 2, oy + 9, 12, 2, '#edf6fc');
+        rect(ox + 4, oy + 12, 8, 1, '#b9d4e5');
       } else if (id >= 88 && id <= 91) {
         const coral = ['#b85a61','#cf8044','#527fa7','#8964a0'][id-88];
         const shadow = ['#713b45','#87512f','#34556f','#5b426f'][id-88];
@@ -1452,10 +1453,12 @@
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = baseX + lx, wz = baseZ + lz;
-          const cloudCell = hash2(Math.floor(wx / 7), Math.floor(wz / 7), seed ^ 0x71c10);
-          const local = mod(wx * 13 + wz * 7 + Math.floor(seed % 97), 11);
-          if (cloudCell > 0.79 && local < 7 && (lx % 2 === 0 || lz % 2 === 0)) {
-            const cy = 46 + Math.floor(hash2(Math.floor(wx / 19), Math.floor(wz / 19), seed ^ 0x71c11) * 5);
+          // Broad deterministic cloud banks: lower thresholds and larger
+          // sampling cells create connected formations instead of isolated dots.
+          const cloudCell = hash2(Math.floor(wx / 11), Math.floor(wz / 11), seed ^ 0x71c10);
+          const edgeNoise = hash2(Math.floor(wx / 4), Math.floor(wz / 4), seed ^ 0x71c12);
+          if (cloudCell > 0.61 && edgeNoise > 0.18) {
+            const cy = 46 + Math.floor(hash2(Math.floor(wx / 23), Math.floor(wz / 23), seed ^ 0x71c11) * 4);
             chunk.blocks[chunkIndex(lx, cy, lz)] = 87;
           }
         }
@@ -1891,8 +1894,10 @@
       const variation = 0.88 + hash3(x * 3 + faceIndex, y, z, seed) * 0.12;
       const surface = heightAt(x, z);
       const caveShade = y < surface - 3 ? 0.60 : 1.0;
-      const finalShade = clamp(shade * variation * caveShade, 0.12, 1.18);
-      // Greyscale lighting multiplier; the atlas supplies the actual material colour.
+      // Keep only subtle world/cave variation in the vertex tint. Directional
+      // face lighting is now supplied once by the WebGPU Lambert light pass;
+      // baking face.s here as well caused double-dark, patchy terrain shading.
+      const finalShade = clamp(variation * caveShade, 0.52, 1.0);
       return [finalShade, finalShade, finalShade];
     }
 
@@ -2068,11 +2073,19 @@
               continue;
             }
 
+            if (id === 87) {
+              // Two overlapping soft tiers make each cloud cell read as a
+              // rounded voxel puff rather than a plain floating cube.
+              appendMeshBox(wx, y, wz, 0.02,0.22,0.08, 0.98,0.68,0.92, 87, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, 0.18,0.48,0.18, 0.82,0.96,0.82, 87, positions, colors, uvs);
+              continue;
+            }
+
             const tileUV = blockUV(id);
             for (let f = 0; f < FACE_DATA.length; f++) {
               const face = FACE_DATA[f];
               const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
-              if (isOpaque(neighbor)) continue;
+              if (isOpaque(neighbor) || neighbor === 87) continue;
               const color = faceColor(id, face.s, wx, y, wz, f);
               for (let i = 0; i < 6; i++) {
                 const corner = order[i];
