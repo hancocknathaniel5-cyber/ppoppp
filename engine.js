@@ -6205,7 +6205,7 @@
         itemDrops: itemDrops.length,
         engineErrors: engineErrorCount,
         lastEngineError: lastEngineError ? { stage: lastEngineError.stage, message: lastEngineError.message } : null,
-        extensions: { ...extensionInfo }, gpuTimeMs
+        extensions: { ...extensionInfo }, webgpuDevice: threeRenderer ? threeRenderer.getDeviceInfo() : { backend: 'WebGPU', status: 'initializing' }, gpuTimeMs
       }),
       setInputMode(nextMode) {
         return applyInputMode(nextMode);
