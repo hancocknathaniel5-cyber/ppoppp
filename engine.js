@@ -730,10 +730,23 @@
         rect(ox + 1, oy + 1, 14, 1, '#969b9e');
         rect(ox + 1, oy + 14, 14, 1, '#292d30');
       } else if (id === 18) {
-        // Tapered stick with alternating bark pixels and a cut end.
-        rect(ox+7,oy+2,3,12,'#684326'); rect(ox+6,oy+3,2,10,'#a87945');
-        rect(ox+8,oy+2,1,11,'#d0a06a'); rect(ox+6,oy+2,4,2,'#d8b27d');
-        rect(ox+6,oy+13,3,1,'#4e321e');
+        // Detailed bark tile: an irregular grain base with a tapered, split-cut
+        // twig, alternating bark bands, a knot and a bright wood edge.
+        rect(ox,oy,16,16,'#654329');
+        for (let py=1;py<16;py+=3) {
+          rect(ox+1,oy+py,14,1,'#79502f');
+          if (py%2) rect(ox+3,oy+py+1,2,1,'#8e6038');
+          else rect(ox+10,oy+py+1,3,1,'#4b321f');
+        }
+        const twig=[[6,1],[6,2],[5,3],[6,4],[7,5],[7,6],[8,7],[8,8],[9,9],[9,10],[10,11],[10,12],[11,13],[11,14]];
+        for(const [tx,ty] of twig){
+          rect(ox+tx-1,oy+ty,4,2,'#432b1a');
+          rect(ox+tx,oy+ty,2,2,'#a97845');
+          rect(ox+tx,oy+ty,1,1,'#d1a16a');
+        }
+        rect(ox+4,oy+2,2,1,'#e0bc88'); rect(ox+5,oy+3,1,1,'#f0d09a');
+        rect(ox+9,oy+8,2,2,'#5b3922'); rect(ox+10,oy+8,1,1,'#c18a51');
+        rect(ox+11,oy+14,3,1,'#d6b17c'); rect(ox+12,oy+15,2,1,'#3f291a');
       } else if (id === 35 || id === 36 || id === 37) {
         const metal = id === 35 ? '#d7dde2' : id === 36 ? '#ffe06a' : '#e2925c';
         const shade = id === 35 ? '#7e8992' : id === 36 ? '#a8791e' : '#884a32';
@@ -3489,7 +3502,9 @@
         const requiredTier = minimumPickaxeTier(harvestBlockId);
         const tool = heldToolInfo();
         const canHarvest = requiredTier === 0 || (tool && tool.kind === 'pickaxe' && tool.tier >= requiredTier);
-        if (canHarvest && BLOCKS[harvestBlockId] && (BLOCKS[harvestBlockId].solid || isDoorPart)) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
+        const recoverablePlacedBlock = !!(BLOCKS[harvestBlockId] &&
+          (BLOCKS[harvestBlockId].solid || BLOCKS[harvestBlockId].placeable || harvestBlockId === 18));
+        if (canHarvest && recoverablePlacedBlock) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
         playBreakSound(current);
         if (!canHarvest) {
           const requiredName = requiredTier >= 3 ? 'Iron Pickaxe' : requiredTier === 2 ? 'Stone Pickaxe' : 'Wooden Pickaxe';
@@ -4259,6 +4274,13 @@
       const selected = inventory[selectedSlot];
       const blockId = selected && selected.id > 0 && selected.count > 0 ? selected.id : 0;
       if (!blockId || !BLOCKS[blockId]) return;
+      const selectedDefinition = BLOCKS[blockId];
+      // Inventory items are not world blocks. Only solid blocks and explicitly
+      // placeable non-solid objects (plants, torches, controls, etc.) may be placed.
+      if (!selectedDefinition.solid && !selectedDefinition.placeable && blockId !== 134 && blockId !== 135) {
+        if (blockId === 18) showMessage('Sticks are crafting items and cannot be placed');
+        return;
+      }
       const hit = raycast(MAX_RAY_DISTANCE, blockId === 134);
       if (!hit) return;
 
