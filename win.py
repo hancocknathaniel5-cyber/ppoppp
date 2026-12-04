@@ -437,7 +437,7 @@ def process_message(pid, data):
                 y = max(-128.0, min(512.0, float(drop.get("y"))))
                 z = max(-10000.0, min(10000.0, float(drop.get("z"))))
             except (TypeError, ValueError): return
-            if not uid or not (1 <= item_id <= 130): return
+            if not uid or not (1 <= item_id <= 149): return
             drops = room.setdefault("drops", {})
             if len(drops) >= 180 or uid in drops: return
             clean = {"uid":uid, "id":item_id, "count":count, "x":x, "y":y, "z":z}
