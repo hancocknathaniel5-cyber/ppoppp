@@ -1724,34 +1724,8 @@
         }
       }
 
-      // Sparse deterministic cloud banks. The centre layer sits higher above the
-      // tallest ordinary terrain, with several connected layers forming rounded,
-      // three-dimensional banks. World-space noise keeps chunk edges seamless.
-      for (let lz = 0; lz < CHUNK_SIZE; lz++) {
-        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-          const wx = baseX + lx, wz = baseZ + lz;
-          const cloudMass = valueNoise(wx * 0.018, wz * 0.018, seed ^ 0x71c10);
-          const cloudDetail = valueNoise(wx * 0.046, wz * 0.046, seed ^ 0x71c12);
-          const cloudPuff = valueNoise(wx * 0.087, wz * 0.087, seed ^ 0x71c14);
-          if (cloudMass > 0.54) {
-            // Main body and lower shaded lobes.
-            chunk.blocks[chunkIndex(lx, 53, lz)] = 87;
-            if (cloudMass > 0.68 && cloudDetail < 0.64) {
-              chunk.blocks[chunkIndex(lx, 52, lz)] = 87;
-            }
-            // Raised central puffs make the banks visibly thicker.
-            if (cloudMass > 0.65 && cloudDetail > 0.34) {
-              chunk.blocks[chunkIndex(lx, 54, lz)] = 87;
-            }
-            if (cloudMass > 0.73 && cloudDetail > 0.43 && cloudPuff > 0.30) {
-              chunk.blocks[chunkIndex(lx, 55, lz)] = 87;
-            }
-            if (cloudMass > 0.84 && cloudDetail > 0.58 && cloudPuff > 0.48) {
-              chunk.blocks[chunkIndex(lx, 56, lz)] = 87;
-            }
-          }
-        }
-      }
+      // Clouds are rendered as smooth, high-altitude 3D cumulus forms by
+      // renderer-webgpu.js. Do not store block-shaped cloud voxels in chunks.
 
       // Biome-aware trees are seeded in world coordinates, so chunk seams stay aligned.
       for (let z = baseZ - 3; z < baseZ + CHUNK_SIZE + 3; z++) {
