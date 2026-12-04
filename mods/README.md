@@ -1,45 +1,50 @@
-# PicoCraft modding (API v1)
+# PicoCraft Mods — API v2
 
-PicoCraft mods are local JavaScript ES modules. Load them before creating a world so custom blocks are included in the world atlas and creative catalogue.
+Place JavaScript modules in `mods/`. Mods are loaded from the start-menu Content Loadout before a world is created. The selected mod IDs are passed to that world; disabled mods may remain registered in memory but are excluded from that world's creative catalogue, recipes, and world generation.
 
-## Load a mod
+## Included mods
 
-Open the PicoCraft Companion browser developer console and run:
+- **Wild Garden** — meadow clover, bluebells, buttercups and wild flowers.
+- **Forest Life** — glowcap mushrooms, pinecone clusters, moss sprouts and cave ferns.
+- **Stoneworks** — basalt and slate building blocks with crafting recipes.
 
-```js
-await PicoCraft.loadMod('./mods/example-blocks.js');
-console.table(PicoCraft.getMods());
-```
+## API v2
 
-Then start or re-enter a world. Mods are local code: only load modules you trust.
-
-## Mod format
-
-A module exports one default object:
+A mod is an ES module with a default export:
 
 ```js
 export default {
-  id: "my-mod.blocks",
-  name: "My Blocks",
-  version: "1.0.0",
-  apiVersion: 1,
+  id: "my-mod",
+  name: "My Mod",
+  version: "2.0.0",
+  apiVersion: 2,
   blocks: [
-    { name: "Ruby Block", color: "#b52c52", solid: true },
-    { name: "Glass Block", color: "#78dbe8", solid: true, transparent: true }
+    { name: "Blue Crystal", color: "#4b9fd5", solid: true },
+    { name: "Glow Fern", color: "#55a866", solid: false, model: "plant" }
+  ],
+  recipes: [
+    {
+      name: "Polished Crystal",
+      pattern: [["Blue Crystal", "Blue Crystal"]],
+      output: { item: "Blue Crystal", count: 2 }
+    }
+  ],
+  worldFeatures: [
+    {
+      block: "Glow Fern",
+      biomes: ["forest", "lush_caves"],
+      chance: 0.045,
+      type: "surface"
+    }
   ],
   onWorldReady(engine) {
-    engine.showMessage("My mod is ready");
+    console.info("My Mod enabled", engine.version);
   }
 };
 ```
 
-- `id` must be unique and use lowercase letters, numbers, dots, underscores or hyphens.
-- Custom block IDs are allocated automatically from 200 through 255.
-- `color` accepts a six-digit hex colour or an RGB array.
-- `solid` defaults to true. `transparent` defaults to false.
-- `onWorldReady(engine)` is optional and receives the public game API after startup.
-- `PicoCraft.getMods()` lists registered mods.
+Blocks receive IDs from 200 to 255. `model: "plant"` uses the crossed-quad plant renderer; other blocks use cube geometry. Recipe pattern cells may be zero, a custom block name, or a numeric built-in item ID. World features accept a custom plant block name, optional biome list, deterministic spawn chance (0–0.35), type `surface` or `cave`, and optional vertical limits.
 
-## Current limits
+## Notes
 
-API v1 supports custom solid/transparent blocks and a world-ready hook. It does not yet support custom geometry, animated textures, recipes, entities, dimensions, or multiplayer server-side mod synchronisation. For multiplayer, every player must have compatible client mods installed; the server does not automatically distribute or execute mods.
+Mods are local JavaScript modules bundled with the extension. Only install mods you trust. Multiplayer does not yet distribute or verify mod code; players must have matching mods and compatible enabled content themselves. Custom block IDs are allocated when a mod registers, so keep the selected mod set consistent between clients.
