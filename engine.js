@@ -1664,6 +1664,7 @@
     function naturalWaterLevelAt(x, z) {
       const elevation = rawHeightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
+      if (distanceFromSpawn < 28) return null;
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
@@ -1691,6 +1692,8 @@
     function shorelineWaterLevelAt(x, z, knownElevation) {
       const elevation = rawHeightAt(x, z);
       if (temperatureBandAt(x, z, elevation) === 'cold') return null;
+      const ownWaterLevel = naturalWaterLevelAt(x, z);
+      if (ownWaterLevel !== null && elevation < ownWaterLevel) return null;
       const levels = [];
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, nz = z + dz;
