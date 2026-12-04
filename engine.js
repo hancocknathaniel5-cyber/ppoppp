@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.16.0-inventory-and-control-qol';
+  const VERSION = '4.17.0-natural-landforms';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1615,12 +1615,47 @@
       eventHandlers.push(() => target.removeEventListener(type, handler, opts));
     }
 
+    // Broad ocean basins are generated from a low-frequency field. The
+    // separate archipelago field raises coherent groups of islands inside those
+    // basins; it never creates one-block "islands" from height noise.
+    function oceanFieldAt(x, z) {
+      return valueNoise(x * 0.0032, z * 0.0032, seed ^ 0x6a91);
+    }
+
+    function islandStrengthAt(x, z) {
+      const basin = oceanFieldAt(x, z);
+      const archipelago = valueNoise(x * 0.0088, z * 0.0088, seed ^ 0x6a94);
+      const islandDetail = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a95);
+      const islandField = archipelago * 0.82 + islandDetail * 0.18;
+      const offshoreZone = smooth(clamp((0.37 - basin) / 0.16, 0, 1));
+      return smooth(clamp((islandField - 0.70) / 0.12, 0, 1)) * offshoreZone;
+    }
+
+    function oceanPotentialAt(x, z) {
+      if (Math.hypot(x, z) <= 42) return false;
+      return oceanFieldAt(x, z) < 0.315 && islandStrengthAt(x, z) < 0.20;
+    }
+
+    // Reject isolated low columns. A true ocean cell belongs to a broad,
+    // connected basin and has several ocean neighbours around its sides.
+    function oceanSupportAt(x, z) {
+      if (!oceanPotentialAt(x, z)) return false;
+      let supportingNeighbors = 0;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          if (oceanPotentialAt(x + dx, z + dz)) supportingNeighbors++;
+        }
+      }
+      return supportingNeighbors >= 3;
+    }
+
     function riverStrengthAt(x, z) {
-      // Retain the 4.4.0 river contour so existing seed-based landforms remain
-      // aligned, while 4.5.0 turns low sections of this channel into waterways.
-      const riverField = valueNoise(x * 0.0105, z * 0.0105, seed ^ 0x4ab1);
-      const widthNoise = valueNoise(x * 0.023, z * 0.023, seed ^ 0x4ab2);
-      const width = 0.030 + widthNoise * 0.024;
+      // A low-frequency contour makes broad, meandering channels. Width noise
+      // changes the banks gradually instead of making narrow vertical cuts.
+      const riverField = valueNoise(x * 0.0082, z * 0.0082, seed ^ 0x4ab1);
+      const widthNoise = valueNoise(x * 0.018, z * 0.018, seed ^ 0x4ab2);
+      const width = 0.048 + widthNoise * 0.027;
       return clamp((width - Math.abs(riverField - 0.5)) / width, 0, 1);
     }
 
@@ -1631,18 +1666,62 @@
     }
 
     function rawHeightAt(x, z) {
-      // Keep the 4.4.0 surface formula stable for existing world seeds. The
-      // expanded negative-Y range adds depth below this familiar surface.
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
       const hills = (valueNoise(x * 0.026, z * 0.026, seed ^ 0x51f2) - 0.5) * 13;
       const detail = (valueNoise(x * 0.092, z * 0.092, seed ^ 0x61a7) - 0.5) * 3.2;
       const ridgeNoise = valueNoise(x * 0.014, z * 0.014, seed ^ 0x33b1);
       const ridge = 1 - Math.abs(ridgeNoise * 2 - 1);
       const mountainLift = smooth(clamp((ridge - 0.58) / 0.36, 0, 1)) * 10;
-      const riverCut = riverStrengthAt(x, z) * 5.2;
-      const basin = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
-      const oceanShelf = basin < 0.29 ? 5 + Math.floor((0.29 - basin) * 23) : 0;
-      return clamp(Math.floor(15 + continent + hills + detail + mountainLift - riverCut - oceanShelf), 3, 38);
+
+      const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
+      const islandStrength = islandStrengthAt(x, z);
+      const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
+      const islandLift = Math.round(islandStrength * (22 + islandVariation * 10));
+      const landSurface = baseSurface + islandLift;
+
+      const distanceFromSpawn = Math.hypot(x, z);
+      const temperature = temperatureAt(x, z, landSurface);
+      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
+
+      // Ocean floors are deliberately far below sea level. The support test
+      // prevents isolated holes from becoming water columns or seabed divots.
+      if (!coldTaigaClimate && oceanSupportAt(x, z) && distanceFromSpawn > 42) {
+        const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
+        const oceanBed = -24 - Math.floor(depthNoise * 24);
+        return Math.max(WORLD_MIN_Y + 4, oceanBed);
+      }
+
+      // Rivers get a real channel bed and gently sloped banks. The centre of
+      // the channel is consistently below its waterline, even where the
+      // surrounding land is hilly.
+      const riverStrength = riverStrengthAt(x, z);
+      if (distanceFromSpawn > 35 && riverStrength > 0.46 &&
+          temperature < 0.78 && moisture > 0.18) {
+        const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
+        const riverBlend = smooth(clamp((riverStrength - 0.40) / 0.20, 0, 1));
+        return Math.floor(landSurface + (riverBed - landSurface) * riverBlend);
+      }
+
+      // Keep lakes and mangrove wetlands as distinct, shallow water features.
+      const lakeStrength = lakeStrengthAt(x, z);
+      if (!coldTaigaClimate && lakeStrength > 0.70 && distanceFromSpawn > 32 &&
+          temperature < 0.80 && moisture > 0.22 && landSurface < 28) {
+        const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
+        const lakeBlend = smooth(clamp((lakeStrength - 0.50) / 0.25, 0, 1));
+        return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
+      }
+
+      if (temperature > 0.68 && moisture > 0.78 && landSurface < 24) {
+        const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
+        const mangroveBlend = smooth(clamp((moisture - 0.70) / 0.20, 0, 1));
+        return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
+      }
+
+      // A dry low column is land, not a random hole below the surrounding
+      // surface. Only the explicitly shaped river/lake/ocean systems go below
+      // this natural-land floor.
+      return Math.max(14, landSurface);
     }
 
     // Temperature is a world climate field, cooled by elevation. These three
@@ -1665,24 +1744,23 @@
       const elevation = rawHeightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return null;
+
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
-      const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
-      const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
       const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
+      if (!coldTaigaClimate && oceanSupportAt(x, z) &&
+          elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
         return WATER_BIOME_LEVELS.ocean;
       }
-      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.69 &&
+      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.55 &&
           elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
       if (!coldTaigaClimate && lakeStrengthAt(x, z) > 0.70 &&
           elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
-      if (temperatureBand === 'hot' && localMoisture > 0.78 &&
+      if (temperatureBand === 'hot' && moisture > 0.78 &&
           elevation < WATER_BIOME_LEVELS.mangrove_swamp) return WATER_BIOME_LEVELS.mangrove_swamp;
       return null;
     }
@@ -1694,17 +1772,32 @@
       if (temperatureBandAt(x, z, elevation) === 'cold') return null;
       const ownWaterLevel = naturalWaterLevelAt(x, z);
       if (ownWaterLevel !== null && elevation < ownWaterLevel) return null;
-      const levels = [];
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, nz = z + dz;
-        const level = naturalWaterLevelAt(nx, nz);
-        if (level === null || rawHeightAt(nx, nz) >= level) continue;
-        levels.push(level);
+
+      // A two-block coast band lets an island have an actual sandy shoreline
+      // instead of a single pixel-thin ring. Use the nearest water cells so
+      // different water levels do not get averaged into a strange shoreline.
+      const nearbyWater = [];
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          const distanceSquared = dx * dx + dz * dz;
+          if (distanceSquared > 5) continue;
+          const nx = x + dx, nz = z + dz;
+          const level = naturalWaterLevelAt(nx, nz);
+          if (level === null || rawHeightAt(nx, nz) >= level) continue;
+          nearbyWater.push({ level, distanceSquared });
+        }
       }
-      if (!levels.length) return null;
-      levels.sort((a, b) => a - b);
-      const shorelineLevel = levels[Math.floor(levels.length / 2)];
-      if (elevation < shorelineLevel - 3 || elevation > shorelineLevel + 2) return null;
+      if (!nearbyWater.length) return null;
+
+      nearbyWater.sort((a, b) => a.distanceSquared - b.distanceSquared || a.level - b.level);
+      const nearestDistance = nearbyWater[0].distanceSquared;
+      const nearestLevels = nearbyWater
+        .filter(entry => entry.distanceSquared === nearestDistance)
+        .map(entry => entry.level)
+        .sort((a, b) => a - b);
+      const shorelineLevel = nearestLevels[Math.floor(nearestLevels.length / 2)];
+      if (elevation < shorelineLevel - 3 || elevation > shorelineLevel + 5) return null;
       return shorelineLevel;
     }
 
@@ -1725,15 +1818,14 @@
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
       const riverStrength = riverStrengthAt(x, z);
       const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
       const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (!coldTaigaClimate && riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+      if (!coldTaigaClimate && oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (!coldTaigaClimate && riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
       if (!coldTaigaClimate && lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
