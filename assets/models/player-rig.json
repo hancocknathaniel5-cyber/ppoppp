@@ -1,0 +1,124 @@
+{
+  "source": "model-player.bbmodel",
+  "format": "Blockbench",
+  "resolution": [
+    64,
+    64
+  ],
+  "scale": 0.0625,
+  "parts": [
+    {
+      "name": "head",
+      "from": [
+        -5,
+        28,
+        -5
+      ],
+      "to": [
+        6,
+        38,
+        5
+      ],
+      "pivot": [
+        0,
+        28,
+        -4
+      ]
+    },
+    {
+      "name": "torso",
+      "from": [
+        -2,
+        14,
+        -5
+      ],
+      "to": [
+        3,
+        28,
+        5
+      ],
+      "pivot": [
+        0,
+        14,
+        -4
+      ]
+    },
+    {
+      "name": "right_arm",
+      "from": [
+        -2,
+        14,
+        -10
+      ],
+      "to": [
+        3,
+        28,
+        -5
+      ],
+      "pivot": [
+        -2,
+        26,
+        -7.5
+      ]
+    },
+    {
+      "name": "left_arm",
+      "from": [
+        -2,
+        14,
+        5
+      ],
+      "to": [
+        3,
+        28,
+        10
+      ],
+      "pivot": [
+        3,
+        26,
+        7.5
+      ]
+    },
+    {
+      "name": "right_leg",
+      "from": [
+        -2,
+        0,
+        -5
+      ],
+      "to": [
+        3,
+        14,
+        0
+      ],
+      "pivot": [
+        0,
+        14,
+        -2.5
+      ]
+    },
+    {
+      "name": "left_leg",
+      "from": [
+        -2,
+        0,
+        0
+      ],
+      "to": [
+        3,
+        14,
+        5
+      ],
+      "pivot": [
+        0,
+        14,
+        2.5
+      ]
+    }
+  ],
+  "animation": {
+    "idle": "subtle body bob",
+    "walk": "opposed arm and leg swing",
+    "swing": "tool hand motion"
+  }
+}
