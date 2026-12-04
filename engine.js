@@ -2041,7 +2041,7 @@
                 const waterDepth = waterLevel - top;
                 if (reef > 0.85 && waterDepth >= 3) {
                   // Kelp grows upward from the seabed as connected underwater segments.
-                  const kelpHeight = Math.min(2 + Math.floor(hash2(x, z, seed ^ 0x0cec) * 4), waterDepth);
+                  const kelpHeight = Math.min(2 + Math.floor(hash2(x, z, seed ^ 0x0cec) * 4), Math.max(1, waterDepth - 1));
                   for (let segment = 0; segment < kelpHeight; segment++) {
                     const kelpY = top + 1 + segment;
                     const kelpIndex = chunkIndex(lx, kelpY, lz);
