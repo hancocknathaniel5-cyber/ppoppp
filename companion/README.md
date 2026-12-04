@@ -1,4 +1,4 @@
-# PicoCraft Companion 4.13
+# PicoCraft Companion 4.14
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
@@ -73,3 +73,13 @@ Choose a built-in pack from the home menu, or import a custom folder. Packs supp
 - Main hand and offhand items render as separate 3D meshes. Click the offhand equipment slot or press G to swap.
 - Crafting includes recipe search and one-click ingredient auto-fill.
 - Additional biome variants and biome-aware vegetation have been added.
+
+
+## 4.14 cave lighting and visual polish
+
+- Caves and enclosed underground areas now suppress sky and moon lighting. Open vertical shafts remain bright, while sealed cave spaces need a placed or held torch to be comfortably visible.
+- A torch held in the main hand or offhand now contributes a warm local light.
+- The empty offhand arm is hidden; when an offhand item is equipped, its item model is positioned over the left palm.
+- Main-hand and offhand item models are aligned with their matching hands rather than floating near the screen centre.
+- Crossed plant models start at the block surface, and plant atlas stems extend to their bottom row to remove the floating appearance.
+- Oak, spruce, birch, cherry and autumn leaves use distinct pixel-cluster textures with transparent gaps, highlights and darker leaf edges.
