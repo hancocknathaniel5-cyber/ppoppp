@@ -1138,6 +1138,7 @@
     let yaw = 0;
     let pitch = -0.12;
     let moveSpeed = mode === 'creative' ? 7.5 : 5.0;
+    let playerStepAccumulator = 0;
     const player = { x: 0.5, y: voidWorld ? 24 : heightAt(0, 0) + 2, z: 0.5, radius: 0.30, height: 1.75 };
     const camera = { x: player.x, y: player.y + 1.62, z: player.z };
     const renderCamera = { x: camera.x, y: camera.y, z: camera.z };
@@ -5180,7 +5181,19 @@
 
     function update(dt) {
       if (!running || paused) return;
-      updatePlayer(dt);
+      // Run collision/movement on a fixed 60 Hz simulation step. Rendering
+      // can run at a variable refresh rate without feeding jitter into physics.
+      playerStepAccumulator = Math.min(0.10, playerStepAccumulator + dt);
+      const playerStep = 1 / 60;
+      let playerSteps = 0;
+      while (playerStepAccumulator >= playerStep && playerSteps < 3) {
+        updatePlayer(playerStep);
+        playerStepAccumulator -= playerStep;
+        playerSteps++;
+      }
+      if (playerSteps === 3 && playerStepAccumulator > playerStep * 3) {
+        playerStepAccumulator = playerStep * 3;
+      }
       updateSurvival(dt);
       updateCactusContact(dt);
       updateBreaking(dt);
