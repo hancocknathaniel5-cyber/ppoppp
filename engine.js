@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.7.0-webgpu-strict';
+  const VERSION = '4.7.1-webgpu-secure';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -944,8 +944,8 @@
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     let chunkPrepareTimer = 0;
-    const PLACE_DELAY = 0.11;
-    const PLACE_REPEAT_DELAY = 0.22;
+    const PLACE_DELAY = 0.025;
+    const PLACE_REPEAT_DELAY = 0.14;
     let pointerLocked = false;
     const activeActionPointers = new Map();
     const activeActionCounts = new Map();
@@ -1304,7 +1304,7 @@
 
     function caveBiomeAt(x, z) {
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      return moisture > 0.56 ? 'lush_caves' : 'dripstone_caves';
+      return moisture > 0.53 ? 'lush_caves' : 'dripstone_caves';
     }
 
     function isWaterBiome(biome) {
@@ -1344,8 +1344,8 @@
 
       // The broad field creates caverns; the finer field gives them winding,
       // uneven walls. The lower-frequency field occasionally connects chambers.
-      return (broad > 0.635 && detail > 0.42) ||
-        (tunnel > 0.72 && detail > 0.48);
+      return (broad > 0.61 && detail > 0.39) ||
+        (tunnel > 0.69 && detail > 0.45);
     }
 
     function isCaveEntrance(x, y, z, surfaceTop) {
@@ -1457,13 +1457,27 @@
           // moss/berries; dripstone caves grow spikes from ceilings and floors.
           const caveStyle = caveBiomeAt(x, z);
           if (caveStyle === 'lush_caves') {
-            const accentY = Math.max(WORLD_MIN_Y + 12,
-              Math.min(top - 8, -24 + Math.floor(hash2(x,z,seed ^ 0xcca1) * 28)));
-            const accentIndex = chunkIndex(lx, accentY, lz);
-            if (chunk.blocks[accentIndex] === 0 && isCaveVoxel(x, accentY, z, top) &&
-                hash2(x, z, seed ^ 0xcca2) > 0.83) {
-              chunk.blocks[accentIndex] = hash2(x,z,seed ^ 0xcca3) > 0.55 ? 123 : 124;
-              trackLocalLight(x, accentY, z, chunk.blocks[accentIndex]);
+            // Decorate actual cave floor/ceiling cells, not one arbitrary Y sample.
+            const minCaveY = WORLD_MIN_Y + 10;
+            const maxCaveY = Math.min(top - 5, WORLD_MAX_Y - 2);
+            let lushDecorations = 0;
+            for (let sampleY = minCaveY; sampleY <= maxCaveY; sampleY += 2) {
+              const sampleIndex = chunkIndex(lx, sampleY, lz);
+              if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
+              const aboveId = chunk.blocks[chunkIndex(lx, sampleY + 1, lz)];
+              const belowId = chunk.blocks[chunkIndex(lx, sampleY - 1, lz)];
+              const ceilingSolid = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
+              const floorSolid = !!(BLOCKS[belowId] && BLOCKS[belowId].solid);
+              const roll = hash3(x, sampleY, z, seed ^ 0xcca2);
+              if (floorSolid && roll > 0.70) {
+                chunk.blocks[sampleIndex] = 123;
+                lushDecorations++;
+              } else if (ceilingSolid && roll > 0.91) {
+                chunk.blocks[sampleIndex] = 124;
+                trackLocalLight(x, sampleY, z, 124);
+                lushDecorations++;
+              }
+              if (lushDecorations >= 2) break;
             }
           } else {
             // Search along the whole column for actual cave roof/floor cells.
@@ -1779,13 +1793,12 @@
       }
     }
 
-    function markChunkMeshDirty(chunk) {
+    function markChunkMeshDirty(chunk, urgent = false) {
       if (!chunk) return;
       chunk.needsMesh = true;
-      // Preserve current incremental work. Once it finishes, discard the stale
-      // snapshot and rebuild from the latest block data instead of restarting
-      // from Y=-100 after every block placement.
-      if (chunk.meshBuild) chunk.meshBuild.stale = true;
+      // Discard obsolete partial work; edits rebuild from current voxel data.
+      if (chunk.meshBuild) chunk.meshBuild = null;
+      if (urgent) chunk.meshUrgent = true;
     }
 
     function getChunk(cx, cz) {
@@ -1881,13 +1894,13 @@
           if (isWaterBlock(neighbourId)) queueWaterCell(x + dx, y + dy, z + dz);
         }
       }
-      markChunkMeshDirty(chunk);
+      markChunkMeshDirty(chunk, true);
       // Only dirty neighbouring chunks that are already loaded. Generating new
       // neighbours during a simple border edit can cause a sudden frame stall.
-      if (mod(x, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx - 1, cz)));
-      if (mod(x, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx + 1, cz)));
-      if (mod(z, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx, cz - 1)));
-      if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx, cz + 1)));
+      if (mod(x, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx - 1, cz)), true);
+      if (mod(x, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx + 1, cz)), true);
+      if (mod(z, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx, cz - 1)), true);
+      if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx, cz + 1)), true);
       worldDirty = true;
       scheduleSave();
       if (!applyingRemoteBlock && onBlockChange) {
@@ -2063,7 +2076,22 @@
       }
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 10;
+    function appendTorchBox(wx, wy, wz, bounds, textureId, positions, colors, uvs, tiltX = 0, tiltZ = 0) {
+      const localP = [], localC = [], localUV = [];
+      appendMeshBox(wx, wy, wz, ...bounds, textureId, localP, localC, localUV);
+      const cx = Math.cos(tiltX), sx = Math.sin(tiltX);
+      const cz = Math.cos(tiltZ), sz = Math.sin(tiltZ);
+      for (let i = 0; i < localP.length; i += 3) {
+        const x = localP[i] - wx - 0.5, y = localP[i + 1] - wy - 0.5, z = localP[i + 2] - wz - 0.5;
+        const rx = x * cz - y * sz, ry0 = x * sz + y * cz;
+        const ry = ry0 * cx - z * sx, rz = ry0 * sx + z * cx;
+        positions.push(wx + 0.5 + rx, wy + 0.5 + ry, wz + 0.5 + rz);
+      }
+      colors.push(...localC);
+      uvs.push(...localUV);
+    }
+
+    const MESH_Y_LAYERS_PER_FRAME = 12;
 
     function rebuildChunkMesh(chunk) {
       if (!threeRendererActive || !threeRenderer) return false;
@@ -2098,7 +2126,9 @@
         }
       }
 
-      const layerBudget = chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME;
+      const layerBudget = chunk.meshUrgent
+        ? (chunkWorkScale < 0.45 ? 8 : 24)
+        : (chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -2144,9 +2174,17 @@
             }
 
             if (id === 12) {
-              // A torch is a slim wooden shaft with a raised flame, not a full cube.
-              appendMeshBox(wx, y, wz, .43,.04,.43,.57,.72,.57, 4, positions, colors, uvs);
-              appendMeshBox(wx, y, wz, .39,.70,.39,.61,.93,.61, 12, positions, colors, uvs);
+              // Floor torches stand upright; wall torches lean away from support.
+              const solid = blockId => !!(BLOCKS[blockId] && BLOCKS[blockId].solid);
+              let tiltX = 0, tiltZ = 0;
+              if (!solid(getLoadedBlock(wx, y - 1, wz))) {
+                if (solid(getLoadedBlock(wx + 1, y, wz))) tiltZ = 0.28;
+                else if (solid(getLoadedBlock(wx - 1, y, wz))) tiltZ = -0.28;
+                else if (solid(getLoadedBlock(wx, y, wz + 1))) tiltX = -0.28;
+                else if (solid(getLoadedBlock(wx, y, wz - 1))) tiltX = 0.28;
+              }
+              appendTorchBox(wx, y, wz, [.465,.10,.465,.535,.73,.535], 4, positions, colors, uvs, tiltX, tiltZ);
+              appendTorchBox(wx, y, wz, [.405,.69,.405,.595,.91,.595], 12, positions, colors, uvs, tiltX, tiltZ);
               continue;
             }
 
@@ -2300,6 +2338,7 @@
       chunk.waterVertexCount = waterPositions.length / 3;
       chunk.meshBuild = null;
       chunk.needsMesh = false;
+      chunk.meshUrgent = false;
       return true;
     }
 
@@ -2319,8 +2358,22 @@
       // generation on a slow frame made collision treat the next chunk as a
       // wall, causing a visible stop/start movement stutter at chunk borders.
       // Mesh work remains separately sliced to one chunk per preparation pass.
+      // Edited chunks are rebuilt before background terrain work.
+      const urgentMeshes = [];
+      for (const chunk of chunks.values()) {
+        if (chunk.needsMesh && chunk.meshUrgent) {
+          const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
+          if (dx * dx + dz * dz <= (renderDistance + 1) * (renderDistance + 1)) {
+            urgentMeshes.push({ chunk, distanceSq: dx * dx + dz * dz });
+          }
+        }
+      }
+      urgentMeshes.sort((a, b) => a.distanceSq - b.distanceSq);
+      const urgentProcessed = urgentMeshes.length > 0;
+      if (urgentProcessed) rebuildChunkMesh(urgentMeshes[0].chunk);
+
       let generationBudget = 1;
-      let meshBudget = 1;
+      let meshBudget = urgentProcessed ? 0 : 1;
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
@@ -2770,7 +2823,7 @@
         };
         speed = speeds[kind][tool.tier] || 1;
       }
-      return clamp(blockHardness(id) / speed, 0.16, 5.5);
+      return clamp((blockHardness(id) / speed) * 0.82, 0.12, 4.5);
     }
 
     function minimumPickaxeTier(id) {
@@ -4805,8 +4858,17 @@
       const stride = moving ? Math.sin(now) * .23 : 0;
       const armSwing = moving ? Math.sin(now + Math.PI) * .20 : 0;
       const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
-      const shirt = [.20,.47,.69], shirtLight = [.30,.58,.79];
-      const skin = [.79,.61,.47], pants = [.22,.26,.34];
+      const palettes = {
+        classic: { skin:[.82,.62,.46], shirt:[.20,.48,.72], pants:[.20,.24,.34] },
+        forest: { skin:[.69,.49,.34], shirt:[.23,.43,.25], pants:[.18,.25,.19] },
+        ember: { skin:[.84,.63,.49], shirt:[.68,.23,.19], pants:[.30,.18,.16] },
+        ocean: { skin:[.75,.62,.49], shirt:[.18,.39,.65], pants:[.16,.22,.35] },
+        violet: { skin:[.77,.66,.82], shirt:[.42,.27,.61], pants:[.24,.19,.34] },
+        monochrome: { skin:[.72,.72,.72], shirt:[.31,.33,.35], pants:[.20,.21,.23] }
+      };
+      const palette = palettes[String(options.playerSkin || 'classic')] || palettes.classic;
+      const skin = palette.skin, shirt = palette.shirt, pants = palette.pants;
+      const shirtLight = shirt.map(value => Math.min(1, value * 1.18 + .07));
       // Distinct head, hair, face, collar, torso, sleeves and legs give the
       // third-person body a recognisable voxel-player silhouette.
       appendRemoteBox([player.x,player.y+1.49+bob,player.z,.48,.48,.34,yaw],skin,positions,colors,uvs);
