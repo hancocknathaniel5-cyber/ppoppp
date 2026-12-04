@@ -2067,8 +2067,19 @@
             }
 
             if (id === 126) {
-              const aboveId = getLoadedBlock(wx, y + 1, wz);
-              const hanging = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
+              // Find the nearest non-dripstone support. A simple "block above"
+              // test reverses every segment in a floor-grown spike because the
+              // neighbouring dripstone segment is itself solid.
+              let aboveSupport = 99, belowSupport = 99;
+              for (let distance = 1; distance <= 4; distance++) {
+                const aboveId = getLoadedBlock(wx, y + distance, wz);
+                if (aboveSupport === 99 && aboveId !== 126 &&
+                    BLOCKS[aboveId] && BLOCKS[aboveId].solid) aboveSupport = distance;
+                const belowId = getLoadedBlock(wx, y - distance, wz);
+                if (belowSupport === 99 && belowId !== 126 &&
+                    BLOCKS[belowId] && BLOCKS[belowId].solid) belowSupport = distance;
+              }
+              const hanging = aboveSupport <= belowSupport;
               const dripUV = blockUV(126);
               const centerX = wx + 0.5, centerZ = wz + 0.5;
               const baseY = hanging ? y + 1 : y;
