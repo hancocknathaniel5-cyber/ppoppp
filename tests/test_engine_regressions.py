@@ -479,5 +479,27 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
 
 
+
+    def test_oceans_are_supported_basins_with_deep_floors_and_island_lifts(self):
+        self.assertIn("function islandStrengthAt(", ENGINE)
+        self.assertIn("function oceanPotentialAt(", ENGINE)
+        self.assertIn("function oceanSupportAt(", ENGINE)
+        self.assertIn("return supportingNeighbors >= 3;", ENGINE)
+        self.assertIn("const oceanBed = -24 - Math.floor(", ENGINE)
+        self.assertIn("const islandLift = Math.round(islandStrength *", ENGINE)
+        self.assertIn("oceanSupportAt(x, z)", ENGINE)
+
+    def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
+        self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
+        self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
+        self.assertIn("riverStrength > 0.55", ENGINE)
+        self.assertIn("const riverBlend = smooth(", ENGINE)
+
+    def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
+        self.assertIn("return Math.max(14, landSurface);", ENGINE)
+        self.assertIn("for (let dz = -2; dz <= 2; dz++)", ENGINE)
+        self.assertIn("if (distanceSquared > 5) continue;", ENGINE)
+        self.assertIn("elevation > shorelineLevel + 5", ENGINE)
+
 if __name__ == "__main__":
     unittest.main()
