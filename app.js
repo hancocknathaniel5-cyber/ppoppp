@@ -336,8 +336,11 @@ function startGame(gameOptions = null) {
       try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
       const contentLoadout = gameOptions ? {enabledMods:[],pack:"classic"} : readContentLoadout();
       if (!gameOptions) {
+        // Register bundled modules in the same fixed order on every client so
+        // their allocated custom block IDs remain consistent even when a mod
+        // is unchecked for this particular world.
         const alreadyLoaded = new Set((window.PicoCraft.getMods ? window.PicoCraft.getMods() : []).map(mod=>mod.id));
-        for (const modId of contentLoadout.enabledMods) {
+        for (const modId of Object.keys(MOD_ENTRYPOINTS).sort()) {
           if (!alreadyLoaded.has(modId)) await window.PicoCraft.loadMod(MOD_ENTRYPOINTS[modId]);
         }
       }
