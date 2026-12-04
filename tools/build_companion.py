@@ -44,6 +44,10 @@ def main():
     if mods_source.is_dir():
         shutil.copytree(mods_source, OUT / "mods")
 
+    packs_source = ROOT / "resource-packs"
+    if packs_source.is_dir():
+        shutil.copytree(packs_source, OUT / "resource-packs")
+
     # The old WebGL three.module.js bundle is intentionally excluded.
     manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
     print(f"Built {manifest['name']} {manifest['version']}")
