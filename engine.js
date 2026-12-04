@@ -1241,7 +1241,9 @@
       for (const file of fileList) {
         const path = String(file.webkitRelativePath || file.name).replace(/\\/g, '/');
         byPath.set(path, file);
-        byPath.set(path.split('/').pop(), file);
+        const pathParts = path.split('/');
+        if (pathParts.length > 1) byPath.set(pathParts.slice(1).join('/'), file);
+        byPath.set(pathParts.pop(), file);
       }
       const ctx = blockAtlasCanvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) throw new Error('Could not access the block texture atlas.');
@@ -1252,7 +1254,7 @@
         if (!Number.isInteger(id) || id < 1 || id > 255 || typeof relativePath !== 'string') continue;
         const path = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
         const file = byPath.get(path) || byPath.get(path.split('/').pop());
-        if (!file || file.size > 2 * 1024 * 1024 || !/^image\/(png|webp)$/i.test(file.type)) continue;
+        if (!file || file.size > 2 * 1024 * 1024 || (!/^image\/(png|webp)$/i.test(file.type) && !/\.(png|webp)$/i.test(file.name))) continue;
         const bitmap = await createImageBitmap(file);
         const tileCanvas = document.createElement('canvas');
         tileCanvas.width = 16; tileCanvas.height = 16;
