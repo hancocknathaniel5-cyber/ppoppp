@@ -86,6 +86,14 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("three/three.tsl.js", RENDERER)
 
 
+    def test_webgpu_device_loss_stops_frame_submission_and_notifies_game(self):
+        self.assertIn("device.lost.then(", RENDERER)
+        self.assertIn("deviceLost = true", RENDERER)
+        self.assertIn("if (disposed || deviceLost) return;", RENDERER)
+        self.assertIn("onDeviceLost: error =>", ENGINE)
+        self.assertIn("webgpu-device-lost", ENGINE)
+        self.assertIn("Reload PicoCraft to continue.", ENGINE)
+
     def test_webgpu_startup_requires_secure_context_and_navigator_gpu(self):
         self.assertIn("global.isSecureContext", ENGINE)
         self.assertIn("global.navigator.gpu", ENGINE)
