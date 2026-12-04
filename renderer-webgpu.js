@@ -158,8 +158,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.magFilter = THREE.NearestFilter;
-  atlas.minFilter = THREE.LinearMipmapLinearFilter;
-  atlas.generateMipmaps = true;
+  // Atlas mipmaps mix neighbouring tiles at small scales and can show
+  // coloured seams; use stable per-tile filtering instead.
+  atlas.minFilter = THREE.LinearFilter;
+  atlas.generateMipmaps = false;
   atlas.needsUpdate = true;
 
   const animalAtlas = new CORE.CanvasTexture(animalAtlasCanvas);
@@ -324,9 +326,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   function setTextureFilter(mode) {
     atlas.magFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
-    atlas.minFilter = mode === 'pixel' ? THREE.NearestFilter :
-      mode === 'smooth' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-    atlas.generateMipmaps = mode === 'enhanced';
+    atlas.minFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
+    atlas.generateMipmaps = false;
     atlas.needsUpdate = true;
   }
 
