@@ -1157,7 +1157,7 @@
     const nameTagLayer = document.createElement('div');
     const heldItemOverlay = document.createElement('canvas');
     heldItemOverlay.width = 220; heldItemOverlay.height = 180;
-    heldItemOverlay.style.cssText = 'position:absolute;right:2%;bottom:3%;width:min(25vw,220px);height:auto;aspect-ratio:11/9;pointer-events:none;z-index:7;image-rendering:pixelated;';
+    heldItemOverlay.style.cssText = 'display:none;position:absolute;right:2%;bottom:3%;width:min(25vw,220px);height:auto;aspect-ratio:11/9;pointer-events:none;z-index:7;';
     const heldItemCtx = heldItemOverlay.getContext('2d');
     nameTagLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:8;';
     const canvasParent = canvas.parentElement || document.body;
@@ -3021,19 +3021,30 @@
     }
 
     const FOOD_VALUES = { 22: 3, 23: 3, 24: 2, 38: 6, 39: 7, 40: 6 };
+    let eatState = null;
     function eatSelectedFood() {
       if (mode !== 'survival' || dead) return false;
-      const slot = inventory[selectedSlot];
-      const nutrition = slot && FOOD_VALUES[slot.id];
+      if (eatState) return true;
+      const slot = inventory[selectedSlot], nutrition = slot && FOOD_VALUES[slot.id];
       if (!nutrition) return false;
       if (hunger >= 20) { showMessage('You are not hungry'); return true; }
-      hunger = Math.min(20, hunger + nutrition);
-      removeSelectedItem();
-      showMessage('Ate ' + BLOCKS[slot.id].name);
-      updateUI();
-      scheduleSave();
-      playSound('place', slot.id);
+      eatState = { id:slot.id, slotIndex:selectedSlot, nutrition, elapsed:0, duration:1.55 };
+      showMessage('Eating ' + BLOCKS[slot.id].name + '…');
       return true;
+    }
+    function updateEating(dt) {
+      if (!eatState || paused || inventoryOpen || dead) return;
+      eatState.elapsed += dt;
+      if (eatState.elapsed < eatState.duration) return;
+      const eating=eatState;eatState=null;
+      const slot=inventory[eating.slotIndex];
+      if (!slot || slot.id!==eating.id || slot.count<=0) return;
+      if (hunger>=20) { showMessage('You are full'); return; }
+      hunger=Math.min(20,hunger+eating.nutrition);
+      slot.count--;
+      if(slot.count<=0)inventory[eating.slotIndex]={id:0,count:0};
+      updateUI();scheduleSave();playSound('pickup',eating.id);
+      showMessage('Ate ' + BLOCKS[eating.id].name);
     }
 
     function removeSelectedItem() {
@@ -4589,7 +4600,7 @@
         if (biomeElement) biomeElement.textContent = biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z)));
       }
       const offhandEl = uiRoot.querySelector('#pc-offhand-slot');
-      if (offhandEl) { offhandEl.innerHTML = offhandSlot.id ? itemIconMarkup(offhandSlot.id) + '<small style="position:absolute;right:2px;bottom:0">' + offhandSlot.count + '</small>' : 'OFF'; offhandEl.title = offhandSlot.id && BLOCKS[offhandSlot.id] ? 'Offhand: ' + BLOCKS[offhandSlot.id].name + ' ×' + offhandSlot.count + ' · press G to swap' : 'Offhand empty · press G to swap'; }
+      if (offhandEl) { offhandEl.innerHTML = offhandSlot.id ? itemIconMarkup(offhandSlot.id) + '<small style="position:absolute;right:2px;bottom:0">' + offhandSlot.count + '</small>' : '<span>OFFHAND</span><small>CLICK / G</small>'; offhandEl.title = offhandSlot.id && BLOCKS[offhandSlot.id] ? 'Offhand: ' + BLOCKS[offhandSlot.id].name + ' ×' + offhandSlot.count + ' · press G to swap' : 'Offhand empty · press G to swap'; }
       if (hotbarElement) {
         Array.from(hotbarElement.children).forEach((element, i) => {
           const slot = inventory[i];
@@ -5309,77 +5320,7 @@
     }
 
     function renderLocalHeldItem() {
-      if (!heldItemCtx || !heldItemOverlay) return;
-      const ctx = heldItemCtx;
-      ctx.clearRect(0, 0, heldItemOverlay.width, heldItemOverlay.height);
-      const slot = inventory[selectedSlot];
-      const id = slot && slot.count > 0 ? slot.id : 0;
-      if (!id && !offhandSlot.id) return;
-      const displayId = id || offhandSlot.id;
-      const displayName = BLOCKS[displayId] ? BLOCKS[displayId].name : 'Item';
-
-      // Keep the selected name legible while the item itself uses the actual
-      // inventory atlas sprite, enlarged with nearest-neighbour pixel edges.
-      ctx.save();
-      ctx.fillStyle = 'rgba(7,12,18,.68)';
-      ctx.strokeStyle = 'rgba(255,255,255,.26)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.roundRect(10, 10, 194, 27, 8); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui, sans-serif';
-      ctx.textAlign = 'right'; ctx.fillText(displayName, 194, 28, 174);
-      ctx.restore();
-
-      const active = breakHeld || placeHeld;
-      const phase = performance.now() * .012;
-      const swing = active ? Math.sin(phase) * .28 : Math.sin(phase * .45) * .018;
-      const bob = active ? Math.abs(Math.sin(phase)) * 7 : Math.sin(phase * .5) * 1.8;
-      ctx.save();
-      ctx.translate(142, 165 + bob);
-      ctx.rotate(-.52 + swing);
-      ctx.imageSmoothingEnabled = false;
-
-      // Sleeve, cuff and hand are individually shaded to read as a first-person arm.
-      ctx.fillStyle = '#263b55'; ctx.fillRect(18, 8, 57, 48);
-      ctx.fillStyle = '#41658a'; ctx.fillRect(20, 10, 51, 10);
-      ctx.fillStyle = '#c58d68'; ctx.fillRect(22, -4, 43, 35);
-      ctx.fillStyle = '#e2ad84'; ctx.fillRect(25, -4, 24, 9);
-      ctx.fillStyle = '#8f6048'; ctx.fillRect(22, 23, 43, 8);
-
-      if (id && BLOCKS[id]) {
-        const col = (id - 1) % 8, row = Math.floor((id - 1) / 8);
-        const sx = col * 32 + 8, sy = row * 32 + 8;
-        const isTool = (id >= 19 && id <= 21) || (id >= 25 && id <= 27) ||
-          (id >= 58 && id <= 63);
-        const isPlaceableBlock = !!(BLOCKS[id] && (BLOCKS[id].solid || BLOCKS[id].placeable));
-        if (isTool || !isPlaceableBlock) {
-          // Tools and handheld items use their own sprite silhouette rather
-          // than being incorrectly drawn as full cubes.
-          ctx.fillStyle = 'rgba(0,0,0,.30)'; ctx.fillRect(-57, -130, 91, 91);
-          ctx.drawImage(blockAtlasCanvas, sx, sy, 16, 16, -53, -134, 83, 83);
-        } else {
-          // A perspective cube with a textured top and shaded side faces.
-          ctx.fillStyle = 'rgba(0,0,0,.38)';
-          ctx.fillRect(-48, -118, 94, 94);
-          ctx.fillStyle = '#4c4c4c';
-          ctx.beginPath(); ctx.moveTo(-39,-78); ctx.lineTo(-2,-99); ctx.lineTo(35,-78); ctx.lineTo(-2,-57); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#777';
-          ctx.beginPath(); ctx.moveTo(-39,-78); ctx.lineTo(-2,-57); ctx.lineTo(-2,-14); ctx.lineTo(-39,-35); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = '#aaa';
-          ctx.beginPath(); ctx.moveTo(-2,-57); ctx.lineTo(35,-78); ctx.lineTo(35,-35); ctx.lineTo(-2,-14); ctx.closePath(); ctx.fill();
-          ctx.save(); ctx.transform(1, .55, 0, .48, -2, -78);
-          ctx.drawImage(blockAtlasCanvas, sx, sy, 16, 16, -31, -31, 62, 62);
-          ctx.restore();
-        }
-      }
-      ctx.restore();
-
-      if (offhandSlot.id) {
-        ctx.save(); ctx.fillStyle = 'rgba(5,10,16,.68)';
-        ctx.beginPath(); ctx.roundRect(10, 45, 70, 27, 7); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'left';
-        ctx.fillText('OFF: ' + (BLOCKS[offhandSlot.id]?.name || 'Item'), 17, 63, 58);
-        ctx.restore();
-      }
+      // The WebGPU view model renders both hands and held items as 3D meshes.
     }
 
     function updateRemotePlayers(dt) {
@@ -5660,6 +5601,7 @@
         updateAnimalSpawning(dt);
       }
       updateFurnace(dt);
+      updateEating(dt);
       updateNearbyWaterSeedScan();
       simulateWater(dt);
       updateRemotePlayers(dt);
@@ -5767,6 +5709,14 @@
         colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
         renderDistance, chunkSize: CHUNK_SIZE,
         localLights,
+        heldItems: {
+          mainId: inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0,
+          offhandId: offhandSlot.id || 0,
+          firstPerson: cameraViewMode === 0,
+          action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
+          actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
+          skin: String(options.playerSkin || 'classic')
+        },
         breakTarget: breakHeld ? breakTarget : null
       });
     }
@@ -6111,6 +6061,13 @@
     }
 
     function bindEvents() {
+      const offhandSlotElement = uiRoot && uiRoot.querySelector('#pc-offhand-slot');
+      if (offhandSlotElement) listen(offhandSlotElement, 'click', () => {
+        const selected = inventory[selectedSlot];
+        inventory[selectedSlot] = { ...offhandSlot };
+        offhandSlot = { ...selected };
+        updateUI(); scheduleSave(); showMessage('Offhand swapped');
+      });
       listen(global, 'keydown', onKeyDown);
       listen(global, 'keyup', onKeyUp);
       listen(canvas, 'mousemove', onMouseMove);
@@ -6408,6 +6365,7 @@
     function stop() {
       if (!running) return;
       running = false;
+      modRegistryLocked = false;
       if (animationFrame) global.cancelAnimationFrame(animationFrame);
       if (saveTimer) clearTimeout(saveTimer);
       save().catch(() => {});
@@ -6614,13 +6572,13 @@
 
   global.PicoCraft = {
     version: VERSION,
-    modApiVersion: 1,
+    modApiVersion: 2,
     create,
     inspectGraphicsSupport,
     registerMod,
     loadMod,
     getMods() {
-      return Array.from(registeredMods.values(), mod => ({id:mod.id,name:mod.name,version:mod.version,blocks:mod.blocks.map(block=>({...block}))}));
+      return Array.from(registeredMods.values(), mod => ({id:mod.id,name:mod.name,version:mod.version,blocks:mod.blocks.map(block=>({...block})),recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length}));
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
