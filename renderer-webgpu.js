@@ -279,6 +279,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     86: { colors:['#8050b7','#d4aaff','#38235f'], glow:[205,151,255] }
   };
   const oreHexToRgb = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
+  let oreGlowAtlas = null;
   function rebuildOreGlowAtlas() {
     if (!oreGlowContext) return;
     oreGlowContext.clearRect(0,0,oreGlowAtlasCanvas.width,oreGlowAtlasCanvas.height);
@@ -313,7 +314,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     if (oreGlowAtlas) oreGlowAtlas.needsUpdate = true;
   }
   rebuildOreGlowAtlas();
-  const oreGlowAtlas = new CORE.CanvasTexture(oreGlowAtlasCanvas);
+  oreGlowAtlas = new CORE.CanvasTexture(oreGlowAtlasCanvas);
   oreGlowAtlas.colorSpace = THREE.SRGBColorSpace;
   oreGlowAtlas.magFilter = THREE.NearestFilter;
   oreGlowAtlas.minFilter = THREE.NearestFilter;
