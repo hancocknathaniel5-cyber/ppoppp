@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a clean Chrome extension package from the canonical PicoCraft client files."""
+"""Build a clean Chromium extension package from the canonical PicoCraft client files."""
 from pathlib import Path
 import json
 import shutil
@@ -52,7 +52,7 @@ def main():
     manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
     print(f"Built {manifest['name']} {manifest['version']}")
     print(f"Extension folder: {OUT}")
-    print("Load this folder with chrome://extensions -> Developer mode -> Load unpacked.")
+    print("Load this folder with brave://extensions -> Developer mode -> Load unpacked.")
 
 if __name__ == "__main__":
     main()
