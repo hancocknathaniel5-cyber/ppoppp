@@ -146,7 +146,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // A small emissive-looking disc gives the daylight source a visible position
   // in the sky. The directional light remains the source of terrain lighting.
   const sunOrb = new THREE.Mesh(
-    new CORE.SphereGeometry(3.2, 16, 10),
+    new CORE.SphereGeometry(4.4, 16, 10),
     new THREE.MeshBasicNodeMaterial({ color: 0xffe9ad, toneMapped: false, fog: false })
   );
   sunOrb.frustumCulled = false;
@@ -213,11 +213,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const effects = {
     waterWaves: options.waterWaves !== false,
     waterShimmer: options.waterShimmer !== false,
-    // Keep the default look close to clean vanilla voxel graphics.
-    // These stylised post-colour effects remain opt-in.
-    colorGrading: options.colorGrading === true,
-    warmLighting: options.warmLighting === true,
-    terrainDither: options.terrainDither === true,
+    // Native materials are the baseline. Optional stylising starts disabled.
+    colorGrading: false,
+    warmLighting: false,
+    terrainDither: false,
     waterTint: options.waterTint !== false
   };
 
@@ -344,7 +343,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       ? 82 + (effects.waterWaves ? Math.sin(time * 1.7) * 13 : 0)
       : 12;
     waterMaterial.specular.setHex(effects.waterShimmer ? 0xa6ddff : 0x416781);
-    sunLight.color.setHex(effects.warmLighting ? 0xfff0d7 : 0xfff8ec);
+    sunLight.color.setHex(effects.warmLighting ? 0xffefcf : 0xfff8e9);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
   }
@@ -393,25 +392,25 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const sunAngle = time * Math.PI * 2;
     const sunHeight = Math.sin(sunAngle);
     const sunX = Math.cos(sunAngle);
-    const sunZ = Math.sin(sunAngle * 0.72);
+    const sunZ = -Math.sin(sunAngle * 0.72);
     const sunDistance = 78;
     sunLight.position.set(
       cam.x + sunX * sunDistance,
-      cam.y + sunHeight * sunDistance,
+      cam.y + sunHeight * 0.42 * sunDistance,
       cam.z + sunZ * sunDistance * 0.72
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 3), cam.z);
     sunOrb.position.set(
       cam.x + sunX * 105,
-      cam.y + sunHeight * 105,
+      cam.y + sunHeight * 0.30 * 105,
       cam.z + sunZ * 105 * 0.72
     );
     sunOrb.visible = sunHeight > 0.015;
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
       frame.brightnessMode === 'balanced' ? 0.94 : 1;
     // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
-    sunLight.intensity = (0.12 + daylight * 2.85) * brightnessScale;
-    skyFill.intensity = (1.15 + daylight * 0.95) * brightnessScale;
+    sunLight.intensity = (0.18 + daylight * 3.15) * brightnessScale;
+    skyFill.intensity = (1.35 + daylight * 1.15) * brightnessScale;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
