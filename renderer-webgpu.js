@@ -117,6 +117,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const contrast = TSL.uniform(1.035);
   const warmth = TSL.uniform(0);
   const dither = TSL.uniform(0);
+  const exposure = TSL.uniform(1);
   const waterTime = TSL.uniform(0);
   const waveStrength = TSL.uniform(0.022);
   const shimmer = TSL.uniform(1);
@@ -131,6 +132,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   terrainGraded = terrainGraded.add(TSL.vec3(
     warmth.mul(0.55), warmth.mul(0.12), warmth.mul(-0.45)
   ));
+  const screenCoord = TSL.screenUV();
+  const ditherNoise = TSL.fract(
+    TSL.sin(TSL.dot(screenCoord, TSL.vec2(12.9898, 78.233))).mul(43758.5453)
+  ).sub(0.5).mul(dither);
+  terrainGraded = terrainGraded.add(ditherNoise).mul(exposure);
 
   const solidMaterial = new THREE.MeshBasicNodeMaterial({
     side: THREE.FrontSide,
@@ -318,7 +324,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     waveStrength.value = effects.waterWaves ? 0.022 : 0;
     shimmer.value = effects.waterShimmer ? 1 : 0;
     waterTint.value = effects.waterTint ? 1 : 0;
-    solidMaterial.color.setRGB(brightness, brightness, brightness);
+    exposure.value = brightness;
   }
 
   function renderFrame(frame = {}) {
