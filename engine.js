@@ -1630,7 +1630,7 @@
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
 
-    function heightAt(x, z) {
+    function rawHeightAt(x, z) {
       // Keep the 4.4.0 surface formula stable for existing world seeds. The
       // expanded negative-Y range adds depth below this familiar surface.
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
@@ -1662,7 +1662,7 @@
     // Return the actual water level produced by natural terrain generation.
     // Kept independent of biomeAt() so coast detection cannot recurse.
     function naturalWaterLevelAt(x, z) {
-      const elevation = heightAt(x, z);
+      const elevation = rawHeightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
@@ -1672,7 +1672,7 @@
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
       const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
+      if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
         return WATER_BIOME_LEVELS.ocean;
       }
       if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.69 &&
@@ -1689,13 +1689,13 @@
     // Beaches only exist beside generated water. The shoreline is flattened to
     // that water's surface level, rather than appearing as a sunken sand strip.
     function shorelineWaterLevelAt(x, z, knownElevation) {
-      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      const elevation = rawHeightAt(x, z);
       if (temperatureBandAt(x, z, elevation) === 'cold') return null;
       const levels = [];
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + dx, nz = z + dz;
         const level = naturalWaterLevelAt(nx, nz);
-        if (level === null || heightAt(nx, nz) >= level) continue;
+        if (level === null || rawHeightAt(nx, nz) >= level) continue;
         levels.push(level);
       }
       if (!levels.length) return null;
@@ -1703,6 +1703,14 @@
       const shorelineLevel = levels[Math.floor(levels.length / 2)];
       if (elevation < shorelineLevel - 3 || elevation > shorelineLevel + 2) return null;
       return shorelineLevel;
+    }
+
+    // Shared surface-height query: coastal land columns use the adjacent
+    // waterline, so player spawn, structures, vegetation and terrain agree.
+    function heightAt(x, z) {
+      const raw = rawHeightAt(x, z);
+      const shoreline = shorelineWaterLevelAt(x, z, raw);
+      return shoreline === null ? raw : shoreline;
     }
 
     // Broad climate fields use deterministic cold, warm and hot temperature bands.
