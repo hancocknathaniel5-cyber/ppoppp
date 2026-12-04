@@ -1,4 +1,4 @@
-# PicoCraft Companion 4.12
+# PicoCraft Companion 4.13
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
@@ -46,3 +46,30 @@ See `resource-packs/README.md` for the PicoCraft 16×16 texture pack format. Res
 - Craft a bucket from three iron ingots. Use it on a source-water block to fill it, then use the water bucket to place a new source.
 - Player block placement, completed mining and received multiplayer block edits rebuild the changed chunk immediately. Survival mining time still follows block hardness and tool tier.
 - The procedural 16×16 block atlas now adds subtle deterministic material grain and surface variation.
+
+## 4.13 content and gameplay update
+
+The home-screen Content Loadout applies its selections before a new single-player world starts.
+
+### Included mods
+
+- `wild-garden` — flowers, clover and meadow plants
+- `forest-life` — woodland details, glowcaps and cave ferns
+- `stoneworks` — basalt/slate blocks and recipes
+
+The Mod API is now v2: it supports cube and crossed-plant blocks, recipes, and deterministic biome-aware surface/cave world features. Select mods in the home menu. The enabled mod list is stored with the local loadout and passed to each world.
+
+### Included resource packs
+
+- `lush` — richer woodland colours
+- `sunlit` — warmer, brighter textures
+- `deepstone` — cooler stone and forest textures
+
+Choose a built-in pack from the home menu, or import a custom folder. Packs support 16×16 PNG, WebP and SVG tiles.
+
+### Gameplay and HUD
+
+- Food now has a timed eating action and animated 3D held-item movement.
+- Main hand and offhand items render as separate 3D meshes. Click the offhand equipment slot or press G to swap.
+- Crafting includes recipe search and one-click ingredient auto-fill.
+- Additional biome variants and biome-aware vegetation have been added.
