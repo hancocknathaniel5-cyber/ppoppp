@@ -24,9 +24,7 @@ function makeGeometry(positions, colors, uvs, dynamic = false) {
     uvAttribute.setUsage(usage);
     geometry.setAttribute('uv', uvAttribute);
   }
-  // The lit materials need real normals. Chunk faces are emitted as independent
-  // vertices, so this preserves crisp voxel edges while enabling directional light.
-  geometry.computeVertexNormals();
+  // Face lighting and ambient-occlusion tint are baked into voxel vertex colours.
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -51,7 +49,6 @@ function updateDynamicGeometry(geometry, positions, colors, uvs) {
   updateAttribute(geometry, 'position', positions, 3);
   updateAttribute(geometry, 'color', colors, 3);
   updateAttribute(geometry, 'uv', uvs, 2);
-  geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
 }
 
@@ -83,10 +80,6 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // disables that private callback before init, then verifies the backend.
   renderer._getFallback = null;
   renderer.setPixelRatio(1);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
   renderer.autoClear = true;
   renderer.setClearColor(0x000000, 1);
 
@@ -123,25 +116,6 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
 
-  // Real scene lighting: hemisphere fill keeps shadowed faces readable while
-  // the directional sun creates shape and voxel depth.
-  const hemisphereLight = new THREE.HemisphereLight(0xc9e4ff, 0x526044, 0.82);
-  scene.add(hemisphereLight);
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.22);
-  scene.add(ambientLight);
-  const sunLight = new THREE.DirectionalLight(0xffedcf, 2.15);
-  sunLight.position.set(-35, 55, 24);
-  sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
-  sunLight.shadow.camera.near = 1;
-  sunLight.shadow.camera.far = 150;
-  sunLight.shadow.camera.left = -48;
-  sunLight.shadow.camera.right = 48;
-  sunLight.shadow.camera.top = 48;
-  sunLight.shadow.camera.bottom = -48;
-  sunLight.shadow.bias = -0.00018;
-  sunLight.shadow.normalBias = 0.025;
-  scene.add(sunLight);
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
@@ -184,45 +158,45 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   ).sub(0.5).mul(dither);
   terrainGraded = terrainGraded.add(ditherNoise).mul(exposure);
 
-  const solidMaterial = new THREE.MeshStandardNodeMaterial({
-    // Standard lighting is essential: MeshBasicNodeMaterial is intentionally unlit.
+  // Keep terrain in the stable unlit WebGPU path: voxel face shading and
+  // ambient occlusion are already baked into vertex colours by engine.js.
+  // Applying a second physical-light pass was multiplying those values again,
+  // making the entire world unnecessarily dark.
+  const solidMaterial = new THREE.MeshBasicNodeMaterial({
     side: THREE.DoubleSide,
-    roughness: 0.94,
-    metalness: 0.0,
     vertexColors: false
   });
   solidMaterial.colorNode = terrainGraded;
-  solidMaterial.roughnessNode = TSL.float(0.94);
 
-  const waterMaterial = new THREE.MeshStandardNodeMaterial({
+  // Water is deliberately not sampled from the block atlas. A smooth procedural
+  // blue-green surface avoids the old pixelated water-block tile entirely.
+  const waterMaterial = new THREE.MeshBasicNodeMaterial({
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.78,
     depthWrite: false,
     side: THREE.DoubleSide
   });
-  const waterBase = terrainSample.rgb.mul(terrainTint);
-  const waterRipple = TSL.sin(
-    TSL.positionLocal.x.mul(2.8)
-      .add(TSL.positionLocal.z.mul(2.3))
-      .add(waterTime.mul(2.1))
-  ).mul(shimmer).mul(0.035).add(1);
-  const tintedWater = TSL.mix(
-    waterBase,
-    waterBase.mul(TSL.vec3(0.82, 1.04, 1.14)),
-    waterTint.mul(0.28)
+  const waterVertexTint = TSL.attribute('color', 'vec3');
+  const waterWaveA = TSL.sin(
+    TSL.positionLocal.x.mul(1.7).add(TSL.positionLocal.z.mul(1.15)).add(waterTime.mul(1.25))
   );
-  waterMaterial.colorNode = tintedWater.mul(waterRipple);
+  const waterWaveB = TSL.sin(
+    TSL.positionLocal.x.mul(-0.85).add(TSL.positionLocal.z.mul(2.05)).sub(waterTime.mul(0.82))
+  );
+  const waterPattern = waterWaveA.mul(0.035).add(waterWaveB.mul(0.022)).add(1);
+  const waterBaseColor = TSL.mix(
+    TSL.vec3(0.035, 0.34, 0.48),
+    TSL.vec3(0.10, 0.58, 0.68),
+    waterWaveA.mul(0.5).add(0.5).mul(0.55)
+  );
+  waterMaterial.colorNode = waterBaseColor.mul(waterVertexTint).mul(waterPattern);
   waterMaterial.positionNode = TSL.positionLocal.add(TSL.vec3(
     0,
-    TSL.sin(
-      TSL.positionLocal.x.mul(0.83)
-        .add(TSL.positionLocal.z.mul(0.61))
-        .add(waterTime.mul(1.6))
-    ).mul(waveStrength),
+    waterWaveA.mul(0.018).add(waterWaveB.mul(0.012)).mul(waveStrength.div(0.022)),
     0
   ));
 
-  const actorMaterial = new THREE.MeshStandardNodeMaterial({ roughness: 0.88, metalness: 0.0 });
+  const actorMaterial = new THREE.MeshBasicNodeMaterial();
   actorMaterial.colorNode = TSL.attribute('color', 'vec3');
 
   const animalTextureNode = TSL.texture(animalAtlas, TSL.uv());
@@ -277,8 +251,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const entry = { solid: null, water: null };
     if (solidGeometry) {
       entry.solid = new THREE.Mesh(solidGeometry, solidMaterial);
-      entry.solid.castShadow = true;
-      entry.solid.receiveShadow = true;
+  
       chunkGroup.add(entry.solid);
     }
     if (waterGeometry) {
@@ -371,12 +344,6 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const profileSaturation = profile === 'muted' ? 0.78 : profile === 'vibrant' ? 1.12 : 0.94;
     const brightness = frame.brightnessMode === 'darker' ? 0.88 :
       frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + (Number(frame.daylight) || 0) * 0.04;
-    const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
-    sunLight.intensity = 0.28 + daylight * 2.05;
-    hemisphereLight.intensity = 0.38 + daylight * 0.55;
-    ambientLight.intensity = 0.12 + daylight * 0.16;
-    sunLight.color.setRGB(1, 0.82 + daylight * 0.12, 0.66 + daylight * 0.30);
-    renderer.toneMappingExposure = effects.colorGrading ? (0.92 + daylight * 0.12) : 1.0;
     saturation.value = effects.colorGrading ? profileSaturation : 1;
     contrast.value = effects.colorGrading ? 1.035 : 1;
     warmth.value = effects.warmLighting ? Math.max(0, Math.min(1, Number(frame.daylight) || 0)) * 0.055 : 0;
