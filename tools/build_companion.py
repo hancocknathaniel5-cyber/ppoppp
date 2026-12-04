@@ -40,6 +40,10 @@ def main():
             raise SystemExit(f"Missing required Three.js module: {source}")
         shutil.copy2(source, three_out / name)
 
+    mods_source = ROOT / "mods"
+    if mods_source.is_dir():
+        shutil.copytree(mods_source, OUT / "mods")
+
     # The old WebGL three.module.js bundle is intentionally excluded.
     manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
     print(f"Built {manifest['name']} {manifest['version']}")
