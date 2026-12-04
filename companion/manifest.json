@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "PicoCraft Companion",
+  "short_name": "PicoCraft",
+  "version": "4.8.0",
+  "description": "Play PicoCraft locally on your PC. Connect to a PicoCraft host only for multiplayer and online mini games.",
+  "action": {
+    "default_title": "Launch PicoCraft"
+  },
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
