@@ -1359,6 +1359,23 @@ function showToast(message) {
   }, 2300);
 }
 
+$("resourcePackInput").addEventListener("change", async event => {
+  const files = event.target.files;
+  if (!files || !files.length) return;
+  if (!picoGame || typeof picoGame.loadResourcePack !== "function") {
+    showToast("Enter a world first, then load the resource pack from Settings.");
+    event.target.value = "";
+    return;
+  }
+  try {
+    const result = await picoGame.loadResourcePack(files);
+    showToast("Loaded " + result.name + " · " + result.textures + " textures");
+  } catch (error) {
+    console.error("[PicoCraft] Resource pack failed:", error);
+    showToast(error && error.message ? error.message : "Could not load resource pack.");
+  }
+});
+
 // =====================================================
 // SETTINGS
 // =====================================================
