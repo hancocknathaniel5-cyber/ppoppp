@@ -10,6 +10,7 @@ import os
 import queue
 import secrets
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -797,17 +798,39 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
             remove_client(pid)
 
 
+def configure_tls(server):
+    """Enable HTTPS/WSS when a trusted certificate and matching private key are supplied."""
+    cert_path = os.environ.get("PICOCRAFT_TLS_CERT", "").strip()
+    key_path = os.environ.get("PICOCRAFT_TLS_KEY", "").strip()
+    if not cert_path and not key_path:
+        return False
+    if not cert_path or not key_path:
+        raise RuntimeError("Set both PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY to enable HTTPS.")
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=cert_path, keyfile=key_path)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    return True
+
+
 if __name__ == "__main__":
-    print("PicoCraft Windows Host v4.5.0 Stability Hotfix 1")
+    print("PicoCraft Windows Host v4.7 WebGPU migration prep")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
-    print("Open on this PC: http://127.0.0.1:%d" % PORT)
-    print("On your home network: http://<this-PC-local-IP>:%d" % PORT)
-    print("Maximum connected players:", MAX_CLIENTS)
-    print("API status: http://127.0.0.1:%d/api/status" % PORT)
-    print("Set PICOCRAFT_MAX_CLIENTS to adjust the Windows host limit (4-12).")
     server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
     server.daemon_threads = True
     try:
+        tls_enabled = configure_tls(server)
+        scheme = "https" if tls_enabled else "http"
+        print("Open on this PC: %s://127.0.0.1:%d" % (scheme, PORT))
+        print("On your home network: %s://<this-PC-local-IP>:%d" % (scheme, PORT))
+        print("API status: %s://127.0.0.1:%d/api/status" % (scheme, PORT))
+        if tls_enabled:
+            print("TLS enabled. WebSocket multiplayer uses WSS automatically.")
+        else:
+            print("TLS is off. Set PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY for HTTPS/WSS testing.")
+        print("Maximum connected players:", MAX_CLIENTS)
+        print("Set PICOCRAFT_MAX_CLIENTS to adjust the Windows host limit (4-12).")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\\nStopping PicoCraft...")
