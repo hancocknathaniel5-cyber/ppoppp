@@ -1281,7 +1281,7 @@
     const craftingGrid = Array.from({ length: 9 }, () => ({ id: 0, count: 0 }));
     let selectedCraftSlot = 0;
     let activeCraftMatch = null;
-    const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid && !BLOCKS[id].internal);
+    const itemSlots = Object.keys(BLOCKS).map(Number).filter(id => id > 0 && !BLOCKS[id].liquid && !BLOCKS[id].internal && (!BLOCKS[id].modId || activeModIds.has(BLOCKS[id].modId)));
     // Both modes start with an empty inventory and hotbar.
     // Creative items are deliberately added from the Creative Items catalogue.
     const ARMOR_SLOT_FOR_ITEM = { 41: 'head', 42: 'chest', 43: 'legs', 44: 'feet' };
@@ -1540,6 +1540,8 @@
       const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
       const riverStrength = riverStrengthAt(x, z);
       const lakeStrength = lakeStrengthAt(x, z);
+      const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
+      const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
 
       // Water sub-biomes are evaluated before climate regions, so rivers can
       // naturally pass through forests, plains and mountain foothills.
@@ -1554,17 +1556,23 @@
       if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
 
       if (elevation >= 38) return 'mountains';
+      if (elevation > 31 && temperature < 0.43 && localMoisture > 0.40) return 'grove';
       if (temperature < 0.25) return 'snowy';
-      if (temperature < 0.42 && moisture > 0.48) return 'taiga';
+      if (temperature < 0.42 && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
+      if (temperature < 0.42 && localMoisture > 0.48) return 'taiga';
+      if (temperature > 0.44 && temperature < 0.64 && localMoisture > 0.73 && climateDetail > 0.55) return 'dark_forest';
+      if (elevation > 22 && elevation < 36 && temperature > 0.40 && temperature < 0.72 && localMoisture > 0.37 && localMoisture < 0.67) return 'meadow';
+      if (temperature > 0.43 && temperature < 0.68 && localMoisture > 0.48 && climateDetail > 0.76) return 'flower_forest';
+      if (temperature > 0.68 && localMoisture > 0.78) return 'mangrove_swamp';
       if (temperature > 0.72 && moisture < 0.28) return 'badlands';
       if (temperature > 0.68 && moisture < 0.43) return 'savanna';
       if (temperature > 0.68 && moisture > 0.69) return 'jungle';
-      if (moisture > 0.76 && temperature > 0.34 && temperature < 0.69) return 'swamp';
+      if (localMoisture > 0.76 && temperature > 0.34 && temperature < 0.69) return 'swamp';
       if (temperature > 0.73 && moisture < 0.58) return 'desert';
       if (temperature > 0.55 && temperature < 0.69 && moisture > 0.57) return 'cherry';
       if (temperature > 0.39 && temperature < 0.61 && moisture > 0.39 && moisture < 0.66) return 'autumn';
       if (temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
-      if (moisture > 0.59) return 'forest';
+      if (localMoisture > 0.59) return 'forest';
       return 'plains';
     }
 
@@ -1582,7 +1590,9 @@
         plains: 'Plains', forest: 'Forest', birch: 'Birch Forest', snowy: 'Snowy Taiga', desert: 'Desert',
         mountains: 'Mountains', taiga: 'Taiga', jungle: 'Jungle', swamp: 'Swamp',
         savanna: 'Savanna', badlands: 'Badlands', ocean: 'Deep Ocean', river: 'River',
-        lake: 'Lake', beach: 'Beach', cherry: 'Cherry Grove', autumn: 'Autumn Forest'
+        lake: 'Lake', beach: 'Beach', cherry: 'Cherry Grove', autumn: 'Autumn Forest',
+        meadow: 'Meadow', flower_forest: 'Flower Forest', dark_forest: 'Dark Forest',
+        old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp'
       })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
@@ -1816,8 +1826,10 @@
         for (let x = baseX - 3; x < baseX + CHUNK_SIZE + 3; x++) {
           const top = heightAt(x, z);
           const biome = biomeAt(x, z, top);
-          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' || isWaterBiome(biome) || biome === 'beach' || (x * x + z * z < 11 * 11)) continue;
+          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' || biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' || (x * x + z * z < 11 * 11)) continue;
           const treeChance = biome === 'jungle' ? 0.958 :
+            biome === 'dark_forest' ? 0.945 : biome === 'old_growth_taiga' ? 0.965 :
+            biome === 'flower_forest' ? 0.974 : biome === 'grove' ? 0.984 :
             biome === 'cherry' ? 0.968 : biome === 'autumn' ? 0.972 :
             biome === 'forest' ? 0.978 : biome === 'birch' ? 0.980 :
             (biome === 'snowy' || biome === 'taiga') ? 0.984 :
@@ -1827,7 +1839,7 @@
           const trunkBase = biome === 'jungle' ? 7 : (biome === 'snowy' || biome === 'taiga' || biome === 'cherry') ? 5 : biome === 'birch' ? 5 : biome === 'savanna' ? 4 : 3;
           const trunkHeight = trunkBase + Math.floor(hash2(x, z, seed ^ 0x23a1) * 3);
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 : (biome === 'snowy' || biome === 'taiga') ? 33 : biome === 'birch' ? 66 : 5;
+          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 : (biome === 'snowy' || biome === 'taiga' || biome === 'old_growth_taiga' || biome === 'grove') ? 33 : biome === 'birch' ? 66 : 5;
           for (let y = top + 1; y <= top + trunkHeight; y++) {
             putLocalGenerated(chunk, x, y, z, trunkId);
           }
@@ -1996,6 +2008,39 @@
                 }
               }
             }
+          }
+        }
+      }
+
+      // Biome-specific grass, flowers and ferns add surface detail without changing collision.
+      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
+        const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
+        const groundId=chunk.blocks[chunkIndex(lx,top,lz)];
+        if (!groundId || isWaterBiome(biome) || biome==='beach' || biome==='mountains') continue;
+        const roll=hash2(wx,wz,seed^0x44f10);
+        let plant=0;
+        if (biome==='desert' || biome==='badlands') { if (roll>0.992) plant=141; }
+        else if (biome==='swamp' || biome==='mangrove_swamp') { if (roll>0.978) plant=140; }
+        else if (biome==='flower_forest') { if (roll>0.84) plant=roll>0.94?139:roll>0.89?138:143; }
+        else if (biome==='meadow') { if (roll>0.79) plant=roll>0.93?139:roll>0.87?138:143; }
+        else if (biome==='cherry') { if (roll>0.86) plant=143; }
+        else if (biome==='forest' || biome==='dark_forest' || biome==='birch' || biome==='taiga' || biome==='old_growth_taiga' || biome==='grove') {
+          if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
+        } else if (roll>0.94) plant=136;
+        if (plant) putLocalGenerated(chunk,wx,top+1,wz,plant);
+      }
+
+      // Mod world features use world-space seeded rolls, so chunk borders stay deterministic.
+      for (const mod of registeredMods.values()) {
+        if (!activeModIds.has(mod.id)) continue;
+        for (const feature of mod.worldFeatures) {
+          if (feature.type!=='surface') continue;
+          for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
+            const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
+            if (top<feature.minY || top>feature.maxY || (feature.biomes.length && !feature.biomes.includes(biome))) continue;
+            if (hash2(wx,wz,seed^feature.blockId*131^0x71a1) > feature.chance) continue;
+            const below=chunk.blocks[chunkIndex(lx,top,lz)];
+            if (below && BLOCKS[below] && BLOCKS[below].solid && !isWaterBiome(biome)) putLocalGenerated(chunk,wx,top+1,wz,feature.blockId);
           }
         }
       }
@@ -2453,6 +2498,19 @@
               for (const side of sides) {
                 if (isOpaque(side.neighbor) || isWaterBlock(side.neighbor)) continue;
                 appendQuad(waterPositions, waterColors, waterUVs, side.verts, waterTileUV, [0.66, 0.84, 0.96]);
+              }
+              continue;
+            }
+
+            if (BLOCKS[id] && BLOCKS[id].model === 'plant') {
+              const tileUV=blockUV(id),yBase=y+0.02,yTop=y+0.86;
+              const planes=[
+                [[wx+.13,yBase,wz+.13],[wx+.87,yBase,wz+.87],[wx+.87,yTop,wz+.87],[wx+.13,yTop,wz+.13]],
+                [[wx+.87,yBase,wz+.13],[wx+.13,yBase,wz+.87],[wx+.13,yTop,wz+.87],[wx+.87,yTop,wz+.13]]
+              ];
+              for(const plane of planes){
+                appendQuad(positions,colors,uvs,plane,tileUV,[.96,1.0,.92]);
+                appendQuad(positions,colors,uvs,[plane[1],plane[0],plane[3],plane[2]],tileUV,[.76,.86,.72]);
               }
               continue;
             }
@@ -3300,6 +3358,7 @@
       { name: 'Oak Slab', pattern: [[9,9,9]], output: { id: 112, count: 6 } },
       { name: 'Bucket', pattern: [[35,0,35],[0,35,0]], output: { id: 134, count: 1 } }
     ];
+    for (const mod of registeredMods.values()) if (activeModIds.has(mod.id)) RECIPES.push(...mod.recipes);
 
     function getCraftGridSize() {
       return craftingTableOpen ? 3 : 2;
