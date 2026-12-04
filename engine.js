@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.14.0-cave-lighting-and-visual-polish';
+  const VERSION = '4.15.0-ores-and-lava-update';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -165,7 +165,8 @@
     140: { name: 'Blue Orchid', solid: false, placeable: true, model: 'plant', color: [0.38, 0.62, 0.85] },
     141: { name: 'Dead Bush', solid: false, placeable: true, model: 'plant', color: [0.56, 0.39, 0.22] },
     142: { name: 'Lily Pad', solid: false, placeable: true, model: 'plant', color: [0.22, 0.51, 0.27] },
-    143: { name: 'Small Flower Mix', solid: false, placeable: true, model: 'plant', color: [0.88, 0.58, 0.72] }
+    143: { name: 'Small Flower Mix', solid: false, placeable: true, model: 'plant', color: [0.88, 0.58, 0.72] },
+    144: { name: 'Lava', solid: false, placeable: true, liquid: true, color: [1.00, 0.28, 0.055] }
   };
 
   const registeredMods = new Map();
@@ -260,6 +261,7 @@
   function floorDiv(value, divisor) { return Math.floor(value / divisor); }
   function mod(value, divisor) { return ((value % divisor) + divisor) % divisor; }
   function isWaterBlock(id) { return id === 64 || (id >= 116 && id <= 122); }
+  function isOreBlock(id) { return [8,13,14,15,16,79,80,81,82,83,84,85,86].includes(id); }
   function waterLevelOf(id) { return id === 64 ? 0 : (id >= 116 && id <= 121 ? id - 115 : id === 122 ? 7 : 99); }
   function waterBlockForLevel(level) { return level <= 0 ? 64 : level <= 6 ? 115 + level : 122; }
   function waterSurfaceHeight(id) {
@@ -454,6 +456,7 @@
       116: '#2879bd', 117: '#2879bd', 118: '#2879bd', 119: '#2879bd',
       120: '#2879bd', 121: '#2879bd', 122: '#2879bd',
       123: '#426d3a', 124: '#d6a53c', 125: '#8b6650', 126: '#a47a5e',
+      144: '#79200a',
       127: '#8e544c', 128: '#d98bb5', 129: '#e8a7c7', 130: '#bd622d',
       131: '#986b40', 132: '#986b40', 133: '#986b40'
     };
@@ -463,15 +466,19 @@
       if (id >= 200 && block && Array.isArray(block.color)) base[id] = '#' + block.color.map(channel => Math.round(clamp(channel,0,1)*255).toString(16).padStart(2,'0')).join('');
     }
     const oreFlecks = {
-      8: ['#25282b', '#303438', '#16191b'],
-      13: ['#c18b69', '#e0b493', '#9b6a52'],
-      14: ['#f0c33c', '#ffe276', '#b88b21'],
-      15: ['#42d5d3', '#a1fff2', '#1aa6ad'],
-      16: ['#ca7745', '#f0a36b', '#985333'],
-      79: ['#25282b', '#303438', '#16191b'], 80: ['#c18b69', '#e0b493', '#9b6a52'],
-      81: ['#f0c33c', '#ffe276', '#b88b21'], 82: ['#42d5d3', '#a1fff2', '#1aa6ad'],
-      83: ['#ca7745', '#f0a36b', '#985333'], 84: ['#75c8e8', '#b5eaff', '#397fa7'],
-      85: ['#55c9e8', '#b5f4ff', '#287da8'], 86: ['#9870bd', '#c4a0e8', '#50356f']
+      8: ['#20272d', '#35414a', '#11171d'],
+      13: ['#a96543', '#e4a77b', '#75432f'],
+      14: ['#d99b18', '#ffe36b', '#9e6810'],
+      15: ['#19aeb9', '#b1fff6', '#08717f'],
+      16: ['#b65b32', '#f5a36d', '#73391f'],
+      79: ['#161e28', '#283747', '#0d131b'],
+      80: ['#945b43', '#d99b79', '#673c32'],
+      81: ['#c28b20', '#ffe16a', '#805a12'],
+      82: ['#118eaa', '#a6faff', '#075c76'],
+      83: ['#a94e2e', '#e98e5d', '#6e3327'],
+      84: ['#4da9d8', '#c1f1ff', '#28658d'],
+      85: ['#38b9e8', '#c1f6ff', '#236c9d'],
+      86: ['#8050b7', '#d4aaff', '#38235f']
     };
 
     function rect(x, y, w, h, color) {
@@ -507,24 +514,56 @@
         rect(ox + 1, oy + 14, 2, 1, '#3f2a22');
         rect(ox + 13, oy + 14, 2, 1, '#3f2a22');
       } else if (oreFlecks[id]) {
-        // Natural stone pixels under each ore, so the ore reads as embedded mineral.
-        for (let y = 0; y < tile; y++) {
-          for (let x = 0; x < tile; x++) {
-            const r = rnd(x, y, id);
-            if (r > 0.79) rect(ox + x, oy + y, 1, 1, r > 0.94 ? '#989b9e' : '#666a6d');
+        // Mineral seams are irregular connected pixel clusters, with a bright
+        // crystal edge, a darker underside and host-rock cracks around each vein.
+        const deepslateOre = id >= 79;
+        const rock = deepslateOre ? ['#343a42','#4b535c','#242a32'] : ['#555b5e','#777d80','#969b9d'];
+        for (let py = 0; py < 16; py++) {
+          for (let px = 0; px < 16; px++) {
+            const noise = rnd(px, py, id + 0x31);
+            if (noise > 0.88) rect(ox + px, oy + py, 1, 1, rock[2]);
+            else if (noise < 0.10) rect(ox + px, oy + py, 1, 1, rock[1]);
           }
         }
         const colors = oreFlecks[id];
-        const clusters = id === 15 ? 5 : 7;
-        for (let k = 0; k < clusters; k++) {
-          const x = 1 + Math.floor(rnd(k, id, 40) * 13);
-          const y = 1 + Math.floor(rnd(id, k, 70) * 13);
-          const w = id === 15 ? 2 + (k % 2) : 2 + (k % 3);
-          const h = id === 15 ? 2 + (k % 2) : 2 + ((k + 1) % 3);
-          rect(ox + x, oy + y, w, h, colors[k % colors.length]);
-          if (w > 2) rect(ox + x + 1, oy + y, 1, 1, colors[(k + 1) % colors.length]);
-          if (h > 2) rect(ox + x, oy + y + 1, 1, 1, colors[(k + 2) % colors.length]);
+        const crystalCount = id === 15 || id === 82 || id >= 84 ? 4 : 5;
+        for (let k = 0; k < crystalCount; k++) {
+          const cx = 2 + Math.floor(rnd(k, id, 0x401) * 12);
+          const cy = 2 + Math.floor(rnd(id, k, 0x702) * 12);
+          const horizontal = rnd(k + 4, id, 0x721) > 0.48;
+          const length = 2 + Math.floor(rnd(id + 7, k, 0x922) * 3);
+          const tint = colors[k % colors.length];
+          const shade = colors[(k + 2) % colors.length];
+          // A connected, slightly jagged mineral vein rather than isolated squares.
+          for (let n = -Math.floor(length / 2); n <= Math.ceil(length / 2); n++) {
+            const px = cx + (horizontal ? n : (n % 2));
+            const py = cy + (horizontal ? (n % 2) : n);
+            if (px < 1 || px > 14 || py < 1 || py > 14) continue;
+            rect(ox + px, oy + py, 2, 2, tint);
+            if (n % 2 === 0) rect(ox + px + (horizontal ? 0 : 1), oy + py + (horizontal ? 1 : 0), 1, 1, shade);
+          }
+          // Mineral highlight pixel and a dark rim make each deposit read clearly.
+          const hx = Math.max(1, Math.min(14, cx - 1));
+          const hy = Math.max(1, Math.min(14, cy - 1));
+          rect(ox + hx, oy + hy, 1, 1, colors[(k + 1) % colors.length]);
+          if (cx + 2 < 15 && cy + 2 < 15) rect(ox + cx + 2, oy + cy + 2, 1, 1, deepslateOre ? '#1d242b' : '#454a4d');
         }
+      } else if (id === 144) {
+        // Hot lava tile: dark cooled crust, orange molten channels and yellow cores.
+        rect(ox, oy, 16, 16, '#6d1b08');
+        for (let py = 0; py < 16; py += 4) rect(ox, oy + py, 16, 1, '#9b2e0b');
+        rect(ox + 1, oy + 2, 5, 2, '#c94a0b');
+        rect(ox + 3, oy + 3, 5, 2, '#ff7a12');
+        rect(ox + 7, oy + 1, 3, 3, '#ff9d1c');
+        rect(ox + 9, oy + 6, 6, 2, '#d84b0a');
+        rect(ox + 10, oy + 7, 4, 2, '#ff8b12');
+        rect(ox + 1, oy + 9, 6, 2, '#d74708');
+        rect(ox + 2, oy + 10, 4, 2, '#ff9415');
+        rect(ox + 7, oy + 12, 7, 2, '#c23a08');
+        rect(ox + 8, oy + 12, 4, 2, '#ff7410');
+        rect(ox + 5, oy + 6, 2, 2, '#ffd34a');
+        rect(ox + 12, oy + 3, 2, 2, '#ffd34a');
+        rect(ox + 4, oy + 13, 2, 1, '#ffbd32');
       } else if (id === 1) {
         // Grass top: broad, tidy colour patches instead of noisy speckles.
         rect(ox + 2, oy + 2, 5, 3, '#4d873d');
@@ -882,7 +921,7 @@
       // Fine deterministic pixel grain adds material variation without
       // external downloads, extra dependencies or runtime texture generation.
       if (id <= 17 || (id >= 28 && id <= 34) || (id >= 65 && id <= 68) ||
-          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || (id >= 123 && id <= 130)) {
+          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || (id >= 123 && id <= 130) || id === 144) {
         for (let py = 0; py < 16; py++) {
           for (let px = 0; px < 16; px++) {
             const grain = rnd(px + 19, py + 37, id + 211);
@@ -1217,7 +1256,7 @@
     let lastLightScanX = NaN;
     let lastLightScanZ = NaN;
     function isLocalLightBlock(id) {
-      return id === 12 || id === 93 || id === 102 || id === 114 || id === 124;
+      return id === 12 || id === 93 || id === 102 || id === 114 || id === 124 || id === 144;
     }
     function trackLocalLight(x, y, z, id) {
       x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
@@ -1644,6 +1683,31 @@
       })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
+    // Deterministic coarse-grid pool candidates keep lava basins aligned
+    // across chunk boundaries without storing a separate world feature map.
+    function findNaturalPool(x, z, grid, salt, chance, radiusMin, radiusMax, minY = null, maxY = null) {
+      const cellX = floorDiv(x, grid), cellZ = floorDiv(z, grid);
+      let best = null, bestDistance = Infinity;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const gx = cellX + dx, gz = cellZ + dz;
+          if (hash2(gx, gz, seed ^ salt) >= chance) continue;
+          const centerX = gx * grid + 5 + Math.floor(hash2(gx, gz, seed ^ (salt + 0x101)) * (grid - 10));
+          const centerZ = gz * grid + 5 + Math.floor(hash2(gz, gx, seed ^ (salt + 0x203)) * (grid - 10));
+          const radius = radiusMin + hash2(gx, gz, seed ^ (salt + 0x307)) * (radiusMax - radiusMin);
+          const ddx = x - centerX, ddz = z - centerZ;
+          const distanceSq = ddx * ddx + ddz * ddz;
+          if (distanceSq > radius * radius || distanceSq >= bestDistance) continue;
+          const poolY = Number.isFinite(minY) && Number.isFinite(maxY)
+            ? Math.floor(minY + hash2(gx, gz, seed ^ (salt + 0x409)) * (maxY - minY + 1))
+            : heightAt(centerX, centerZ) - 1;
+          best = { x: centerX, z: centerZ, y: poolY, radius, distanceSq };
+          bestDistance = distanceSq;
+        }
+      }
+      return best;
+    }
+
     function isCaveVoxel(x, y, z, surfaceTop) {
       if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 3) return false;
 
@@ -1759,14 +1823,15 @@
                 const oreRoll = hash3(x, y, z, seed ^ 0x119);
                 const depth = top - y;
                 const deep = y < -8;
-                if (oreRoll > 0.99945 && y < -88) id = 86;
-                else if (oreRoll > 0.99915 && y < -76) id = 85;
-                else if (oreRoll > 0.99885 && y < -64) id = 84;
-                else if (oreRoll > 0.9982 && y < -52) id = 82;
-                else if (oreRoll > 0.9970 && y < -36) id = 81;
-                else if (oreRoll > 0.9948 && y < -20) id = 80;
-                else if (oreRoll > 0.9928 && y < -10) id = 83;
-                else if (oreRoll > 0.9900 && depth > 7) id = 79;
+                // Deepslate ore variants are restricted to the deepslate band.
+                if (deep && oreRoll > 0.99945 && y < -88) id = 86;
+                else if (deep && oreRoll > 0.99915 && y < -76) id = 85;
+                else if (deep && oreRoll > 0.99885 && y < -64) id = 84;
+                else if (deep && oreRoll > 0.9982 && y < -52) id = 82;
+                else if (deep && oreRoll > 0.9970 && y < -36) id = 81;
+                else if (deep && oreRoll > 0.9948 && y < -20) id = 80;
+                else if (deep && oreRoll > 0.9928 && y < -10) id = 83;
+                else if (deep && oreRoll > 0.9900 && depth > 7) id = 79;
                 else if (oreRoll > 0.9885 && y > 0 && y < 28) id = 15;
                 else if (oreRoll > 0.9870 && y > 0 && y < 34) id = 14;
                 else if (oreRoll > 0.9840 && y > 0 && y < 39) id = 13;
@@ -1844,6 +1909,22 @@
             }
           }
 
+          // Underground lava pools form shallow, irregular basins on actual cave
+          // floors. Their centres are seed-stable and never cross the deepslate band.
+          const undergroundLava = findNaturalPool(x, z, 40, 0x5a71, 0.055, 2.2, 4.1, -70, -18);
+          if (undergroundLava && top - undergroundLava.y > 8) {
+            for (let lavaY = undergroundLava.y + 4; lavaY >= undergroundLava.y - 4; lavaY--) {
+              if (lavaY <= WORLD_MIN_Y + 2 || lavaY >= top - 4) continue;
+              const lavaIndex = chunkIndex(lx, lavaY, lz);
+              const floorId = chunk.blocks[chunkIndex(lx, lavaY - 1, lz)];
+              if (chunk.blocks[lavaIndex] !== 0 || !isCaveVoxel(x, lavaY, z, top) ||
+                  !BLOCKS[floorId] || !BLOCKS[floorId].solid) continue;
+              chunk.blocks[lavaIndex] = 144;
+              trackLocalLight(x, lavaY, z, 144);
+              break;
+            }
+          }
+
           // Large water sub-biomes have their own water levels and consistently
           // cover connected columns; beaches remain a dry transition zone.
           const inWaterway = isWaterBiome(biome) && biome !== 'taiga' &&
@@ -1862,6 +1943,19 @@
               }
               if (reef > 0.985 && top + 1 <= WORLD_MAX_Y) chunk.blocks[chunkIndex(lx, top + 1, lz)] = 92;
             }
+          }
+
+          // Rare exposed lava springs carve a small, mostly level basin into
+          // dry terrain. The surrounding columns use the same world-grid seed.
+          const surfaceLava = findNaturalPool(x, z, 64, 0x5b82, 0.035, 2.4, 3.8);
+          if (surfaceLava && top > 12 && !inWaterway &&
+              biome !== 'snowy' && biome !== 'taiga' && biome !== 'swamp' &&
+              !isWaterBiome(biome) && top >= surfaceLava.y && top - surfaceLava.y <= 3) {
+            for (let clearY = surfaceLava.y; clearY <= top; clearY++) {
+              chunk.blocks[chunkIndex(lx, clearY, lz)] = 0;
+            }
+            chunk.blocks[chunkIndex(lx, surfaceLava.y, lz)] = 144;
+            trackLocalLight(x, surfaceLava.y, z, 144);
           }
         }
       }
@@ -2389,9 +2483,9 @@
     function isOpaque(id) {
       if (!id || isWaterBlock(id)) return false;
       const def = BLOCKS[id];
-      // Items, torches, plants and other non-solid decorations must not hide
-      // the visible faces of full blocks behind them.
-      return !!(def && def.solid && !def.transparent && id !== 57);
+      // Lava is visually opaque for face culling, but remains non-solid for
+      // player movement so it behaves like a liquid volume.
+      return !!(def && ((def.solid && !def.transparent) || id === 144) && id !== 57);
     }
 
     function faceColor(id, shade, x, y, z, faceIndex) {
@@ -2493,6 +2587,7 @@
           positions: [], colors: [], uvs: [],
           glassPositions: [], glassColors: [], glassUVs: [],
           waterPositions: [], waterColors: [], waterUVs: [],
+          oreGlowPositions: [], oreGlowUVs: [],
           nextY: WORLD_MIN_Y,
           stale: false
         };
@@ -2507,6 +2602,8 @@
       const waterPositions = build.waterPositions;
       const waterColors = build.waterColors;
       const waterUVs = build.waterUVs;
+      const oreGlowPositions = build.oreGlowPositions;
+      const oreGlowUVs = build.oreGlowUVs;
       const baseX = chunk.cx * CHUNK_SIZE;
       const baseZ = chunk.cz * CHUNK_SIZE;
       const order = [0, 1, 2, 0, 2, 3];
@@ -2732,6 +2829,7 @@
               continue;
             }
 
+            const oreGlowStart = isOreBlock(id) ? positions.length : -1;
             const isGlass = id === 11;
             const targetPositions = isGlass ? glassPositions : positions;
             const targetColors = isGlass ? glassColors : colors;
@@ -2752,6 +2850,11 @@
                 targetUVs.push(uv[0], uv[1]);
               }
             }
+            if (oreGlowStart >= 0) {
+              for (let j = oreGlowStart; j < positions.length; j++) oreGlowPositions.push(positions[j]);
+              const uvStart = (oreGlowStart / 3) * 2;
+              for (let j = uvStart; j < uvs.length; j++) oreGlowUVs.push(uvs[j]);
+            }
           }
         }
       }
@@ -2767,7 +2870,8 @@
         return false;
       }
 
-      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs, glassPositions, glassColors, glassUVs);
+      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs,
+        glassPositions, glassColors, glassUVs, oreGlowPositions, oreGlowUVs);
       chunk.threeSynced = true;
       chunk.vertexCount = positions.length / 3;
       chunk.waterVertexCount = waterPositions.length / 3;
@@ -5278,6 +5382,8 @@
               color = 0xb9eaff; intensity = 38; range = 14; yOffset = 0.50;
             } else if (source.id === 124) {
               color = 0xffbd55; intensity = 20; range = 8; yOffset = 0.55;
+            } else if (source.id === 144) {
+              color = 0xff5a12; intensity = 32; range = 10; yOffset = 0.42;
             }
             const x = source.x + 0.5;
             const y = source.y + yOffset;
@@ -5311,6 +5417,14 @@
             [1.0, 0.27, 0.035], positions, colors, uvs);
           appendRemoteBox([x, y + 0.06, z, 0.085 * flicker, 0.17 * flicker, 0.085 * flicker, 0],
             [1.0, 0.82, 0.24], positions, colors, uvs);
+        } else if (light.id === 144) {
+          // Small hot flicker over each nearby lava source; actual light falloff
+          // is supplied by the capped point-light pool in the WebGPU renderer.
+          const flicker = 0.92 + Math.sin(frameCounter * 0.31 + x * 1.7 + z * 2.1) * 0.08;
+          appendRemoteBox([x, y + 0.44, z, 0.12 * flicker, 0.035, 0.12 * flicker, 0],
+            [1.0, 0.31, 0.035], positions, colors, uvs);
+          appendRemoteBox([x + 0.04, y + 0.47, z - 0.02, 0.045, 0.025, 0.045, 0],
+            [1.0, 0.83, 0.22], positions, colors, uvs);
         } else if (light.id === 102) {
           // Lantern cage and the warm glass core; the point light illuminates nearby blocks.
           const iron = [0.20, 0.24, 0.28];
