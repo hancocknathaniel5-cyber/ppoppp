@@ -197,7 +197,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // blue-green surface avoids the old pixelated water-block tile entirely.
   const waterMaterial = new THREE.MeshBasicNodeMaterial({
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
     depthWrite: false,
     side: THREE.DoubleSide
   });
@@ -208,13 +208,25 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const waterWaveB = TSL.sin(
     TSL.positionLocal.x.mul(-0.85).add(TSL.positionLocal.z.mul(2.05)).sub(waterTime.mul(0.82))
   );
-  const waterPattern = waterWaveA.mul(0.035).add(waterWaveB.mul(0.022)).add(1);
+  // Keep the body of the water a rich, readable blue. Narrow moving
+  // highlights add a restrained reflective shimmer without turning the
+  // whole surface pale or giving it a metallic/plastic appearance.
+  const waterPattern = waterWaveA.mul(0.018).add(waterWaveB.mul(0.012)).add(1);
   const waterBaseColor = TSL.mix(
-    TSL.vec3(0.035, 0.34, 0.48),
-    TSL.vec3(0.10, 0.58, 0.68),
-    waterWaveA.mul(0.5).add(0.5).mul(0.55)
+    TSL.vec3(0.012, 0.16, 0.34),
+    TSL.vec3(0.025, 0.31, 0.53),
+    waterWaveA.mul(0.5).add(0.5).mul(0.42)
   );
-  waterMaterial.colorNode = waterBaseColor.mul(waterVertexTint).mul(waterPattern);
+  const waterHighlightA = waterWaveA.mul(0.5).add(0.5).pow(10);
+  const waterHighlightB = waterWaveB.mul(0.5).add(0.5).pow(14);
+  const waterReflection = waterHighlightA.mul(0.11).add(waterHighlightB.mul(0.075))
+    .mul(shimmer).mul(waterTint);
+  const waterReflectedColor = TSL.mix(
+    waterBaseColor,
+    TSL.vec3(0.52, 0.78, 0.96),
+    waterReflection
+  );
+  waterMaterial.colorNode = waterReflectedColor.mul(waterVertexTint).mul(waterPattern);
   waterMaterial.positionNode = TSL.positionLocal.add(TSL.vec3(
     0,
     waterWaveA.mul(0.018).add(waterWaveB.mul(0.012)).mul(waveStrength.div(0.022)),
