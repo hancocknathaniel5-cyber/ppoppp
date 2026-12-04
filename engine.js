@@ -1006,11 +1006,18 @@
       if (!moved) return;
       waterSeedLastX = player.x;
       waterSeedLastZ = player.z;
-      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
-      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-      waterSeedChunks = Array.from(chunks.values()).filter(chunk =>
-        Math.abs(chunk.cx - pcx) <= 3 && Math.abs(chunk.cz - pcz) <= 3
-      );
+      waterSeedChunks = [];
+      const maxChunkX = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const maxChunkZ = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      // Saved/player-placed water is stored in edits. World-generation water is
+      // deliberately excluded so oceans and lakes do not slowly flood nearby land.
+      for (const [key, id] of edits) {
+        if (!isWaterBlock(id)) continue;
+        const p = key.split(',').map(Number);
+        if (Math.abs(floorDiv(p[0], CHUNK_SIZE) - maxChunkX) > 3 ||
+            Math.abs(floorDiv(p[2], CHUNK_SIZE) - maxChunkZ) > 3) continue;
+        waterSeedChunks.push({ x: p[0], y: p[1], z: p[2] });
+      }
       waterSeedChunkIndex = 0;
       waterSeedColumnIndex = 0;
     }
@@ -1018,23 +1025,9 @@
     function updateNearbyWaterSeedScan(budget = WATER_SEED_COLUMNS_PER_TICK) {
       refreshNearbyWaterSeedScan();
       while (budget > 0 && waterSeedChunkIndex < waterSeedChunks.length) {
-        const chunk = waterSeedChunks[waterSeedChunkIndex];
-        const column = waterSeedColumnIndex++;
-        const lx = column % CHUNK_SIZE;
-        const lz = Math.floor(column / CHUNK_SIZE);
-        const wx = chunk.cx * CHUNK_SIZE + lx;
-        const wz = chunk.cz * CHUNK_SIZE + lz;
-        for (const y of [WATER_BIOME_LEVELS.river, WATER_BIOME_LEVELS.lake, WATER_BIOME_LEVELS.ocean]) {
-          const id = chunk.blocks[chunkIndex(lx, y, lz)];
-          if (isWaterBlock(id) && !isWaterBlock(getLoadedBlock(wx, y + 1, wz))) {
-            queueWaterCell(wx, y, wz);
-          }
-        }
+        const water = waterSeedChunks[waterSeedChunkIndex++];
+        queueWaterCell(water.x, water.y, water.z);
         budget--;
-        if (waterSeedColumnIndex >= CHUNK_SIZE * CHUNK_SIZE) {
-          waterSeedChunkIndex++;
-          waterSeedColumnIndex = 0;
-        }
       }
       if (waterSeedChunkIndex >= waterSeedChunks.length) {
         waterSeedChunks = [];
@@ -1414,14 +1407,49 @@
             chunk.blocks[chunkIndex(lx, y, lz)] = id;
           }
 
-          // Lush/dripstone cave accents use existing air pockets and remain deterministic.
+          // Cave biomes decorate real cave surfaces. Lush caves get sparse
+          // moss/berries; dripstone caves grow spikes from ceilings and floors.
           const caveStyle = caveBiomeAt(x, z);
-          const caveAccentY = Math.max(WORLD_MIN_Y + 12, Math.min(top - 8, -24 + Math.floor(hash2(x,z,seed ^ 0xcca1) * 28)));
-          if (chunk.blocks[chunkIndex(lx, caveAccentY, lz)] === 0 &&
-              isCaveVoxel(x, caveAccentY, z, top) &&
-              hash2(x, z, seed ^ 0xcca2) > 0.83) {
-            const accentId = caveStyle === 'lush_caves' ? (hash2(x,z,seed ^ 0xcca3) > 0.55 ? 123 : 124) : (hash2(x,z,seed ^ 0xcca4) > 0.5 ? 125 : 126);
-            chunk.blocks[chunkIndex(lx, caveAccentY, lz)] = accentId;
+          if (caveStyle === 'lush_caves') {
+            const accentY = Math.max(WORLD_MIN_Y + 12,
+              Math.min(top - 8, -24 + Math.floor(hash2(x,z,seed ^ 0xcca1) * 28)));
+            const accentIndex = chunkIndex(lx, accentY, lz);
+            if (chunk.blocks[accentIndex] === 0 && isCaveVoxel(x, accentY, z, top) &&
+                hash2(x, z, seed ^ 0xcca2) > 0.83) {
+              chunk.blocks[accentIndex] = hash2(x,z,seed ^ 0xcca3) > 0.55 ? 123 : 124;
+            }
+          } else {
+            const minCaveY = WORLD_MIN_Y + 9;
+            const caveRange = Math.max(1, top - minCaveY - 5);
+            for (let sample = 0; sample < 3; sample++) {
+              const sampleY = minCaveY + Math.floor(hash3(x, sample, z, seed ^ 0xcca4) * caveRange);
+              const sampleIndex = chunkIndex(lx, sampleY, lz);
+              if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
+              const aboveId = sampleY < WORLD_MAX_Y ? chunk.blocks[chunkIndex(lx, sampleY + 1, lz)] : 0;
+              const belowId = sampleY > WORLD_MIN_Y ? chunk.blocks[chunkIndex(lx, sampleY - 1, lz)] : 0;
+              const ceilingSolid = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
+              const floorSolid = !!(BLOCKS[belowId] && BLOCKS[belowId].solid);
+              const roll = hash3(x, sampleY, z, seed ^ 0xcca5);
+              if (ceilingSolid && roll > 0.73) {
+                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca6) * 3);
+                for (let n = 0; n < length; n++) {
+                  const py = sampleY - n;
+                  if (py < WORLD_MIN_Y + 1) break;
+                  const pi = chunkIndex(lx, py, lz);
+                  if (chunk.blocks[pi] !== 0 || !isCaveVoxel(x, py, z, top)) break;
+                  chunk.blocks[pi] = 126;
+                }
+              } else if (floorSolid && roll > 0.76) {
+                const length = 1 + Math.floor(hash3(x, sampleY, z, seed ^ 0xcca7) * 3);
+                for (let n = 0; n < length; n++) {
+                  const py = sampleY + n;
+                  if (py >= top - 3) break;
+                  const pi = chunkIndex(lx, py, lz);
+                  if (chunk.blocks[pi] !== 0 || !isCaveVoxel(x, py, z, top)) break;
+                  chunk.blocks[pi] = 126;
+                }
+              }
+            }
           }
 
           // Large water sub-biomes have their own water levels and consistently
@@ -1432,7 +1460,6 @@
             for (let waterY = top + 1; waterY <= waterLevel; waterY++) {
               chunk.blocks[chunkIndex(lx, waterY, lz)] = 64;
             }
-            queueWaterCell(x, waterLevel, z);
             const inOcean = biome === 'ocean';
             if (inOcean && top <= 9) {
               const reef = hash2(x, z, seed ^ 0x0cea);
@@ -1453,13 +1480,11 @@
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = baseX + lx, wz = baseZ + lz;
-          // Broad deterministic cloud banks: lower thresholds and larger
-          // sampling cells create connected formations instead of isolated dots.
-          const cloudCell = hash2(Math.floor(wx / 11), Math.floor(wz / 11), seed ^ 0x71c10);
-          const edgeNoise = hash2(Math.floor(wx / 4), Math.floor(wz / 4), seed ^ 0x71c12);
-          if (cloudCell > 0.61 && edgeNoise > 0.18) {
-            const cy = 46 + Math.floor(hash2(Math.floor(wx / 23), Math.floor(wz / 23), seed ^ 0x71c11) * 4);
-            chunk.blocks[chunkIndex(lx, cy, lz)] = 87;
+          // Smooth world-space noise makes connected, naturally rounded cloud banks.
+          const cloudMass = valueNoise(wx * 0.020, wz * 0.020, seed ^ 0x71c10);
+          const cloudDetail = valueNoise(wx * 0.070, wz * 0.070, seed ^ 0x71c12);
+          if (cloudMass > 0.57 && cloudDetail > 0.24) {
+            chunk.blocks[chunkIndex(lx, 48, lz)] = 87;
           }
         }
       }
@@ -2046,10 +2071,41 @@
             }
 
             if (id === 126) {
-              // A tapered, non-solid pointed dripstone spike.
-              appendMeshBox(wx, y, wz, .30,.00,.30,.70,.34,.70, 125, positions, colors, uvs);
-              appendMeshBox(wx, y, wz, .38,.34,.38,.62,.70,.62, 126, positions, colors, uvs);
-              appendMeshBox(wx, y, wz, .46,.70,.46,.54,.98,.54, 126, positions, colors, uvs);
+              const aboveId = getLoadedBlock(wx, y + 1, wz);
+              const hanging = !!(BLOCKS[aboveId] && BLOCKS[aboveId].solid);
+              const dripUV = blockUV(126);
+              const centerX = wx + 0.5, centerZ = wz + 0.5;
+              const baseY = hanging ? y + 1 : y;
+              const middleY = hanging ? y + 0.43 : y + 0.57;
+              const tipY = hanging ? y : y + 1;
+              const baseRadius = 0.31, middleRadius = 0.16, tipRadius = 0.025;
+              const rings = [
+                { y: baseY, r: baseRadius },
+                { y: middleY, r: middleRadius },
+                { y: tipY, r: tipRadius }
+              ];
+              const dripShade = [0.82, 0.82, 0.82];
+              for (let segment = 0; segment < 2; segment++) {
+                const lower = rings[segment], upper = rings[segment + 1];
+                const lowerRing = [
+                  [centerX-lower.r, lower.y, centerZ-lower.r],
+                  [centerX+lower.r, lower.y, centerZ-lower.r],
+                  [centerX+lower.r, lower.y, centerZ+lower.r],
+                  [centerX-lower.r, lower.y, centerZ+lower.r]
+                ];
+                const upperRing = [
+                  [centerX-upper.r, upper.y, centerZ-upper.r],
+                  [centerX+upper.r, upper.y, centerZ-upper.r],
+                  [centerX+upper.r, upper.y, centerZ+upper.r],
+                  [centerX-upper.r, upper.y, centerZ+upper.r]
+                ];
+                for (let side = 0; side < 4; side++) {
+                  const next = (side + 1) % 4;
+                  appendQuad(positions, colors, uvs, [
+                    lowerRing[side], lowerRing[next], upperRing[next], upperRing[side]
+                  ], dripUV, dripShade);
+                }
+              }
               continue;
             }
 
@@ -2074,10 +2130,25 @@
             }
 
             if (id === 87) {
-              // Two overlapping soft tiers make each cloud cell read as a
-              // rounded voxel puff rather than a plain floating cube.
-              appendMeshBox(wx, y, wz, 0.02,0.22,0.08, 0.98,0.68,0.92, 87, positions, colors, uvs);
-              appendMeshBox(wx, y, wz, 0.18,0.48,0.18, 0.82,0.96,0.82, 87, positions, colors, uvs);
+              // Single consistent cloud volume; hide faces shared with adjacent
+              // cloud cells so connected banks have no overlapping inner shells.
+              const cloudUV = blockUV(87);
+              const cloudMinY = 0.20, cloudMaxY = 0.78;
+              for (let f = 0; f < FACE_DATA.length; f++) {
+                const face = FACE_DATA[f];
+                const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
+                if (neighbor === 87) continue;
+                const tint = [0.94, 0.98, 1.0];
+                for (let i = 0; i < 6; i++) {
+                  const v = face.v[order[i]];
+                  const uv = cloudUV[order[i]];
+                  positions.push(wx + (v[0] ? 0.98 : 0.02),
+                    y + (v[1] ? cloudMaxY : cloudMinY),
+                    wz + (v[2] ? 0.98 : 0.02));
+                  colors.push(tint[0], tint[1], tint[2]);
+                  uvs.push(uv[0], uv[1]);
+                }
+              }
               continue;
             }
 
