@@ -4,22 +4,23 @@
  * No WebGL fallback is permitted.
  */
 import * as THREE from './three/three.webgpu.js';
+import * as CORE from './three/three.core.js';
 import * as TSL from './three/three.tsl.js';
 
 function makeGeometry(positions, colors, uvs, dynamic = false) {
   if (!positions || positions.length < 9) return null;
-  const geometry = new THREE.BufferGeometry();
-  const usage = dynamic ? THREE.DynamicDrawUsage : THREE.StaticDrawUsage;
-  const positionAttribute = new THREE.Float32BufferAttribute(positions, 3);
+  const geometry = new CORE.BufferGeometry();
+  const usage = dynamic ? THREE.DynamicDrawUsage : CORE.StaticDrawUsage;
+  const positionAttribute = new CORE.Float32BufferAttribute(positions, 3);
   positionAttribute.setUsage(usage);
   geometry.setAttribute('position', positionAttribute);
   if (colors && colors.length === positions.length) {
-    const colorAttribute = new THREE.Float32BufferAttribute(colors, 3);
+    const colorAttribute = new CORE.Float32BufferAttribute(colors, 3);
     colorAttribute.setUsage(usage);
     geometry.setAttribute('color', colorAttribute);
   }
   if (uvs && uvs.length === positions.length / 3 * 2) {
-    const uvAttribute = new THREE.Float32BufferAttribute(uvs, 2);
+    const uvAttribute = new CORE.Float32BufferAttribute(uvs, 2);
     uvAttribute.setUsage(usage);
     geometry.setAttribute('uv', uvAttribute);
   }
@@ -37,7 +38,7 @@ function updateAttribute(geometry, name, values, itemSize) {
     current.array.set(values);
     current.needsUpdate = true;
   } else {
-    const attribute = new THREE.Float32BufferAttribute(values, itemSize);
+    const attribute = new CORE.Float32BufferAttribute(values, itemSize);
     attribute.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name, attribute);
   }
@@ -93,18 +94,18 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x5785a8);
-  const fog = new THREE.Fog(0x5785a8, 8, 48);
+  const fog = new CORE.Fog(0x5785a8, 8, 48);
   scene.fog = fog;
   const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
 
-  const atlas = new THREE.CanvasTexture(atlasCanvas);
+  const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.magFilter = THREE.NearestFilter;
   atlas.minFilter = THREE.LinearMipmapLinearFilter;
   atlas.generateMipmaps = true;
   atlas.needsUpdate = true;
 
-  const animalAtlas = new THREE.CanvasTexture(animalAtlasCanvas);
+  const animalAtlas = new CORE.CanvasTexture(animalAtlasCanvas);
   animalAtlas.colorSpace = THREE.SRGBColorSpace;
   animalAtlas.magFilter = THREE.NearestFilter;
   animalAtlas.minFilter = THREE.NearestFilter;
@@ -280,9 +281,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return;
     }
     if (!entry) {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-      const object = new THREE.LineSegments(geometry, crackMaterial);
+      const geometry = new CORE.BufferGeometry();
+      geometry.setAttribute('position', new CORE.Float32BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      const object = new CORE.LineSegments(geometry, crackMaterial);
       object.renderOrder = 30;
       scene.add(object);
       dynamicLayers.set(name, { object, material: crackMaterial });
