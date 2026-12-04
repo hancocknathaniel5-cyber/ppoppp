@@ -31,7 +31,9 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check engine.js
-          node --check three/three.module.js
+          node --check renderer-webgpu.js
+          node --check three/three.webgpu.js
+          node --check three/three.tsl.js
           node --check three/three.core.js
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -45,11 +47,11 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.6.2-stability-diagnostics.zip index.html engine.js three/three.module.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.5.0-README.txt PicoCraft-4.6.2-README.txt
+          zip -r dist/PicoCraft-4.7.0-webgpu-preview.zip index.html engine.js renderer-webgpu.js three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.7.0-README.txt
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: PicoCraft-4.6.2-stability-diagnostics
-          path: dist/PicoCraft-4.6.2-stability-diagnostics.zip
+          name: PicoCraft-4.7.0-webgpu-preview
+          path: dist/PicoCraft-4.7.0-webgpu-preview.zip
           if-no-files-found: error
