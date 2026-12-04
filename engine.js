@@ -1,6 +1,6 @@
 /*
- * PicoCraft strict WebGPU voxel engine (Three.js r187 native materials)
- * A dependency-free voxel engine designed to pair with the PicoCraft menu.
+ * PicoCraft voxel gameplay engine backed by Three.js r187 WebGPU.
+ * World simulation stays here; the Three.js scene and GPU pipeline live in renderer-webgpu.js.
  * Public API: window.PicoCraft.create({ canvas, seed, mode })
  */
 (function (global) {
@@ -913,7 +913,6 @@
   }
 
   function create(config) {
-    modRegistryLocked = true;
     const options = config && typeof config === 'object' && !('getContext' in config)
       ? config
       : { canvas: config };
@@ -1219,6 +1218,7 @@
     let activeRenderCamera = renderCamera;
     let cameraViewMode = 0; // 0 first-person, 1 third-person rear, 2 third-person front
 
+    modRegistryLocked = true;
     const blockAtlasAssets = createBlockAtlas();
     const blockAtlasCanvas = blockAtlasAssets.canvas;
     const animalAtlasCanvas = createAnimalAtlas();
