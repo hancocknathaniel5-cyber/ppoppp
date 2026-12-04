@@ -1,220 +1,18 @@
 /*
- * PicoCraft WebGL 2-first Engine (WebGL 1 fallback)
+ * PicoCraft strict WebGPU voxel engine (Three.js r187 + TSL)
  * A dependency-free voxel engine designed to pair with the PicoCraft menu.
  * Public API: window.PicoCraft.create({ canvas, seed, mode })
  */
 (function (global) {
   'use strict';
 
-  const VERSION = '4.6.2-stability-diagnostics';
+  const VERSION = '4.7.0-webgpu-strict';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
   const WORLD_HEIGHT = WORLD_MAX_Y - WORLD_MIN_Y + 1;
   const MAX_RAY_DISTANCE = 6;
   const AIR = 0;
-
-  // Integrated Three.js terrain renderer. It shares PicoCraft's WebGL2 context.
-  function createThreeRenderer(THREE, options = {}) {
-    const { canvas, context, atlasCanvas } = options;
-    if (!canvas || !context || !atlasCanvas) throw new Error('Three.js renderer requires the game canvas, WebGL2 context and block atlas.');
-    if (!String(context.getParameter(context.VERSION) || '').includes('WebGL 2')) throw new Error('Three.js renderer requires WebGL2.');
-    const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: false, alpha: false, powerPreference: 'high-performance' });
-    renderer.autoClear = false;
-    renderer.setPixelRatio(1);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.shadowMap.enabled = false;
-    renderer.sortObjects = true;
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(70, 1, 0.08, 190);
-    const fog = new THREE.Fog(0x5785a8, 8, 48);
-    scene.fog = fog;
-    const atlas = new THREE.CanvasTexture(atlasCanvas);
-    atlas.colorSpace = THREE.SRGBColorSpace;
-    atlas.magFilter = THREE.NearestFilter;
-    atlas.minFilter = options.textureFilter === 'pixel' ? THREE.NearestFilter : options.textureFilter === 'smooth' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-    atlas.generateMipmaps = options.textureFilter === 'enhanced';
-    atlas.needsUpdate = true;
-    // PicoCraft's vertex colours already contain face shading and AO.
-    const solidMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, side: THREE.FrontSide, fog: true });
-    const waterMaterial = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.66, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: true });
-    const chunkGroup = new THREE.Group();
-    const entityGroup = new THREE.Group();
-    const dropGroup = new THREE.Group();
-    scene.add(chunkGroup, entityGroup, dropGroup);
-    const chunkMeshes = new Map();
-    const shaderEffects = {
-      waterWaves: options.waterWaves !== false,
-      waterShimmer: options.waterShimmer !== false,
-      colorGrading: options.colorGrading !== false,
-      warmLighting: options.warmLighting !== false,
-      terrainDither: options.terrainDither !== false,
-      waterTint: options.waterTint !== false
-    };
-    let solidShaderUniforms = null;
-    let waterShaderUniforms = null;
-    function installPicoCraftShader(material, isWater) {
-      material.onBeforeCompile = shader => {
-        shader.uniforms.uPcSaturation = { value: 1 };
-        shader.uniforms.uPcContrast = { value: 1 };
-        shader.uniforms.uPcWarmth = { value: 0 };
-        shader.uniforms.uPcDither = { value: 0 };
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <common>',
-          '#include <common>\nuniform float uPcSaturation;\nuniform float uPcContrast;\nuniform float uPcWarmth;\nuniform float uPcDither;' +
-            (isWater ? '\nuniform float uPcShimmer;\nuniform float uPcWaterTint;\nuniform float uPcTime;\nvarying vec3 vPcWorldPosition;' : '')
-        );
-        if (isWater) {
-          shader.uniforms.uPcTime = { value: 0 };
-          shader.uniforms.uPcWaveStrength = { value: 0 };
-          shader.uniforms.uPcShimmer = { value: 0 };
-          shader.uniforms.uPcWaterTint = { value: 0 };
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <common>',
-            '#include <common>\nuniform float uPcTime;\nuniform float uPcWaveStrength;\nvarying vec3 vPcWorldPosition;'
-          );
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <begin_vertex>',
-            '#include <begin_vertex>\nvPcWorldPosition = position;\ntransformed.y += sin(position.x * 0.83 + position.z * 0.61 + uPcTime * 1.6) * uPcWaveStrength;'
-          );
-        }
-        const grading = [
-          '#include <color_fragment>',
-          'float pcLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));',
-          'diffuseColor.rgb = mix(vec3(pcLuma), diffuseColor.rgb, uPcSaturation);',
-          'diffuseColor.rgb = (diffuseColor.rgb - 0.5) * uPcContrast + 0.5;',
-          'diffuseColor.rgb += vec3(uPcWarmth * 0.55, uPcWarmth * 0.12, -uPcWarmth * 0.45);',
-          isWater ? 'float pcRipple = sin(vPcWorldPosition.x * 2.8 + vPcWorldPosition.z * 2.3 + uPcTime * 2.1);' : '',
-          isWater ? 'diffuseColor.rgb *= 1.0 + pcRipple * uPcShimmer * 0.035;' : '',
-          isWater ? 'diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.82, 1.04, 1.14), uPcWaterTint * 0.28);' : '',
-          'float pcDither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;',
-          'diffuseColor.rgb += pcDither * uPcDither / 255.0;'
-        ].filter(Boolean).join('\n');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', grading);
-        if (isWater) waterShaderUniforms = shader.uniforms;
-        else solidShaderUniforms = shader.uniforms;
-      };
-      material.customProgramCacheKey = () => isWater ? 'picocraft-water-shader-v2' : 'picocraft-terrain-shader-v2';
-    }
-    installPicoCraftShader(solidMaterial, false);
-    installPicoCraftShader(waterMaterial, true);
-
-    function setEffects(nextEffects = {}) {
-      for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
-        if (typeof nextEffects[key] === 'boolean') shaderEffects[key] = nextEffects[key];
-      }
-      return { ...shaderEffects };
-    }
-
-    function updateShaderUniforms(frame = {}) {
-      const profile = frame.colorProfile || 'natural';
-      const profileSaturation = profile === 'muted' ? 0.78 : profile === 'vibrant' ? 1.12 : 0.94;
-      const saturation = shaderEffects.colorGrading ? profileSaturation : 1;
-      const contrast = shaderEffects.colorGrading ? 1.035 : 1;
-      const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
-      const warmth = shaderEffects.warmLighting ? daylight * 0.055 : 0;
-      const dither = shaderEffects.terrainDither ? 0.72 : 0;
-      for (const uniforms of [solidShaderUniforms, waterShaderUniforms]) {
-        if (!uniforms) continue;
-        uniforms.uPcSaturation.value = saturation;
-        uniforms.uPcContrast.value = contrast;
-        uniforms.uPcWarmth.value = warmth;
-        uniforms.uPcDither.value = dither;
-      }
-      if (waterShaderUniforms) {
-        waterShaderUniforms.uPcTime.value = Number(frame.shaderTime) || 0;
-        waterShaderUniforms.uPcWaveStrength.value = shaderEffects.waterWaves ? 0.022 : 0;
-        waterShaderUniforms.uPcShimmer.value = shaderEffects.waterShimmer ? 1 : 0;
-        waterShaderUniforms.uPcWaterTint.value = shaderEffects.waterTint ? 1 : 0;
-      }
-    }
-
-    let disposed = false, lastWidth = 0, lastHeight = 0;
-    function makeGeometry(positions, colors, uvs) {
-      if (!positions || positions.length < 9) return null;
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      geometry.computeBoundingSphere();
-      return geometry;
-    }
-    function removeChunk(cx, cz) {
-      const entry = chunkMeshes.get(cx + ',' + cz);
-      if (!entry) return;
-      if (entry.solid) { chunkGroup.remove(entry.solid); entry.solid.geometry.dispose(); }
-      if (entry.water) { chunkGroup.remove(entry.water); entry.water.geometry.dispose(); }
-      chunkMeshes.delete(cx + ',' + cz);
-    }
-    function syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs) {
-      if (disposed) return;
-      removeChunk(chunk.cx, chunk.cz);
-      const solidGeometry = makeGeometry(positions, colors, uvs);
-      const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
-      if (!solidGeometry && !waterGeometry) return;
-      const entry = { cx: chunk.cx, cz: chunk.cz, solid: null, water: null };
-      if (solidGeometry) { entry.solid = new THREE.Mesh(solidGeometry, solidMaterial); chunkGroup.add(entry.solid); }
-      if (waterGeometry) { entry.water = new THREE.Mesh(waterGeometry, waterMaterial); entry.water.renderOrder = 10; chunkGroup.add(entry.water); }
-      chunkMeshes.set(chunk.cx + ',' + chunk.cz, entry);
-    }
-    function setTextureFilter(mode) {
-      atlas.magFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
-      atlas.minFilter = mode === 'pixel' ? THREE.NearestFilter : mode === 'smooth' ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-      atlas.generateMipmaps = mode === 'enhanced';
-      atlas.needsUpdate = true;
-    }
-    function renderFrame(frame = {}) {
-      if (disposed) return;
-      const width = Math.max(1, Math.floor(frame.width || canvas.width || 1));
-      const height = Math.max(1, Math.floor(frame.height || canvas.height || 1));
-      if (width !== lastWidth || height !== lastHeight) { renderer.setSize(width, height, false); lastWidth = width; lastHeight = height; }
-      else renderer.setViewport(0, 0, width, height);
-      camera.aspect = width / height;
-      camera.fov = Number(frame.fov) || 70;
-      camera.updateProjectionMatrix();
-      const cam = frame.camPos || { x: 0, y: 0, z: 0 };
-      const target = frame.targetPos || [cam.x, cam.y, cam.z - 1];
-      camera.position.set(cam.x, cam.y, cam.z);
-      camera.lookAt(target[0], target[1], target[2]);
-
-      // Keep the Three.js renderer's visible chunks identical to the engine's
-      // circular render-distance limit, excluding cached travel-buffer chunks.
-      const playerPos = frame.playerPos || cam;
-      const chunkSize = Math.max(1, Number(frame.chunkSize) || 16);
-      const pcx = Math.floor(playerPos.x / chunkSize);
-      const pcz = Math.floor(playerPos.z / chunkSize);
-      const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);
-      for (const entry of chunkMeshes.values()) {
-        const dx = entry.cx - pcx, dz = entry.cz - pcz;
-        const visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;
-        if (entry.solid) entry.solid.visible = visible;
-        if (entry.water) entry.water.visible = visible;
-      }
-
-      const sky = frame.fogColor || frame.skyMix || [0.34, 0.52, 0.66];
-      fog.color.setRGB(sky[0], sky[1], sky[2]);
-      fog.near = Math.max(0, Number(frame.fogStart) || 0);
-      fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
-      scene.fog = frame.fogEnabled === false ? null : fog;
-      const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
-      const brightness = frame.brightnessMode === 'darker' ? 0.88 : frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
-      solidMaterial.color.setRGB((0.28 + daylight * 0.72) * brightness, (0.30 + daylight * 0.70) * brightness, (0.38 + daylight * 0.62) * brightness);
-      updateShaderUniforms(frame);
-      // The legacy WebGL passes also use this context, so invalidate cached
-      // state before and after each Three.js pass.
-      renderer.resetState();
-      renderer.render(scene, camera);
-      renderer.resetState();
-    }
-    function dispose() {
-      if (disposed) return;
-      disposed = true;
-      for (const key of Array.from(chunkMeshes.keys())) { const p = key.split(','); removeChunk(Number(p[0]), Number(p[1])); }
-      atlas.dispose(); solidMaterial.dispose(); waterMaterial.dispose(); renderer.dispose();
-    }
-    return { syncChunkMesh, setTextureFilter, setEffects, renderFrame, removeChunk, dispose };
-  }
 
   const BLOCKS = {
     0: { name: 'Air', solid: false, color: [0, 0, 0] },
@@ -360,81 +158,6 @@
     { d: [ 0, 0,-1], v: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]], s: 0.76 }
   ];
 
-  const VERT_SHADER = `
-    attribute vec3 aPosition;
-    attribute vec3 aColor;
-    attribute vec2 aUV;
-    uniform mat4 uMVP;
-    uniform vec3 uCameraPosition;
-    varying vec3 vColor;
-    varying vec2 vUV;
-    varying float vFogDistance;
-    void main() {
-      gl_Position = uMVP * vec4(aPosition, 1.0);
-      vColor = aColor;
-      vUV = aUV;
-      vFogDistance = length(aPosition - uCameraPosition);
-    }
-  `;
-
-  // Fog follows the current sky colour so the horizon blends naturally at dawn,
-  // midday and night. Vertex colour still carries the block face lighting.
-  const FRAG_SHADER = `
-    precision mediump float;
-    uniform sampler2D uBlockAtlas;
-    uniform vec3 uSkyLight;
-    uniform float uColorSaturation;
-    uniform float uExposure;
-    uniform float uMaterialAlpha;
-    uniform vec3 uFogColor;
-    uniform vec2 uFogRange;
-    varying vec3 vColor;
-    varying vec2 vUV;
-    varying float vFogDistance;
-    void main() {
-      vec4 texel = texture2D(uBlockAtlas, vUV);
-      vec3 litColor = texel.rgb * vColor * uSkyLight;
-      float luminance = dot(litColor, vec3(0.2126, 0.7152, 0.0722));
-      litColor = mix(vec3(luminance), litColor, uColorSaturation) * uExposure;
-      litColor = clamp((litColor - 0.5) * 0.98 + 0.5, 0.0, 1.0);
-      float fogAmount = smoothstep(uFogRange.x, uFogRange.y, vFogDistance);
-      gl_FragColor = vec4(mix(litColor, uFogColor, fogAmount), texel.a * uMaterialAlpha);
-    }
-  `;
-
-  const SPRITE_VERT_SHADER = `
-    attribute vec3 aSpritePosition;
-    attribute vec2 aSpriteUV;
-    uniform mat4 uSpriteMVP;
-    uniform vec3 uSpriteCameraPosition;
-    varying vec2 vSpriteUV;
-    varying float vSpriteFogDistance;
-    void main() {
-      gl_Position = uSpriteMVP * vec4(aSpritePosition, 1.0);
-      vSpriteUV = aSpriteUV;
-      vSpriteFogDistance = length(aSpritePosition - uSpriteCameraPosition);
-    }
-  `;
-
-  const SPRITE_FRAG_SHADER = `
-    precision mediump float;
-    uniform sampler2D uAnimalAtlas;
-    uniform float uSpriteSaturation;
-    uniform float uSpriteExposure;
-    uniform vec3 uSpriteFogColor;
-    uniform vec2 uSpriteFogRange;
-    varying vec2 vSpriteUV;
-    varying float vSpriteFogDistance;
-    void main() {
-      vec4 texel = texture2D(uAnimalAtlas, vSpriteUV);
-      if (texel.a < 0.18) discard;
-      float luminance = dot(texel.rgb, vec3(0.2126, 0.7152, 0.0722));
-      vec3 spriteColor = mix(vec3(luminance), texel.rgb, uSpriteSaturation) * uSpriteExposure;
-      float fogAmount = smoothstep(uSpriteFogRange.x, uSpriteFogRange.y, vSpriteFogDistance);
-      gl_FragColor = vec4(mix(spriteColor, uSpriteFogColor, fogAmount), texel.a);
-    }
-  `;
-
   function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
   function floorDiv(value, divisor) { return Math.floor(value / divisor); }
   function mod(value, divisor) { return ((value % divisor) + divisor) % divisor; }
@@ -560,52 +283,8 @@
     return out;
   }
 
-  function compileShader(gl, type, source) {
-    const versionText = String(gl.getParameter(gl.VERSION) || '');
-    const webgl2 = versionText.includes('WebGL 2');
-    if (webgl2) {
-      if (type === gl.VERTEX_SHADER) {
-        source = '#version 300 es\n' + source
-          .replace(/\battribute\b/g, 'in')
-          .replace(/\bvarying\b/g, 'out');
-      } else {
-        source = '#version 300 es\n' + source
-          .replace(/\bvarying\b/g, 'in')
-          .replace(/\btexture2D\b/g, 'texture')
-          .replace(/\bgl_FragColor\b/g, 'pcFragColor');
-        source = source.replace('precision mediump float;', 'precision mediump float;\nout vec4 pcFragColor;');
-      }
-    }
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const message = gl.getShaderInfoLog(shader) || 'Unknown shader error';
-      gl.deleteShader(shader);
-      throw new Error('PicoCraft shader error: ' + message);
-    }
-    return shader;
-  }
-
-  function createProgram(gl) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, VERT_SHADER);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, FRAG_SHADER);
-    const program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const message = gl.getProgramInfoLog(program) || 'Unknown program link error';
-      gl.deleteProgram(program);
-      throw new Error('PicoCraft WebGL link error: ' + message);
-    }
-    return program;
-  }
-
   // A compact 8x8 atlas supplies the original blocks, coloured wool and beds.
-  function createBlockAtlas(gl) {
+  function createBlockAtlas() {
     const cols = 8;
     const rows = 17;
     const tile = 16;
@@ -1019,38 +698,12 @@
       atlasCtx.drawImage(paddedTile, col * slot, row * slot);
     }
 
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return { texture, canvas };
+    return { canvas };
   }
 
-  function createAnimalSpriteProgram(gl) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, SPRITE_VERT_SHADER);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, SPRITE_FRAG_SHADER);
-    const program = gl.createProgram();
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const message = gl.getProgramInfoLog(program) || 'Unknown sprite shader error';
-      gl.deleteProgram(program);
-      throw new Error('PicoCraft animal sprite shader error: ' + message);
-    }
-    return program;
-  }
-
-  // Make a tiny pixel-art atlas in memory. These are PNG-style transparent
+  // Make a tiny pixel-art atlas in memory.  // Make a tiny pixel-art atlas in memory. These are PNG-style transparent
   // sprites, but no external image files are needed.
-  function createAnimalAtlas(gl) {
+  function createAnimalAtlas() {
     const atlas = document.createElement('canvas');
     atlas.width = 384;
     atlas.height = 64;
@@ -1159,19 +812,10 @@
     rect(47,11,14,5,'#6b4d38'); rect(45,24,16,2,'#d4ae8b');
     ctx.restore();
 
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return texture;
+    return atlas;
   }
 
-  function create(config) {
+  function create(config)  function create(config) {
     const options = config && typeof config === 'object' && !('getContext' in config)
       ? config
       : { canvas: config };
@@ -1183,43 +827,14 @@
       throw new Error('PicoCraft.create needs a valid canvas element in { canvas }.');
     }
 
-    const contextOptions = {
-      alpha: false,
-      antialias: false,
-      depth: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: false
-    };
-    const gl = canvas.getContext('webgl2', contextOptions) ||
-      canvas.getContext('webgl', contextOptions) ||
-      canvas.getContext('experimental-webgl');
-
-    if (!gl) throw new Error('WebGL 2 / WebGL is unavailable. Enable browser hardware acceleration or update your browser.');
-    const isWebGL2 = String(gl.getParameter(gl.VERSION) || '').includes('WebGL 2');
-    const renderingBackend = isWebGL2 ? 'WebGL2 Enhanced' : 'WebGL1 compatibility fallback';
-    const safeExtension = names => {
-      for (const name of names) {
-        try { const ext = gl.getExtension(name); if (ext) return ext; } catch (_) {}
-      }
-      return null;
-    };
-    const anisotropyExtension = safeExtension([
-      'EXT_texture_filter_anisotropic',
-      'WEBKIT_EXT_texture_filter_anisotropic',
-      'MOZ_EXT_texture_filter_anisotropic'
-    ]);
-    const colorBufferFloatExtension = isWebGL2 ? safeExtension(['EXT_color_buffer_float']) : null;
-    const gpuTimerExtension = isWebGL2 ? safeExtension(['EXT_disjoint_timer_query_webgl2']) : null;
-    let maxAnisotropy = 1;
-    if (anisotropyExtension) {
-      try { maxAnisotropy = Number(gl.getParameter(anisotropyExtension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1; } catch (_) {}
+    if (typeof global.isSecureContext === 'boolean' && !global.isSecureContext) {
+      throw new Error('PicoCraft requires a secure context for WebGPU. Open it using trusted HTTPS on this device.');
     }
-    const extensionInfo = {
-      anisotropicFiltering: isWebGL2 && !!anisotropyExtension,
-      maxAnisotropy: Math.max(1, maxAnisotropy),
-      floatColorTargets: !!colorBufferFloatExtension,
-      gpuTimerQueries: !!gpuTimerExtension
-    };
+    if (!global.navigator || !global.navigator.gpu) {
+      throw new Error('WebGPU is unavailable in this browser. Use a current browser and device with WebGPU support.');
+    }
+    const renderingBackend = 'Three.js r187 WebGPU (strict, no fallback)';
+    const extensionInfo = { webgpu: true, noFallback: true, renderer: 'Three.js r187' };
 
     const seedInput = options.seed == null || options.seed === '' ? Date.now() : options.seed;
     let seedNumber = Number(seedInput);
@@ -1253,7 +868,6 @@
     let activeFogEnd = 1;
     let activeFogColor = [0.40, 0.66, 0.88];
     let gpuTimeMs = null;
-    let pendingGpuQuery = null;
     const canBreakBlock = typeof options.canBreakBlock === 'function' ? options.canBreakBlock : null;
     const canPlaceBlock = typeof options.canPlaceBlock === 'function' ? options.canPlaceBlock : null;
     let mode = options.mode === 'creative' ? 'creative' : 'survival';
@@ -1295,8 +909,6 @@
     let inventoryPanel = null;
     let recipeElement = null;
     let inventoryGrid = null;
-    let crackBuffer = null;
-    let animalBuffer = null;
     const animals = [];
     const villagerVillageKeys = new Set();
     let animalClock = 0;
@@ -1318,8 +930,6 @@
     let worldDirty = false;
     let saveTimer = 0;
     const remotePlayers = new Map();
-    let remotePlayerBuffer = gl.createBuffer();
-    let remoteWhiteTexture = gl.createTexture();
     let applyingRemoteBlock = false;
     const onBlockChange = typeof options.onBlockChange === 'function' ? options.onBlockChange : null;
     const nameTagLayer = document.createElement('div');
@@ -1332,12 +942,6 @@
     if (getComputedStyle(canvasParent).position === 'static') canvasParent.style.position = 'relative';
     canvasParent.appendChild(nameTagLayer);
     canvasParent.appendChild(heldItemOverlay);
-    gl.bindTexture(gl.TEXTURE_2D, remoteWhiteTexture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-
     const chunks = new Map();
     const edits = new Map();
     const keys = new Set();
@@ -1492,57 +1096,44 @@
     let activeRenderCamera = renderCamera;
     let cameraViewMode = 0; // 0 first-person, 1 third-person rear, 2 third-person front
 
-    const program = createProgram(gl);
-    const blockAtlasAssets = createBlockAtlas(gl);
-    const blockAtlas = blockAtlasAssets.texture;
+    const blockAtlasAssets = createBlockAtlas();
     const blockAtlasCanvas = blockAtlasAssets.canvas;
-    // Load Three.js from the local vendor folder. Dynamic import keeps this
-    // classic engine script compatible with file://; the WebGL renderer remains
-    // active automatically if modules are unavailable or the device lacks WebGL2.
+    const animalAtlasCanvas = createAnimalAtlas();
     let threeRenderer = null;
     let threeRendererActive = false;
     let threeRendererDisposed = false;
-    if (isWebGL2) {
-      import('./three/three.module.js').then(THREE => {
-        if (threeRendererDisposed) return;
-        try {
-          threeRenderer = createThreeRenderer(THREE, { canvas, context: gl, atlasCanvas: blockAtlasCanvas, textureFilter, ...shaderEffectsState });
-          for (const chunk of chunks.values()) {
-            if (chunk.vertexCount || chunk.waterVertexCount) {
-              chunk.meshBuild = null;
-              chunk.needsMesh = true;
-              chunk.threeSynced = false;
-            }
-          }
-          applyBlockTextureFilter(textureFilter);
-        } catch (error) {
-          console.warn('[PicoCraft] Three.js renderer unavailable; using built-in WebGL renderer.', error);
-          threeRenderer = null;
-          threeRendererActive = false;
-        }
-      }).catch(error => console.warn('[PicoCraft] Three.js module did not load; using built-in WebGL renderer.', error));
-    }
-    function applyBlockTextureFilter(nextFilter) {
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      if (isWebGL2 && nextFilter === 'enhanced') {
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        if (anisotropyExtension) {
-          gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, maxAnisotropy));
-        }
-      } else {
-        if (isWebGL2) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
-        const filter = nextFilter === 'smooth' ? gl.LINEAR : gl.NEAREST;
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-        if (anisotropyExtension) gl.texParameterf(gl.TEXTURE_2D, anisotropyExtension.TEXTURE_MAX_ANISOTROPY_EXT, 1);
+    const rendererReady = import('./renderer-webgpu.js').then(module =>
+      module.createPicoCraftWebGPURenderer({
+        canvas,
+        atlasCanvas: blockAtlasCanvas,
+        animalAtlasCanvas,
+        textureFilter,
+        ...shaderEffectsState
+      })
+    ).then(renderer => {
+      if (threeRendererDisposed) {
+        renderer.dispose();
+        return false;
       }
-      gl.bindTexture(gl.TEXTURE_2D, null);
+      threeRenderer = renderer;
+      threeRendererActive = true;
+      threeRenderer.setTextureFilter(textureFilter);
+      for (const chunk of chunks.values()) {
+        chunk.meshBuild = null;
+        chunk.needsMesh = true;
+        chunk.threeSynced = false;
+      }
+      prepareVisibleChunks();
+      return true;
+    }).catch(error => {
+      threeRendererActive = false;
+      try { console.error('[PicoCraft] Strict WebGPU initialization failed:', error); } catch (_) {}
+      throw error;
+    });
+
+    function applyBlockTextureFilter(nextFilter) {
       if (threeRenderer) threeRenderer.setTextureFilter(nextFilter);
     }
-    applyBlockTextureFilter(textureFilter);
     const itemIconCache = new Map();
     function itemIconURL(id) {
       if (!id || !BLOCKS[id]) return '';
@@ -1563,37 +1154,7 @@
       const name = escapeHTML(BLOCKS[id].name);
       return `<span class="pc-item-icon ${sizeClass || ''}" title="${name}" aria-label="${name}" style="background-image:url('${itemIconURL(id)}')"></span>`;
     }
-    const spriteProgram = createAnimalSpriteProgram(gl);
-    const animalAtlas = createAnimalAtlas(gl);
-    const spriteBuffer = gl.createBuffer();
-    crackBuffer = gl.createBuffer();
-    animalBuffer = gl.createBuffer();
-    const attribPosition = gl.getAttribLocation(program, 'aPosition');
-    const attribColor = gl.getAttribLocation(program, 'aColor');
-    const attribUV = gl.getAttribLocation(program, 'aUV');
-    const uniformMVP = gl.getUniformLocation(program, 'uMVP');
-    const uniformBlockAtlas = gl.getUniformLocation(program, 'uBlockAtlas');
-    const uniformSkyLight = gl.getUniformLocation(program, 'uSkyLight');
-    const uniformColorSaturation = gl.getUniformLocation(program, 'uColorSaturation');
-    const uniformExposure = gl.getUniformLocation(program, 'uExposure');
-    const uniformMaterialAlpha = gl.getUniformLocation(program, 'uMaterialAlpha');
-    const uniformCameraPosition = gl.getUniformLocation(program, 'uCameraPosition');
-    const uniformFogColor = gl.getUniformLocation(program, 'uFogColor');
-    const uniformFogRange = gl.getUniformLocation(program, 'uFogRange');
-    const spritePositionLocation = gl.getAttribLocation(spriteProgram, 'aSpritePosition');
-    const spriteUVLocation = gl.getAttribLocation(spriteProgram, 'aSpriteUV');
-    const spriteMVPLocation = gl.getUniformLocation(spriteProgram, 'uSpriteMVP');
-    const spriteAtlasLocation = gl.getUniformLocation(spriteProgram, 'uAnimalAtlas');
-    const spriteCameraLocation = gl.getUniformLocation(spriteProgram, 'uSpriteCameraPosition');
-    const spriteFogColorLocation = gl.getUniformLocation(spriteProgram, 'uSpriteFogColor');
-    const spriteSaturationLocation = gl.getUniformLocation(spriteProgram, 'uSpriteSaturation');
-    const spriteExposureLocation = gl.getUniformLocation(spriteProgram, 'uSpriteExposure');
-    const spriteFogRangeLocation = gl.getUniformLocation(spriteProgram, 'uSpriteFogRange');
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
-    gl.disable(gl.CULL_FACE);
-
-    let uiRoot = null;
+    let uiRoot = null;    let uiRoot = null;
     let debugOverlayElement = null;
     let diagnosticsVisible = false;
     let lastDebugRefresh = 0;
@@ -2360,6 +1921,7 @@
     const MESH_Y_LAYERS_PER_FRAME = 10;
 
     function rebuildChunkMesh(chunk) {
+      if (!threeRendererActive || !threeRenderer) return false;
       if (!chunk.meshBuild) {
         chunk.meshBuild = {
           positions: [], colors: [], uvs: [],
@@ -2506,39 +2068,10 @@
         return false;
       }
 
-      if (threeRenderer) {
-        threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
-        chunk.threeSynced = true;
-        chunk.vertexCount = positions.length / 3;
-        chunk.waterVertexCount = waterPositions.length / 3;
-        if (threeRendererActive) {
-          chunk.meshBuild = null;
-          chunk.needsMesh = false;
-          return true;
-        }
-      }
-
-      if (!chunk.buffer) chunk.buffer = gl.createBuffer();
-      const data = new Float32Array(positions.length + colors.length + uvs.length);
-      data.set(positions, 0);
-      data.set(colors, positions.length);
-      data.set(uvs, positions.length + colors.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, chunk.buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      threeRenderer.syncChunkMesh(chunk, positions, colors, uvs, waterPositions, waterColors, waterUVs);
+      chunk.threeSynced = true;
       chunk.vertexCount = positions.length / 3;
-      chunk.colorOffset = positions.length * Float32Array.BYTES_PER_ELEMENT;
-      chunk.uvOffset = (positions.length + colors.length) * Float32Array.BYTES_PER_ELEMENT;
-
-      if (!chunk.waterBuffer) chunk.waterBuffer = gl.createBuffer();
-      const waterData = new Float32Array(waterPositions.length + waterColors.length + waterUVs.length);
-      waterData.set(waterPositions, 0);
-      waterData.set(waterColors, waterPositions.length);
-      waterData.set(waterUVs, waterPositions.length + waterColors.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, chunk.waterBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, waterData, gl.STATIC_DRAW);
       chunk.waterVertexCount = waterPositions.length / 3;
-      chunk.waterColorOffset = waterPositions.length * Float32Array.BYTES_PER_ELEMENT;
-      chunk.waterUvOffset = (waterPositions.length + waterColors.length) * Float32Array.BYTES_PER_ELEMENT;
       chunk.meshBuild = null;
       chunk.needsMesh = false;
       return true;
@@ -2580,8 +2113,6 @@
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
-            if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
-            if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
             if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
           }
@@ -4900,7 +4431,11 @@
     }
 
     function renderRemotePlayers() {
-      if (!remotePlayers.size && !itemDrops.length) { nameTagLayer.style.display='none'; return; }
+      if (!remotePlayers.size && !itemDrops.length) {
+        nameTagLayer.style.display='none';
+        if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', [], [], []);
+        return;
+      }
       nameTagLayer.style.display=remotePlayers.size ? 'block' : 'none';
       const positions=[], colors=[], uvs=[];
       for (const d of itemDrops) { const b=BLOCKS[d.id]; const c=b && b.color ? b.color : [.85,.78,.45]; const bob=Math.sin(performance.now()*.006 + d.age*3)*.045; appendRemoteBox([d.x,d.y+bob,d.z,.24,.24,.24, d.age*1.3],c,positions,colors,uvs); }
@@ -4940,24 +4475,14 @@
           entry.tag.style.left=sx+'px'; entry.tag.style.top=sy+'px';
         } else entry.tag.style.display='none';
       }
-      if (!positions.length) return;
-      gl.useProgram(program);
-      gl.uniformMatrix4fv(uniformMVP,false,currentMVP);
-      gl.bindBuffer(gl.ARRAY_BUFFER,remotePlayerBuffer);
-      const data=new Float32Array(positions.length+colors.length+uvs.length);
-      data.set(positions,0); data.set(colors,positions.length); data.set(uvs,positions.length+colors.length);
-      gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(attribPosition); gl.enableVertexAttribArray(attribColor); gl.enableVertexAttribArray(attribUV);
-      gl.vertexAttribPointer(attribPosition,3,gl.FLOAT,false,0,0);
-      gl.vertexAttribPointer(attribColor,3,gl.FLOAT,false,0,positions.length*4);
-      gl.vertexAttribPointer(attribUV,2,gl.FLOAT,false,0,(positions.length+colors.length)*4);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,remoteWhiteTexture); gl.uniform1i(uniformBlockAtlas,0);
-      gl.drawArrays(gl.TRIANGLES,0,positions.length/3);
-      gl.bindTexture(gl.TEXTURE_2D,blockAtlas);
+      if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', positions, colors, uvs);
     }
 
     function renderLocalAvatar() {
-      if (cameraViewMode === 0) return;
+      if (cameraViewMode === 0) {
+        if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', [], [], []);
+        return;
+      }
       const positions = [], colors = [], uvs = [];
       const now = performance.now() * 0.006;
       const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') || keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
@@ -4973,24 +4498,7 @@
       appendRemoteBox([player.x + .17*Math.cos(yaw), player.y + .28 - stride, player.z - .17*Math.sin(yaw), .23, .70, .29, yaw], pants, positions, colors, uvs);
       appendRemoteBox([player.x - .40*Math.cos(yaw), player.y + .99 + stride, player.z + .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
       appendRemoteBox([player.x + .40*Math.cos(yaw), player.y + .99 - stride, player.z - .40*Math.sin(yaw), .22, .62, .25, yaw], shirt, positions, colors, uvs);
-      const data = new Float32Array(positions.length + colors.length + uvs.length);
-      data.set(positions, 0); data.set(colors, positions.length); data.set(uvs, positions.length + colors.length);
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, remotePlayerBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
-      gl.enableVertexAttribArray(attribUV);
-      gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, positions.length * 4);
-      gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, (positions.length + colors.length) * 4);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, remoteWhiteTexture);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
-      gl.drawArrays(gl.TRIANGLES, 0, positions.length / 3);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.useProgram(program);
+      if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', positions, colors, uvs);
     }
 
     function renderLocalHeldItem() {
@@ -5072,7 +4580,10 @@
     }
 
     function renderAnimals(viewYaw) {
-      if (!animals.length) return;
+      if (!animals.length) {
+        if (threeRenderer) threeRenderer.setAnimalLayer([], []);
+        return;
+      }
 
       const positions = [];
       const uvs = [];
@@ -5105,38 +4616,7 @@
         );
       }
 
-      const data = new Float32Array(positions.length + uvs.length);
-      data.set(positions, 0);
-      data.set(uvs, positions.length);
-
-      gl.useProgram(spriteProgram);
-      gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-
-      gl.enableVertexAttribArray(spritePositionLocation);
-      gl.enableVertexAttribArray(spriteUVLocation);
-      gl.vertexAttribPointer(spritePositionLocation, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(spriteUVLocation, 2, gl.FLOAT, false, 0, positions.length * 4);
-      gl.uniformMatrix4fv(spriteMVPLocation, false, currentMVP);
-      gl.uniform3f(spriteCameraLocation, activeRenderCamera.x, activeRenderCamera.y, activeRenderCamera.z);
-      gl.uniform3f(spriteFogColorLocation, activeFogColor[0], activeFogColor[1], activeFogColor[2]);
-      gl.uniform1f(spriteSaturationLocation, colorProfile === 'muted' ? 0.78 : colorProfile === 'vibrant' ? 1.12 : 0.94);
-      gl.uniform1f(spriteExposureLocation, brightnessMode === 'darker' ? 0.88 : brightnessMode === 'balanced' ? 1.04 : 0.96 + (0.10 + clamp((Math.sin(worldTime * Math.PI * 2) + 0.10) / 0.72, 0, 1) * 0.78) * 0.04);
-      gl.uniform2f(spriteFogRangeLocation, activeFogStart, activeFogEnd);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, animalAtlas);
-      gl.uniform1i(spriteAtlasLocation, 0);
-
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.drawArrays(gl.TRIANGLES, 0, positions.length / 3);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-
-      gl.useProgram(program);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
+      if (threeRenderer) threeRenderer.setAnimalLayer(positions, uvs);
     }
 
     const CRACK_PATHS = [
@@ -5151,7 +4631,10 @@
     ];
 
     function renderBreakingCracks() {
-      if (!breakTarget || !breakHeld || breakProgress <= 0) return;
+      if (!breakTarget || !breakHeld || breakProgress <= 0) {
+        if (threeRenderer) threeRenderer.setLineLayer('breakingCracks', []);
+        return;
+      }
       const hit = breakTarget;
       const normal = [hit.nx, hit.ny, hit.nz];
       const paths = CRACK_PATHS;
@@ -5177,22 +4660,7 @@
           }
         }
       }
-      const colors = [];
-      for (let i = 0; i < positions.length / 3; i++) colors.push(0.08, 0.08, 0.08);
-      const data = new Float32Array(positions.length + colors.length);
-      data.set(positions, 0); data.set(colors, positions.length);
-      gl.bindBuffer(gl.ARRAY_BUFFER, crackBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-      gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-      gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, positions.length * 4);
-      gl.disableVertexAttribArray(attribUV);
-      gl.vertexAttrib2f(attribUV, 0.5, 0.5);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      gl.lineWidth(2);
-      gl.drawArrays(gl.LINES, 0, positions.length / 3);
-      gl.lineWidth(1);
+      if (threeRenderer) threeRenderer.setLineLayer('breakingCracks', positions);
     }
 
     function respawn() {
@@ -5374,40 +4842,6 @@
       prepareVisibleChunks();
     }
 
-    function pollGpuTimer() {
-      if (!gpuTimerExtension || !pendingGpuQuery) return;
-      try {
-        if (gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT_AVAILABLE)) {
-          const disjoint = gl.getParameter(gpuTimerExtension.GPU_DISJOINT_EXT);
-          if (!disjoint) gpuTimeMs = gl.getQueryParameter(pendingGpuQuery, gl.QUERY_RESULT) / 1000000;
-          gl.deleteQuery(pendingGpuQuery);
-          pendingGpuQuery = null;
-        }
-      } catch (_) {
-        try { gl.deleteQuery(pendingGpuQuery); } catch (_) {}
-        pendingGpuQuery = null;
-      }
-    }
-
-    function beginGpuTimer() {
-      if (!gpuTimerExtension || pendingGpuQuery || frameCounter % 30 !== 0 || !gl.createQuery) return false;
-      try {
-        pendingGpuQuery = gl.createQuery();
-        gl.beginQuery(gpuTimerExtension.TIME_ELAPSED_EXT, pendingGpuQuery);
-        return true;
-      } catch (_) {
-        if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} }
-        pendingGpuQuery = null;
-        return false;
-      }
-    }
-
-    function endGpuTimer(active) {
-      if (!active || !gpuTimerExtension) return;
-      try { gl.endQuery(gpuTimerExtension.TIME_ELAPSED_EXT); }
-      catch (_) { if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} } pendingGpuQuery = null; }
-    }
-
     function calculateFogRange() {
       const distance = renderDistance * CHUNK_SIZE;
       if (fogMode === 'off') return [100000, 100001];
@@ -5417,6 +4851,7 @@
     }
 
     function render() {
+      if (!threeRendererActive || !threeRenderer) return;
       const width = Math.max(1, canvas.clientWidth || canvas.width || 1);
       const height = Math.max(1, canvas.clientHeight || canvas.height || 1);
       const dpr = Math.min(Math.min(global.devicePixelRatio || 1, 1.6) * renderScale, 1.8);
@@ -5426,27 +4861,24 @@
         canvas.width = pixelWidth;
         canvas.height = pixelHeight;
       }
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      pollGpuTimer();
-      const gpuTimerActive = beginGpuTimer();
-
       const sunHeight = Math.sin(worldTime * Math.PI * 2);
       const daylight = 0.12 + clamp((sunHeight + 0.10) / 0.72, 0, 1) * 0.78;
       const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
       const skyNight = [0.026, 0.038, 0.066];
       const skyDay = [0.34, 0.52, 0.66];
       const skyDawn = [0.58, 0.34, 0.27];
-      const skyMix = skyNight.map((v, i) => v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26);
-      gl.clearColor(skyMix[0], skyMix[1], skyMix[2], 1);
+      const skyMix = skyNight.map((v, i) =>
+        v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
+      );
       activeFogColor = skyMix;
       const fogRange = calculateFogRange();
       activeFogStart = fogRange[0];
       activeFogEnd = fogRange[1];
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
       const direction = getDirection();
       if (cameraViewMode === 0) {
-        renderCamera.x = camera.x; renderCamera.y = camera.y; renderCamera.z = camera.z;
+        renderCamera.x = camera.x;
+        renderCamera.y = camera.y;
+        renderCamera.z = camera.z;
       } else {
         const target = { x: player.x, y: player.y + 1.30, z: player.z };
         const distance = 4.4;
@@ -5463,7 +4895,10 @@
           const sy = target.y + (desired.y - target.y) * t;
           const sz = target.z + (desired.z - target.z) * t;
           const block = getLoadedBlock(Math.floor(sx), Math.floor(sy), Math.floor(sz));
-          if (block && BLOCKS[block] && BLOCKS[block].solid) { safeT = Math.max(0.18, t - 0.10); break; }
+          if (block && BLOCKS[block] && BLOCKS[block].solid) {
+            safeT = Math.max(0.18, t - 0.10);
+            break;
+          }
         }
         renderCamera.x = target.x + (desired.x - target.x) * safeT;
         renderCamera.y = target.y + (desired.y - target.y) * safeT;
@@ -5475,123 +4910,24 @@
         : cameraViewMode === 2
           ? [player.x, player.y + 1.28, player.z]
           : [camera.x + direction[0], camera.y + direction[1], camera.z + direction[2]];
-      const view = mat4LookAt(
-        [renderCamera.x, renderCamera.y, renderCamera.z],
-        targetPoint,
-        [0, 1, 0]
-      );
+      const view = mat4LookAt([renderCamera.x, renderCamera.y, renderCamera.z], targetPoint, [0, 1, 0]);
       const projection = mat4Perspective(fieldOfView * Math.PI / 180, canvas.width / canvas.height, 0.08, 190);
-      const mvp = mat4Multiply(projection, view);
-      currentMVP = mvp;
+      currentMVP = mat4Multiply(projection, view);
 
-      if (threeRenderer && !threeRendererActive) {
-        let pendingChunkUploads = false;
-        const handoverCX = floorDiv(Math.floor(player.x), CHUNK_SIZE);
-        const handoverCZ = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-        for (const chunk of chunks.values()) {
-          const dx = chunk.cx - handoverCX, dz = chunk.cz - handoverCZ;
-          const inActiveView = dx * dx + dz * dz <= renderDistance * renderDistance + 2;
-          if (inActiveView && (chunk.vertexCount || chunk.waterVertexCount) && !chunk.threeSynced) {
-            pendingChunkUploads = true;
-            break;
-          }
-        }
-        if (!pendingChunkUploads) {
-          threeRendererActive = true;
-          for (const chunk of chunks.values()) {
-            if (chunk.buffer) { gl.deleteBuffer(chunk.buffer); chunk.buffer = null; }
-            if (chunk.waterBuffer) { gl.deleteBuffer(chunk.waterBuffer); chunk.waterBuffer = null; }
-          }
-        }
-      }
-      if (threeRendererActive && threeRenderer) {
-        threeRenderer.renderFrame({
-          width: canvas.width, height: canvas.height, fov: fieldOfView,
-          camPos: renderCamera, targetPos: targetPoint, playerPos: player,
-          skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
-          fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
-          colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
-          renderDistance, chunkSize: CHUNK_SIZE,
-          breakTarget: breakHeld ? breakTarget : null
-        });
-      }
-
-      gl.useProgram(program);
-      gl.uniformMatrix4fv(uniformMVP, false, mvp);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, blockAtlas);
-      gl.uniform1i(uniformBlockAtlas, 0);
-      const brightnessScale = brightnessMode === 'darker' ? 0.88 : brightnessMode === 'balanced' ? 1.04 : 0.96 + daylight * 0.04;
-      const saturationScale = colorProfile === 'muted' ? 0.78 : colorProfile === 'vibrant' ? 1.12 : 0.94;
-      gl.uniform3f(uniformSkyLight, (0.25 + daylight * 0.62) * brightnessScale, (0.27 + daylight * 0.60) * brightnessScale, (0.34 + daylight * 0.54) * brightnessScale);
-      gl.uniform1f(uniformColorSaturation, saturationScale);
-      gl.uniform1f(uniformExposure, brightnessScale);
-      gl.uniform3f(uniformCameraPosition, renderCamera.x, renderCamera.y, renderCamera.z);
-      gl.uniform3f(uniformFogColor, activeFogColor[0], activeFogColor[1], activeFogColor[2]);
-      gl.uniform2f(uniformFogRange, activeFogStart, activeFogEnd);
-      gl.enableVertexAttribArray(attribPosition);
-      gl.enableVertexAttribArray(attribColor);
-      gl.enableVertexAttribArray(attribUV);
-
-      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
-      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-      const visible = [];
-      for (const chunk of chunks.values()) {
-        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
-        if (dx * dx + dz * dz <= renderDistance * renderDistance + 2 &&
-            ((threeRendererActive && (chunk.vertexCount || chunk.waterVertexCount)) ||
-             (chunk.buffer && chunk.vertexCount) || (chunk.waterBuffer && chunk.waterVertexCount))) visible.push(chunk);
-      }
-      visible.sort((a, b) => {
-        const da = (a.cx - pcx) ** 2 + (a.cz - pcz) ** 2;
-        const db = (b.cx - pcx) ** 2 + (b.cz - pcz) ** 2;
-        return da - db;
-      });
-      if (!threeRendererActive) {
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
-      gl.disable(gl.BLEND);
-      for (const chunk of visible) {
-        if (!chunk.vertexCount) continue;
-        gl.bindBuffer(gl.ARRAY_BUFFER, chunk.buffer);
-        gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-        gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, chunk.colorOffset);
-        gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, chunk.uvOffset);
-        gl.drawArrays(gl.TRIANGLES, 0, chunk.vertexCount);
-      }
-
-      // Draw transparent liquid after terrain so it reads as water instead of
-      // an opaque blue cube; the small alpha and depth-test preserve shorelines.
-      const waterChunks = visible.filter(chunk => chunk.waterVertexCount > 0)
-        .sort((a, b) => ((b.cx-pcx)**2 + (b.cz-pcz)**2) - ((a.cx-pcx)**2 + (a.cz-pcz)**2));
-      if (waterChunks.length) {
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-        gl.uniform1f(uniformMaterialAlpha, 0.66);
-        for (const chunk of waterChunks) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, chunk.waterBuffer);
-          gl.vertexAttribPointer(attribPosition, 3, gl.FLOAT, false, 0, 0);
-          gl.vertexAttribPointer(attribColor, 3, gl.FLOAT, false, 0, chunk.waterColorOffset);
-          gl.vertexAttribPointer(attribUV, 2, gl.FLOAT, false, 0, chunk.waterUvOffset);
-          gl.drawArrays(gl.TRIANGLES, 0, chunk.waterVertexCount);
-        }
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-      }
-      }
-      // Three.js and the legacy sprite renderer share one WebGL2 context.
-      // Re-establish the raw GL state required by the existing entity passes.
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.uniform1f(uniformMaterialAlpha, 1.0);
       renderLocalAvatar();
       renderRemotePlayers();
       renderAnimals(yaw);
       renderBreakingCracks();
       renderLocalHeldItem();
-      endGpuTimer(gpuTimerActive);
+      threeRenderer.renderFrame({
+        width: canvas.width, height: canvas.height, fov: fieldOfView,
+        camPos: renderCamera, targetPos: targetPoint, playerPos: player,
+        skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
+        fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
+        colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
+        renderDistance, chunkSize: CHUNK_SIZE,
+        breakTarget: breakHeld ? breakTarget : null
+      });
     }
 
     function reportEngineError(stage, error) {
@@ -5683,7 +5019,7 @@
         'Mesh rebuilds: ' + pendingMeshes,
         'Water queue: ' + waterFrontier.size + '/' + MAX_WATER_FRONTIER + '   Scan: ' + scanProgress,
         'Entities: animals ' + animals.length + ' · remote ' + remotePlayers.size + ' · drops ' + itemDrops.length,
-        'Renderer: ' + (threeRendererActive ? 'Three.js WebGL2' : renderingBackend),
+        'Renderer: ' + renderingBackend,
         'Errors: ' + engineErrorCount + (lastEngineError ? '   Last: ' + lastEngineError.stage + ' — ' + lastEngineError.message : '')
       ];
       debugOverlayElement.querySelector('#pc-debug-data').textContent = lines.join('\n');
@@ -6168,8 +5504,8 @@
       return true;
     }
 
-    // Expose a promise so the menu can wait for the saved world to load if needed.
-    const ready = load().then(found => {
+    // The game is playable only after both local world data and WebGPU are ready.
+    const worldReady = load().then(found => {
       if (!found) {
         player.y = voidWorld ? 20 : heightAt(0, 0) + 2;
         camera.y = player.y + 1.62;
@@ -6189,12 +5525,13 @@
       else animals.length = 0;
       return true;
     });
+    const ready = Promise.all([worldReady, rendererReady]).then(() => true);
 
     function getState() {
       return {
         version: VERSION,
         ready: true,
-        renderingBackend: threeRendererActive ? 'Three.js WebGL2' : renderingBackend,
+        renderingBackend,
         worldTime,
         mode,
         paused,
@@ -6222,18 +5559,12 @@
       save().catch(() => {});
       if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
       eventHandlers.forEach(remove => { try { remove(); } catch (_) {} });
-      for (const chunk of chunks.values()) {
-        if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
-        if (chunk.buffer) gl.deleteBuffer(chunk.buffer);
-        if (chunk.waterBuffer) gl.deleteBuffer(chunk.waterBuffer);
+      threeRendererDisposed = true;
+      if (threeRenderer) {
+        try { threeRenderer.dispose(); } catch (_) {}
+        threeRenderer = null;
       }
       chunks.clear();
-      if (crackBuffer) gl.deleteBuffer(crackBuffer);
-      if (animalBuffer) gl.deleteBuffer(animalBuffer);
-      if (spriteBuffer) gl.deleteBuffer(spriteBuffer);
-      if (remotePlayerBuffer) gl.deleteBuffer(remotePlayerBuffer);
-      if (remoteWhiteTexture) gl.deleteTexture(remoteWhiteTexture);
-      if (pendingGpuQuery) { try { gl.deleteQuery(pendingGpuQuery); } catch (_) {} pendingGpuQuery = null; }
       nameTagLayer.remove();
       heldItemOverlay.remove();
       itemDrops.length = 0;
@@ -6277,8 +5608,8 @@
       applyRemoteBlock,
       getStats: () => ({
         fps, health, hunger, mode,
-        renderingBackend: threeRendererActive ? 'Three.js WebGL2' : renderingBackend,
-        renderer: threeRendererActive ? 'Three.js r187' : renderingBackend, worldTime,
+        renderingBackend,
+        renderer: 'Three.js r187 WebGPU', worldTime,
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
@@ -6413,24 +5744,20 @@
   }
 
   function inspectGraphicsSupport() {
-    const probe = document.createElement('canvas');
-    let gl = null;
-    try { gl = probe.getContext('webgl2', { powerPreference: 'low-power' }); } catch (_) {}
-    if (!gl) return { webgl2: false, extensions: [], anisotropy: false, maxAnisotropy: 1, gpuTimerQueries: false, floatColorTargets: false };
-    const extensionNames = gl.getSupportedExtensions ? (gl.getSupportedExtensions() || []) : [];
-    const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
-    let maxAniso = 1;
-    if (anisotropy) { try { maxAniso = Number(gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) || 1; } catch (_) {} }
-    const result = {
-      webgl2: true,
-      extensions: ['EXT_texture_filter_anisotropic', 'EXT_color_buffer_float', 'EXT_disjoint_timer_query_webgl2'].filter(name => extensionNames.includes(name)),
-      anisotropy: !!anisotropy,
-      maxAnisotropy: Math.max(1, maxAniso),
-      gpuTimerQueries: !!gl.getExtension('EXT_disjoint_timer_query_webgl2'),
-      floatColorTargets: !!gl.getExtension('EXT_color_buffer_float')
+    const secureContext = typeof global.isSecureContext === 'boolean' ? global.isSecureContext : false;
+    const webgpu = !!(global.navigator && global.navigator.gpu);
+    return {
+      secureContext,
+      webgpu,
+      renderer: 'Three.js r187 WebGPU',
+      noFallback: true,
+      ready: secureContext && webgpu,
+      message: !secureContext
+        ? 'Trusted HTTPS is required for WebGPU on this device.'
+        : !webgpu
+          ? 'This browser or GPU does not expose WebGPU.'
+          : 'WebGPU is available; renderer initialization will verify the backend.'
     };
-    try { const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext(); } catch (_) {}
-    return result;
   }
 
   global.PicoCraft = {
