@@ -242,6 +242,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     // Each voxel face has independent vertices, so computed normals stay flat.
     if (solidGeometry) solidGeometry.computeVertexNormals();
     const waterGeometry = makeGeometry(waterPositions, waterColors, waterUVs);
+    // Phong water needs valid face normals for specular sunlight reflections.
+    if (waterGeometry) waterGeometry.computeVertexNormals();
     if (!solidGeometry && !waterGeometry) return;
     const entry = { solid: null, water: null };
     if (solidGeometry) {
