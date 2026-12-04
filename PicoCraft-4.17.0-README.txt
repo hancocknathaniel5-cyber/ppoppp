@@ -1,0 +1,21 @@
+PicoCraft 4.17.0 — Natural Landforms
+
+WORLD GENERATION
+- Ocean basins are selected from a broad, low-frequency world field rather than isolated low terrain columns.
+- Ocean columns must have neighbouring basin support, so tiny disconnected water divots are treated as land.
+- Ocean floors are shaped to approximately Y -24 through Y -47, creating genuinely deep oceans below the Y 13 surface.
+- Coherent archipelago noise raises island groups above the ocean floor. Island edges are classified as beaches when they are close to generated water.
+- Beaches extend across a short two-block shoreline band and use the adjacent water level for a consistent coast.
+- Rivers use wider, slowly varying channels with sloped banks and carved beds. Their water remains at the river waterline while the channel floor sits several blocks below it.
+- Ordinary dry terrain columns are kept above Y 13, preventing isolated low-noise depressions from looking like accidental water holes.
+- Lakes and mangrove wetlands retain their own water levels and are shaped separately from oceans and rivers.
+
+COMPATIBILITY
+- Terrain remains deterministic from the world seed and world coordinates.
+- Chunk generation remains seamless because all landform fields use world-space coordinates.
+- Existing renderer, WebGPU backend, meshes, lighting, controls, inventory and player systems are unchanged.
+- Create a new world to see the full landform changes. Existing saved edits remain, while unmodified terrain is regenerated from the current engine.
+
+TESTING
+- Added source-level regression checks for ocean connectivity, island lifting, ocean depth, river width/depth and beach width.
+- Live visual generation and gameplay should still be checked in the browser with several different world seeds.
