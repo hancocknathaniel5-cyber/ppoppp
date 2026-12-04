@@ -661,7 +661,7 @@
     }
 
     // 8-pixel extruded gutters keep neighbouring block tiles from bleeding into
-    // one another when WebGL2 mipmaps and anisotropic filtering are enabled.
+    // one another when atlas filtering is applied by the WebGPU sampler.
     const canvas = document.createElement('canvas');
     canvas.width = cols * slot;       // 256 (power of two)
     canvas.height = 32 * slot;        // 1024 (power of two)
@@ -1154,7 +1154,7 @@
       const name = escapeHTML(BLOCKS[id].name);
       return `<span class="pc-item-icon ${sizeClass || ''}" title="${name}" aria-label="${name}" style="background-image:url('${itemIconURL(id)}')"></span>`;
     }
-    let uiRoot = null;    let uiRoot = null;
+    let uiRoot = null;
     let debugOverlayElement = null;
     let diagnosticsVisible = false;
     let lastDebugRefresh = 0;
@@ -5568,19 +5568,10 @@
       nameTagLayer.remove();
       heldItemOverlay.remove();
       itemDrops.length = 0;
-      if (animalAtlas) gl.deleteTexture(animalAtlas);
-      if (blockAtlas) gl.deleteTexture(blockAtlas);
-      if (spriteProgram) gl.deleteProgram(spriteProgram);
       if (audioContext && audioContext.state !== 'closed') audioContext.close().catch(() => {});
       if (uiRoot && uiRoot.parentNode) uiRoot.parentNode.removeChild(uiRoot);
       const defaultStyle = document.getElementById('pc-engine-default-style');
       if (defaultStyle) defaultStyle.remove();
-      threeRendererDisposed = true;
-      if (threeRenderer) {
-        try { threeRenderer.dispose(); } catch (_) {}
-        threeRenderer = null;
-      }
-      if (program) gl.deleteProgram(program);
     }
 
     addUI();
