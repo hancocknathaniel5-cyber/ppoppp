@@ -147,6 +147,19 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   scene.add(sunLight);
   scene.add(sunLight.target);
 
+  // A fixed pool of nearby point lights gives torches, lanterns and bright
+  // utility blocks real local illumination. The strict cap avoids unbounded
+  // light/shader cost on phones and integrated GPUs; point lights cast no shadows.
+  const MAX_LOCAL_LIGHTS = 8;
+  const localLightPool = [];
+  for (let i = 0; i < MAX_LOCAL_LIGHTS; i++) {
+    const light = new THREE.PointLight(0xffb45c, 0, 12, 2);
+    light.castShadow = false;
+    light.visible = false;
+    scene.add(light);
+    localLightPool.push(light);
+  }
+
   // A small emissive-looking disc gives the daylight source a visible position
   // in the sky. The directional light remains the source of terrain lighting.
   const sunOrb = new THREE.Mesh(
@@ -419,10 +432,32 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     sunOrb.visible = sunHeight > 0.005;
     const brightnessScale = frame.brightnessMode === 'darker' ? 0.78 :
       frame.brightnessMode === 'balanced' ? 0.94 : 1;
-    // Stronger direct sunlight plus a broad sky fill prevents muddy mid-day terrain.
-    sunLight.intensity = (0.015 + daylight * 2.45) * brightnessScale;
-    // A stronger sky contribution lifts shadowed terrain without washing out textures.
-    skyFill.intensity = (0.62 + daylight * 1.05) * brightnessScale;
+    // Daylight remains broad and bright, but the night baseline is intentionally
+    // lower so torches create a visible pool of warm light in caves and at night.
+    const daylightFactor = Math.pow(daylight, 1.35);
+    sunLight.intensity = (0.008 + daylightFactor * 2.60) * brightnessScale;
+    skyFill.intensity = (0.18 + Math.pow(daylight, 0.82) * 0.92) * brightnessScale;
+
+    const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];
+    for (let i = 0; i < localLightPool.length; i++) {
+      const light = localLightPool[i];
+      const source = activeLights[i];
+      if (!source) {
+        light.visible = false;
+        light.intensity = 0;
+        continue;
+      }
+      light.visible = true;
+      light.position.set(source.x, source.y, source.z);
+      light.color.setHex(Number(source.color) || 0xffb45c);
+      light.distance = Math.max(4, Number(source.range) || 10);
+      light.decay = 2;
+      const isFlame = source.id === 12 || source.id === 102 || source.id === 114;
+      const flicker = isFlame
+        ? 0.96 + Math.sin(time * 17 + source.x * 2.3 + source.z * 1.7) * 0.035
+        : 1;
+      light.intensity = Math.max(0, Number(source.intensity) || 24) * flicker;
+    }
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
@@ -448,6 +483,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     solidMaterial.dispose();
     sunOrb.geometry.dispose();
     sunOrb.material.dispose();
+    for (const light of localLightPool) {
+      scene.remove(light);
+      light.visible = false;
+    }
     waterMaterial.dispose();
     actorMaterial.dispose();
     animalMaterial.dispose();
