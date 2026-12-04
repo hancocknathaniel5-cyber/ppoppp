@@ -869,9 +869,9 @@
     let shaderEffectsState = {
       waterWaves: options.waterWaves !== false,
       waterShimmer: options.waterShimmer !== false,
-      colorGrading: options.colorGrading !== false,
-      warmLighting: options.warmLighting !== false,
-      terrainDither: options.terrainDither !== false,
+      colorGrading: options.colorGrading === true,
+      warmLighting: options.warmLighting === true,
+      terrainDither: options.terrainDither === true,
       waterTint: options.waterTint !== false
     };
     let activeFogStart = 0;
