@@ -1108,7 +1108,12 @@
         atlasCanvas: blockAtlasCanvas,
         animalAtlasCanvas,
         textureFilter,
-        ...shaderEffectsState
+        ...shaderEffectsState,
+        onDeviceLost: error => {
+          threeRendererActive = false;
+          reportEngineError('webgpu-device-lost', error);
+          showMessage('WebGPU device lost. Reload PicoCraft to continue.');
+        }
       })
     ).then(renderer => {
       if (threeRendererDisposed) {
