@@ -5629,6 +5629,9 @@
       const stride = moving ? Math.sin(now) * .23 : 0;
       const armSwing = moving ? Math.sin(now + Math.PI) * .20 : 0;
       const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
+      const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
+        ? Number(inventory[selectedSlot].id) || 0 : 0;
+      const offHeldId = Number(offhandSlot.id) || 0;
       threeRenderer.setPlayerActorLayer('local', [{
         id:'local', x:player.x, y:player.y, z:player.z, yaw,
         skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
