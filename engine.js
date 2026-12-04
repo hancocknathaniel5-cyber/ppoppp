@@ -1724,12 +1724,14 @@
           const houses = [[villageX-8,villageZ-8],[villageX+8,villageZ-8],[villageX-8,villageZ+8],[villageX+8,villageZ+8]];
           for (let hi = 0; hi < houses.length; hi++) {
             const hx = houses[hi][0], hz = houses[hi][1], floorY = heightAt(hx,hz)+1;
+            const frontDz = hz < villageZ ? 3 : -3;
+            const towardCenterZ = hz < villageZ ? 1 : -1;
             for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
               const edge = Math.abs(dx) === 3 || Math.abs(dz) === 3;
               putLocalGenerated(chunk,hx+dx,floorY,hz+dz,10);
               if (edge) {
                 for (let wy = 1; wy <= 3; wy++) {
-                  const doorGap = dx === 0 && dz === 3 && wy <= 2;
+                  const doorGap = dx === 0 && dz === frontDz && wy <= 2;
                   const windowGap = (Math.abs(dx) === 3 && dz === 0 && wy === 2);
                   if (doorGap) continue;
                   putLocalGenerated(chunk,hx+dx,floorY+wy,hz+dz,windowGap ? 11 : ((Math.abs(dx)===3 && Math.abs(dz)===3) ? 4 : 9));
@@ -1742,10 +1744,15 @@
             putLocalGenerated(chunk,hx,floorY+1,hz-2,17);
             // Every hut gets a real two-block door, warm interior light and a
             // small porch step. The upper cell is a state marker, not a second item.
-            putLocalGenerated(chunk,hx,floorY+1,hz+3,110);
-            putLocalGenerated(chunk,hx,floorY+2,hz+3,131);
+            putLocalGenerated(chunk,hx,floorY+1,hz+frontDz,110);
+            putLocalGenerated(chunk,hx,floorY+2,hz+frontDz,131);
             putLocalGenerated(chunk,hx-2,floorY+1,hz-2,102);
-            putLocalGenerated(chunk,hx,floorY,hz+4,68);
+            putLocalGenerated(chunk,hx,floorY,hz+frontDz+towardCenterZ,68);
+            // Gravel paths run from each front step into the central crossroad.
+            for (let pathStep=0; pathStep<=5; pathStep++) {
+              const pathZ=hz+frontDz+pathStep*towardCenterZ;
+              putLocalGenerated(chunk,hx,heightAt(hx,pathZ)+1,pathZ,68);
+            }
           }
           // A wider cross-shaped village lane links all four homes to a central plaza.
           for (let step = -13; step <= 13; step++) {
@@ -1775,8 +1782,8 @@
               }
               if (villagers[0].job === 0) {
                 for (let fx = -2; fx <= 2; fx++) {
-                  putLocalGenerated(chunk, villageX + fx, villageGround, villageZ + 11, 67);
-                  if (Math.abs(fx) < 2) putLocalGenerated(chunk, villageX + fx, villageGround + 1, villageZ + 11, 94);
+                  putLocalGenerated(chunk, villageX + fx, villageGround, villageZ + 15, 67);
+                  if (Math.abs(fx) < 2) putLocalGenerated(chunk, villageX + fx, villageGround + 1, villageZ + 15, 94);
                 }
               }
             }
