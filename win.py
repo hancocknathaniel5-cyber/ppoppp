@@ -357,8 +357,8 @@ def process_message(pid, data):
                     "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                     "dead": bool(p.get("dead", False)),
                     "selected": max(0, min(8, int(p.get("selected", 0)))),
-                    "held": max(0, min(130, int(p.get("held", 0)))),
-                    "offhand": max(0, min(130, int(p.get("offhand", 0))))
+                    "held": max(0, min(149, int(p.get("held", 0)))),
+                    "offhand": max(0, min(149, int(p.get("offhand", 0))))
                 }
             except (TypeError, ValueError):
                 return
@@ -422,8 +422,8 @@ def process_message(pid, data):
             if now - info.get("last_attack", 0) < 0.38:
                 return
             info["last_attack"] = now
-            weapon = max(0, min(73, int(attacker_state.get("held", 0))))
-            damage = {25:4, 26:5, 27:7, 58:3, 59:4, 60:5}.get(weapon, 1)
+            weapon = max(0, min(149, int(attacker_state.get("held", 0))))
+            damage = {25:4, 26:5, 27:7, 58:3, 59:4, 60:5, 147:9, 148:6}.get(weapon, 1)
             broadcast(room, {"t":"world_hit", "id":pid, "name":safe_name(info.get("name", "Player")), "target":target, "damage":damage})
             return
 
@@ -522,8 +522,8 @@ def process_message(pid, data):
                         "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                         "dead": bool(p.get("dead", False)),
                         "selected": max(0, min(8, int(p.get("selected", 0)))),
-                        "held": max(0, min(130, int(p.get("held", 0)))),
-                        "offhand": max(0, min(130, int(p.get("offhand", 0)))),
+                        "held": max(0, min(149, int(p.get("held", 0)))),
+                        "offhand": max(0, min(149, int(p.get("offhand", 0)))),
                         "team": max(-1, min(1, int(p.get("team", -1))))
                     }
                 }
@@ -557,8 +557,8 @@ def process_message(pid, data):
                     return
                 # Derive damage from the attacker's latest server-relayed held
                 # item, not from client-supplied damage/weapon values.
-                weapon = max(0, min(69, int(attacker_state.get("held", 0))))
-                weapon_damage = {25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5}
+                weapon = max(0, min(149, int(attacker_state.get("held", 0))))
+                weapon_damage = {25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5, 147: 9, 148: 6}
                 damage = weapon_damage.get(weapon, 1)
                 dx = float(attacker_state["x"]) - float(target_state["x"])
                 dy = float(attacker_state["y"]) - float(target_state["y"])
