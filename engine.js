@@ -1380,7 +1380,7 @@
         const path = relativePath.replace(/\\/g, '/').replace(/^\.\//, '');
         const file = byPath.get(path) || byPath.get(path.split('/').pop());
         const encodedPNG = /\.png\.b64$/i.test(file && file.name || '');
-        if (!file || file.size > 2 * 1024 * 1024 || (!encodedPNG && !/^image\/(png|webp)$/i.test(file.type) && !/\.(png|webp)$/i.test(file.name))) continue;
+        if (!file || file.size > 2 * 1024 * 1024 || (!encodedPNG && !/^image\/(png|webp|svg\+xml)$/i.test(file.type) && !/\.(png|webp|svg)$/i.test(file.name))) continue;
         let bitmap;
         if (encodedPNG) {
           const binary = atob((await file.text()).trim());
