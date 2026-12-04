@@ -55,7 +55,9 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_chunk_work_adapts_to_recent_frame_time(self):
         self.assertIn("let chunkWorkScale = 1;", ENGINE)
         self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
-        self.assertIn("let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;", ENGINE)
+        self.assertIn("let generationBudget = 1;", ENGINE)
+        self.assertIn("Pausing all", ENGINE)
+        self.assertIn("chunkPrepareTimer >= 0.075", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
         self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 10;", ENGINE)
@@ -156,10 +158,11 @@ class EngineRegressionChecks(unittest.TestCase):
             self.assertIn(f'id="{control}"', page)
 
 
-    def test_placement_uses_press_time_target_without_sync_chunk_generation(self):
+    def test_placement_rechecks_current_target_without_sync_chunk_generation(self):
         self.assertIn("let placeRequestHit = null;", ENGINE)
         self.assertIn("placeRequestHit = raycast(MAX_RAY_DISTANCE);", ENGINE)
-        self.assertIn("placeBlockNow(queuedHit);", ENGINE)
+        self.assertIn("placeBlockNow();", ENGINE)
+        self.assertIn("const hit = raycast(MAX_RAY_DISTANCE);", ENGINE)
         self.assertIn("if (!targetChunk) { showMessage('That area is still loading'); return; }", ENGINE)
         self.assertNotIn("targetChunk = getChunk(", ENGINE)
 
@@ -306,7 +309,9 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_night_ambient_is_lowered_so_local_torches_are_visible(self):
         self.assertIn("const daylightFactor = Math.pow(daylight, 1.35);", RENDERER)
-        self.assertIn("skyFill.intensity = (0.18 + Math.pow(daylight, 0.82) * 0.92) * brightnessScale;", RENDERER)
+        self.assertIn("skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;", RENDERER)
+        self.assertIn("cam.y + sunHeight * 0.22 * sunOrbDistance", RENDERER)
+        self.assertIn("sunOrb.visible = sunHeight > -0.035;", RENDERER)
 
     def test_current_minigame_roster_contains_the_preserved_core_modes(self):
         for game in ["parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek"]:
