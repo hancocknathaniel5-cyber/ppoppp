@@ -306,6 +306,131 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   });
   const actorMaterial = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
 
+  // Camera-attached first-person view model: both arms and both held items are
+  // true WebGPU meshes using the same atlas as the world blocks.
+  const viewModelRoot = new THREE.Group();
+  camera.add(viewModelRoot);
+  const heldSkinMaterial = new THREE.MeshStandardNodeMaterial({ color:0xc58d68, roughness:0.92 });
+  const heldSleeveMaterial = new THREE.MeshStandardNodeMaterial({ color:0x315477, roughness:0.95 });
+  const heldDarkMaterial = new THREE.MeshStandardNodeMaterial({ color:0x493323, roughness:0.88 });
+  const heldMaterials = new Map();
+  function heldTileUV(id) {
+    const tile=Math.max(0,Math.min(254,Number(id)-1));
+    const col=tile%8,row=Math.floor(tile/8);
+    const u0=(col*32+8.5)/256,u1=(col*32+23.5)/256;
+    const v0=1-(row*32+23.5)/1024,v1=1-(row*32+8.5)/1024;
+    return {u0,u1,v0,v1};
+  }
+  function heldMaterialFor(id) {
+    const key=Math.max(1,Math.min(255,Number(id)||1));
+    if(heldMaterials.has(key))return heldMaterials.get(key);
+    const material=new THREE.MeshStandardNodeMaterial({map:atlas,roughness:0.82,metalness:0.01});
+    heldMaterials.set(key,material);
+    return material;
+  }
+  function makeHeldBox(id,size,position,parent,rotation=[0,0,0],material=null) {
+    const geometry=new THREE.BoxGeometry(size[0],size[1],size[2]);
+    if(id>0){
+      const uv=geometry.getAttribute('uv'),tile=heldTileUV(id);
+      for(let n=0;n<uv.count;n++){
+        const u=uv.getX(n),v=uv.getY(n);
+        uv.setXY(n,tile.u0+(tile.u1-tile.u0)*u,tile.v0+(tile.v1-tile.v0)*v);
+      }
+      uv.needsUpdate=true;
+    }
+    const mesh=new THREE.Mesh(geometry,material || (id>0?heldMaterialFor(id):heldDarkMaterial));
+    mesh.position.set(position[0],position[1],position[2]);
+    mesh.rotation.set(rotation[0],rotation[1],rotation[2]);
+    mesh.castShadow=false;mesh.receiveShadow=false;
+    parent.add(mesh);return mesh;
+  }
+  function makeHeldHand(side) {
+    const arm=new THREE.Group(),sign=side==='left'?-1:1;
+    viewModelRoot.add(arm);
+    makeHeldBox(0,[.19,.42,.20],[sign*.39,-.43,-.32],arm,[0,0,sign*-.10],heldSleeveMaterial);
+    makeHeldBox(0,[.18,.16,.18],[sign*.39,-.20,-.43],arm,[0,0,0],heldSkinMaterial);
+    return arm;
+  }
+  const mainHand=makeHeldHand('right');
+  const offHand=makeHeldHand('left');
+  let mainHeldGroup=null,offHeldGroup=null;
+  function clearHeldGroup(group) {
+    if(!group)return;
+    group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
+    if(group.parent)group.parent.remove(group);
+  }
+  function buildHeldItem(id,parent) {
+    if(!id)return null;
+    const group=new THREE.Group();parent.add(group);
+    const tool=(id>=19&&id<=21)||(id>=25&&id<=27)||(id>=58&&id<=63);
+    const sword=id>=25&&id<=27,pick=id>=19&&id<=21,axe=id>=58&&id<=60,shovel=id>=61&&id<=63;
+    const bucket=id===134||id===135,food=[22,23,24,38,39,40].includes(id);
+    if(bucket){
+      makeHeldBox(103,[.20,.025,.13],[0,-.06,0],group);
+      makeHeldBox(103,[.025,.22,.025],[-.085,-.16,0],group);
+      makeHeldBox(103,[.025,.22,.025],[.085,-.16,0],group);
+      makeHeldBox(id===135?64:103,[.15,.16,.035],[0,-.15,-.012],group);
+      makeHeldBox(103,[.20,.025,.13],[0,-.27,0],group);
+      return group;
+    }
+    if(tool){
+      makeHeldBox(18,[.045,.43,.045],[0,-.13,0],group,[0,0,-.62]);
+      if(sword){
+        makeHeldBox(id,[.085,.34,.055],[0,.17,-.015],group,[0,0,-.18]);
+        makeHeldBox(18,[.22,.045,.07],[0,-.015,0],group);
+        makeHeldBox(18,[.07,.08,.07],[0,-.20,0],group);
+      }else if(pick){
+        makeHeldBox(id,[.34,.075,.09],[0,.20,0],group,[0,0,-.05]);
+        makeHeldBox(id,[.07,.11,.08],[-.12,.18,0],group);
+        makeHeldBox(id,[.07,.11,.08],[.12,.18,0],group);
+      }else if(axe){
+        makeHeldBox(id,[.16,.22,.10],[.10,.13,0],group,[0,0,-.14]);
+        makeHeldBox(id,[.13,.14,.10],[.045,.19,0],group);
+      }else if(shovel){
+        makeHeldBox(id,[.15,.19,.085],[0,.20,0],group);
+      }
+      return group;
+    }
+    if(food){
+      makeHeldBox(id,[.24,.15,.10],[0,.03,0],group,[0,0,-.22]);
+      makeHeldBox(id,[.06,.05,.04],[.06,.02,.055],group,[0,0,-.18],heldSkinMaterial);
+      return group;
+    }
+    if(id===12||id===102||id===124){
+      makeHeldBox(18,[.045,.30,.045],[0,-.12,0],group);
+      makeHeldBox(id===12?4:id,[.12,.13,.12],[0,.07,0],group);
+      return group;
+    }
+    makeHeldBox(id,[.25,.25,.25],[0,0,0],group,[.30,.55,0]);
+    return group;
+  }
+  function updateViewModel(frame) {
+    const held=frame.heldItems||{};
+    viewModelRoot.visible=held.firstPerson!==false;
+    if(!viewModelRoot.visible)return;
+    const mainId=Number(held.mainId)||0,offId=Number(held.offhandId)||0;
+    if(mainHeldGroup && mainHeldGroup.userData.itemId!==mainId){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
+    if(offHeldGroup && offHeldGroup.userData.itemId!==offId){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
+    if(mainId&&!mainHeldGroup){mainHeldGroup=buildHeldItem(mainId,mainHand);mainHeldGroup.userData.itemId=mainId;}
+    if(offId&&!offHeldGroup){offHeldGroup=buildHeldItem(offId,offHand);offHeldGroup.userData.itemId=offId;}
+    if(!mainId&&mainHeldGroup){clearHeldGroup(mainHeldGroup);mainHeldGroup=null;}
+    if(!offId&&offHeldGroup){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
+    const action=String(held.action||'idle'),progress=Math.max(0,Math.min(1,Number(held.actionProgress)||0));
+    const t=Number(frame.shaderTime)||0,idle=Math.sin(t*2.5)*.012;
+    const eat=action==='eat'?progress:0,swing=action==='mine'||action==='place'?Math.sin(t*18)*.22:0;
+    mainHand.position.set(0,0,0);
+    mainHand.rotation.set(-eat*.45-swing,0,-eat*.25+swing*.55);
+    offHand.rotation.set(-eat*.08,0,0);
+    if(mainHeldGroup){
+      mainHeldGroup.position.set(.03,-.18+idle-eat*.13-swing*.13,-.25+eat*.18);
+      mainHeldGroup.rotation.set(.16+eat*.55,0,-.35+eat*.65+swing);
+    }
+    if(offHeldGroup){
+      offHeldGroup.position.set(-.02,-.16+idle,-.23);
+      offHeldGroup.rotation.set(.12,0,.28);
+    }
+  }
+
   const animalMaterial = new THREE.MeshBasicNodeMaterial({
     map: animalAtlas,
     transparent: true,
@@ -518,6 +643,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     camera.lookAt(target[0], target[1], target[2]);
 
     const playerPos = frame.playerPos || cam;
+    updateViewModel(frame);
     rebuildCloudField(playerPos);
     const cloudTime = Number(frame.shaderTime) || 0;
     for (const cloud of cloudRoot.children) {
@@ -650,6 +776,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     cloudSphereGeometry.dispose();
     cloudTopMaterial.dispose();
     cloudUnderMaterial.dispose();
+    heldSkinMaterial.dispose();
+    heldSleeveMaterial.dispose();
+    heldDarkMaterial.dispose();
+    for (const material of heldMaterials.values()) material.dispose();
+    camera.remove(viewModelRoot);
     scene.remove(cloudRoot);
     solidMaterial.dispose();
     glassMaterial.dispose();
