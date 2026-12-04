@@ -1,0 +1,30 @@
+PicoCraft 4.6.1 – Touch, Placement, Shader and Renderer Stability Patch
+=======================================================================
+
+This patch continues the 4.6 integrated Three.js work.
+
+Renderer and shader changes:
+- Three.js remains integrated directly into engine.js and uses the existing
+  WebGL2 context; the legacy renderer remains the fallback.
+- Added optional low-cost terrain dithering and water tint shader effects.
+- All six shader effects can be independently disabled in Graphics settings.
+- Water's double-sided transparent material uses a single pass to reduce
+  unnecessary draw calls on mobile GPUs.
+- Fog can be disabled independently without changing the selected fog range.
+
+Input and block interaction changes:
+- Placement captures the block face at the moment the user presses Place,
+  preventing the short placement delay from shifting the target while the
+  camera moves.
+- Adjacent target chunks can be created on demand when placing across a
+  chunk boundary.
+- Placement requests are cleared when gameplay is paused, hidden or blurred.
+- Multi-pointer touch actions keep held actions active until the last pointer
+  is released, avoiding premature Mine/Place/Jump release during multitouch.
+
+Testing:
+- CI checks JavaScript syntax, Python host compilation, regression tests and
+  packaging. It does not replace browser gameplay on Android/desktop or a
+  physical Raspberry Pi Pico 2 W test.
+- This patch remains on a feature branch until the new build is manually
+  tested and approved.

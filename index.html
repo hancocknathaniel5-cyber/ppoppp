@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft 4.5.0 – Stability Hotfix 1</title>
+<title>PicoCraft 4.6.0 – Integrated Three.js</title>
 
 <style>
 :root {
@@ -2202,6 +2202,49 @@ body[data-theme="sunset"] {
 
       <div class="setting">
         <div>
+          <strong>Animated water shader</strong>
+          <small>Subtle surface ripples. Disable for a little more phone performance.</small>
+        </div>
+        <input type="checkbox" id="shaderWaterWaves" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Water shimmer shader</strong>
+          <small>Add a gentle moving highlight to water.</small>
+        </div>
+        <input type="checkbox" id="shaderWaterShimmer" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Colour grading shader</strong>
+          <small>Apply a small contrast and colour-profile adjustment to terrain.</small>
+        </div>
+        <input type="checkbox" id="shaderColorGrading" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Warm daylight shader</strong>
+          <small>Add a subtle warm tint during daytime.</small>
+        </div>
+        <input type="checkbox" id="shaderWarmLighting" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Terrain dithering shader</strong>
+          <small>Very subtle pixel-level dithering to soften colour banding.</small>
+        </div>
+        <input type="checkbox" id="shaderTerrainDither" checked>
+      </div>
+      <div class="setting">
+        <div>
+          <strong>Water tint shader</strong>
+          <small>Add a cool blue-green tint to water surfaces.</small>
+        </div>
+        <input type="checkbox" id="shaderWaterTint" checked>
+      </div>
+
+      <div class="setting">
+        <div>
           <strong>Render resolution</strong>
           <small>Lower it to improve FPS on phones; raise it for a sharper image.</small>
         </div>
@@ -2231,7 +2274,7 @@ body[data-theme="sunset"] {
       <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> · Shift sneak · F flight in Creative · F5 camera · E inventory · 1–9 hotbar.</p>
       <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Run, Mine, Place, Sneak and Bag buttons. Multitouch is supported.</p>
       <p><b>Auto detect:</b> Shows touchscreen controls when the device reports touch support. You can change modes while the game is paused.</p>
-      <p class="muted">PicoCraft 4.5.0 uses WebGL2 with optional anisotropic texture filtering, colour-buffer float and GPU timer-query support when available. Render distance is measured in 16×16 chunks and now reaches eight chunks. Higher settings can lower FPS and increase browser memory use, especially on phones.</p>
+      <p class="muted">PicoCraft 4.6.0 uses WebGL2 with optional anisotropic texture filtering and GPU timer-query support when available. The four lightweight Three.js shader effects above can be switched independently; they run on the player's device, not on the Pico host. Render distance is measured in 16×16 chunks and now reaches eight chunks. Higher settings can lower FPS and increase browser memory use, especially on phones.</p>
     </div>
 
     <button class="panel-button" id="resetSettings"
@@ -2258,6 +2301,8 @@ body[data-theme="sunset"] {
 
     <div class="game-actions">
       <button id="inventoryButton">▦ Items</button>
+      <button id="cameraButton" title="Switch camera view">◉ View</button>
+      <button id="debugButton" title="Toggle developer diagnostics">F3</button>
       <button id="saveButton">↓ Save</button>
       <button id="pauseButton">Ⅱ Pause</button>
     </div>
@@ -2314,7 +2359,7 @@ body[data-theme="sunset"] {
 
 <div id="appToast"></div>
 
-<!-- Keep the engine separate. -->
+<!-- Engine loads Three.js directly; there is no separate renderer bridge. -->
 <script src="engine.js"></script>
 
 <script>
@@ -2437,23 +2482,23 @@ function refreshGraphicsInfo() {
   const status = $("graphicsStatus");
   if (!status) return;
   if (!window.PicoCraft || typeof window.PicoCraft.inspectGraphicsSupport !== "function") {
+    $("graphicsRendererLabel").textContent = "Renderer unavailable";
     status.textContent = "Graphics inspector unavailable. Check that engine.js is beside index.html.";
     return;
   }
   const info = window.PicoCraft.inspectGraphicsSupport();
-  if (!info.webgl2) {
-    $("graphicsRendererLabel").textContent = "WebGL1 fallback";
-    status.textContent = "WebGL2 is unavailable. PicoCraft will use its WebGL1 compatibility fallback.";
+  if (!info.secureContext) {
+    $("graphicsRendererLabel").textContent = "HTTPS required";
+    status.textContent = "WebGPU is locked on this connection. Use trusted HTTPS on every device; HTTP and untrusted certificates will not work.";
     return;
   }
-  $("graphicsRendererLabel").textContent = "WebGL2 Enhanced";
-  const labels = [];
-  if (info.anisotropy) labels.push("anisotropic filtering up to " + info.maxAnisotropy + "×");
-  if (info.floatColorTargets) labels.push("float colour targets");
-  if (info.gpuTimerQueries) labels.push("GPU timing");
-  status.textContent = labels.length
-    ? "WebGL2 ready · " + labels.join(" · ")
-    : "WebGL2 ready · no optional extensions detected; core rendering remains available.";
+  if (!info.webgpu) {
+    $("graphicsRendererLabel").textContent = "WebGPU unsupported";
+    status.textContent = info.message || "This browser or GPU does not expose WebGPU. PicoCraft has no WebGL fallback.";
+    return;
+  }
+  $("graphicsRendererLabel").textContent = "WebGPU ready";
+  status.textContent = "WebGPU available · Three.js r187 · TSL shaders · strict mode (no WebGL fallback).";
 }
 $("refreshGraphicsInfo").addEventListener("click", refreshGraphicsInfo);
 refreshGraphicsInfo();
@@ -2559,17 +2604,17 @@ function startGame(gameOptions = null) {
   $("bedwarsShopModal").hidden = true;
 
   $("gameHint").textContent = gameOptions
-    ? "WASD Move · Mouse Look · Space Jump · F5 Camera · E Inventory · Challenge Mode"
+    ? "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · Challenge Mode"
     : (selectedMode === "creative"
-      ? "WASD Move · Mouse Look · F5 Camera · E Inventory · F Fly"
-      : "WASD Move · Mouse Look · F5 Camera · E Inventory · Space Jump");
+      ? "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · F Fly"
+      : "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · Space Jump");
 
   setScreen("gameScreen");
 
   $("pauseOverlay").classList.remove("open");
   paused = false;
 
-  requestAnimationFrame(() => {
+  requestAnimationFrame(async () => {
     try {
       let savedGameSettings = {};
       try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
@@ -2589,6 +2634,12 @@ function startGame(gameOptions = null) {
         colorProfile: savedGameSettings.colorProfile || "natural",
         textureFilter: savedGameSettings.textureFilter || "enhanced",
         renderScale: savedGameSettings.renderScale || 100,
+        waterWaves: savedGameSettings.shaderWaterWaves !== false,
+        waterShimmer: savedGameSettings.shaderWaterShimmer !== false,
+        colorGrading: savedGameSettings.shaderColorGrading !== false,
+        warmLighting: savedGameSettings.shaderWarmLighting !== false,
+        terrainDither: savedGameSettings.shaderTerrainDither !== false,
+        waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
         playerCombat: true,
         onPlayerAttack: attack => {
@@ -2624,6 +2675,7 @@ function startGame(gameOptions = null) {
           }
         }
       });
+      await picoGame.ready;
       if (worldRoomCode) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
@@ -2659,6 +2711,10 @@ function startGame(gameOptions = null) {
         });
       }
     } catch (error) {
+      if (picoGame) {
+        try { picoGame.stop(); } catch (_) {}
+        picoGame = null;
+      }
       console.error("PicoCraft startup error:", error);
 
       setScreen("playScreen");
@@ -3460,9 +3516,15 @@ function applyEngineSkin() {
 // =====================================================
 
 $("inventoryButton").addEventListener("click", () => {
-  if (picoGame) {
-    picoGame.toggleInventory();
-  }
+  if (picoGame) picoGame.toggleInventory();
+});
+
+$("cameraButton").addEventListener("click", () => {
+  if (picoGame && typeof picoGame.cycleCameraView === "function") picoGame.cycleCameraView();
+});
+
+$("debugButton").addEventListener("click", () => {
+  if (picoGame && typeof picoGame.toggleDiagnostics === "function") picoGame.toggleDiagnostics();
 });
 
 async function saveCurrentWorld() {
@@ -3679,6 +3741,12 @@ function loadSettings() {
     $("renderScale").value = saved.renderScale || 100;
     $("fieldOfView").value = saved.fieldOfView || 70;
     $("lookSensitivity").value = saved.lookSensitivity || 4;
+    $("shaderWaterWaves").checked = saved.shaderWaterWaves !== false;
+    $("shaderWaterShimmer").checked = saved.shaderWaterShimmer !== false;
+    $("shaderColorGrading").checked = saved.shaderColorGrading !== false;
+    $("shaderWarmLighting").checked = saved.shaderWarmLighting !== false;
+    $("shaderTerrainDither").checked = saved.shaderTerrainDither !== false;
+    $("shaderWaterTint").checked = saved.shaderWaterTint !== false;
   } catch (error) {
     console.warn("Could not load GUI settings:", error);
   }
@@ -3700,7 +3768,13 @@ function saveSettings() {
     textureFilter: $("textureFilter").value,
     renderScale: Number($("renderScale").value),
     fieldOfView: Number($("fieldOfView").value),
-    lookSensitivity: Number($("lookSensitivity").value)
+    lookSensitivity: Number($("lookSensitivity").value),
+    shaderWaterWaves: $("shaderWaterWaves").checked,
+    shaderWaterShimmer: $("shaderWaterShimmer").checked,
+    shaderColorGrading: $("shaderColorGrading").checked,
+    shaderWarmLighting: $("shaderWarmLighting").checked,
+    shaderTerrainDither: $("shaderTerrainDither").checked,
+    shaderWaterTint: $("shaderWaterTint").checked
   };
 
   try {
@@ -3746,7 +3820,13 @@ function applySettings() {
       textureFilter: $("textureFilter").value,
       renderScale: Number($("renderScale").value),
       fieldOfView: Number($("fieldOfView").value),
-      lookSensitivity: Number($("lookSensitivity").value)
+      lookSensitivity: Number($("lookSensitivity").value),
+      waterWaves: $("shaderWaterWaves").checked,
+      waterShimmer: $("shaderWaterShimmer").checked,
+      colorGrading: $("shaderColorGrading").checked,
+      warmLighting: $("shaderWarmLighting").checked,
+      terrainDither: $("shaderTerrainDither").checked,
+      waterTint: $("shaderWaterTint").checked
     });
   }
 }
@@ -3764,7 +3844,13 @@ function applySettings() {
   "textureFilter",
   "renderScale",
   "fieldOfView",
-  "lookSensitivity"
+  "lookSensitivity",
+  "shaderWaterWaves",
+  "shaderWaterShimmer",
+  "shaderColorGrading",
+  "shaderWarmLighting",
+  "shaderTerrainDither",
+  "shaderWaterTint"
 ].forEach(id => {
   $(id).addEventListener("change", saveSettings);
   $(id).addEventListener("input", () => {
@@ -3786,6 +3872,12 @@ $("resetSettings").addEventListener("click", () => {
   $("renderScale").value = 100;
   $("fieldOfView").value = 70;
   $("lookSensitivity").value = 4;
+  $("shaderWaterWaves").checked = true;
+  $("shaderWaterShimmer").checked = true;
+  $("shaderColorGrading").checked = true;
+  $("shaderWarmLighting").checked = true;
+  $("shaderTerrainDither").checked = true;
+  $("shaderWaterTint").checked = true;
 
   saveSettings();
   showToast("Settings reset.");

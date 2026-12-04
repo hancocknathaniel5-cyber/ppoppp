@@ -1,0 +1,280 @@
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
+PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
+HOST = (ROOT / "win.py").read_text(encoding="utf-8")
+RENDERER = (ROOT / "renderer-webgpu.js").read_text(encoding="utf-8")
+WEBGPU_BUNDLE = (ROOT / "three" / "three.webgpu.js").read_text(encoding="utf-8")
+TSL_BUNDLE = (ROOT / "three" / "three.tsl.js").read_text(encoding="utf-8")
+
+
+class EngineRegressionChecks(unittest.TestCase):
+    def test_unloaded_chunks_have_a_distinct_collision_state(self):
+        self.assertIn("const COLLISION_UNLOADED = -1;", ENGINE)
+        self.assertRegex(ENGINE, r"if\s*\(!chunk\)\s*return COLLISION_UNLOADED;")
+        self.assertIn("if (blockId === COLLISION_UNLOADED) return true;", ENGINE)
+
+    def test_spawn_recovery_is_not_disabled_in_creative(self):
+        start = ENGINE.index("function liftPlayerOutOfBlocks()")
+        end = ENGINE.index("\n    function toggleCreativeFlight()", start)
+        body = ENGINE[start:end]
+        self.assertNotIn("mode === 'creative'", body)
+        self.assertIn("heightAt(Math.floor(player.x), Math.floor(player.z))", body)
+        self.assertIn("verticalVelocity = 0;", body)
+
+    def test_keyboard_and_touch_flight_use_same_transition(self):
+        self.assertIn("action === 'fly' && mode === 'creative') toggleCreativeFlight()", ENGINE)
+        self.assertIn("key === 'f' && mode === 'creative') toggleCreativeFlight()", ENGINE)
+
+    def test_landing_uses_a_real_top_face(self):
+        self.assertIn("function findLandingSurface(", ENGINE)
+        self.assertIn("findLandingSurface(player.x, player.z, previousY, candidateY)", ENGINE)
+        self.assertIn("function hasGroundSupport(", ENGINE)
+
+    def test_mesh_edits_do_not_discard_in_progress_build_each_time(self):
+        start = ENGINE.index("function markChunkMeshDirty(")
+        end = ENGINE.index("\n    }", start)
+        body = ENGINE[start:end]
+        self.assertIn("chunk.meshBuild.stale = true", body)
+        self.assertNotIn("chunk.meshBuild = null", body)
+        self.assertIn("if (build.stale)", ENGINE)
+
+    def test_non_solid_building_blocks_are_placeable(self):
+        expected = [12, 94, 95, 102, 103, 104, 105, 106, 113]
+        for block_id in expected:
+            match = re.search(rf"\b{block_id}:\s*\{{[^\n}}]*placeable:\s*true", ENGINE)
+            self.assertIsNotNone(match, f"Block ID {block_id} should be explicitly placeable")
+
+    def test_vertical_world_bounds_remain_explicit(self):
+        self.assertIn("WORLD_MIN_Y = -100", ENGINE)
+        self.assertIn("WORLD_MAX_Y = 60", ENGINE)
+
+    def test_chunk_work_adapts_to_recent_frame_time(self):
+        self.assertIn("let chunkWorkScale = 1;", ENGINE)
+        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale < 0.75 ? 0 : 1;", ENGINE)
+
+    def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 10;", ENGINE)
+        self.assertIn("chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5", ENGINE)
+        self.assertIn("let meshBudget = 1;", ENGINE)
+
+    def test_engine_version_reflects_three_renderer_release(self):
+        self.assertIn("4.7.0-webgpu-strict", ENGINE)
+
+    def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
+        self.assertIn("import('./renderer-webgpu.js')", ENGINE)
+        self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
+        self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
+        self.assertIn("threeRenderer.renderFrame(", ENGINE)
+        self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
+        self.assertIn("threeRenderer.setGeometryLayer('remotePlayers'", ENGINE)
+        self.assertIn("threeRenderer.setAnimalLayer(", ENGINE)
+        self.assertIn("threeRenderer.setLineLayer('breakingCracks'", ENGINE)
+        self.assertIn("await renderer.init()", RENDERER)
+        self.assertIn("renderer._getFallback = null", RENDERER)
+        self.assertIn("renderer.backend.isWebGPUBackend !== true", RENDERER)
+        self.assertIn("THREE.REVISION !== '187'", RENDERER)
+        self.assertNotIn("WebGLRenderer", ENGINE)
+        self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"]webgl")
+        self.assertNotIn("threeBridge", ENGINE)
+        self.assertIn("isWebGPUBackend = true", WEBGPU_BUNDLE)
+        self.assertIn("three/three.webgpu.js", RENDERER)
+        self.assertIn("three/three.tsl.js", RENDERER)
+
+
+    def test_webgpu_device_loss_stops_frame_submission_and_notifies_game(self):
+        self.assertIn("device.lost.then(", RENDERER)
+        self.assertIn("deviceLost = true", RENDERER)
+        self.assertIn("if (disposed || deviceLost) return;", RENDERER)
+        self.assertIn("onDeviceLost: error =>", ENGINE)
+        self.assertIn("webgpu-device-lost", ENGINE)
+        self.assertIn("Reload PicoCraft to continue.", ENGINE)
+
+    def test_webgpu_startup_requires_secure_context_and_navigator_gpu(self):
+        self.assertIn("global.isSecureContext", ENGINE)
+        self.assertIn("global.navigator.gpu", ENGINE)
+        self.assertIn("Trusted HTTPS", ENGINE)
+        self.assertIn("WebGPU is unavailable", ENGINE)
+        self.assertIn("await picoGame.ready;", PAGE)
+        self.assertIn("WebGPU ready", PAGE)
+        self.assertIn("no WebGL fallback", PAGE)
+
+    def test_engine_contains_no_webgl_context_or_gl_commands(self):
+        self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"](?:webgl2?|experimental-webgl)")
+        self.assertNotRegex(ENGINE, r"\bgl\s*\.")
+        self.assertNotIn("WebGLRenderer", ENGINE)
+        self.assertNotIn("gpuTimerExtension", ENGINE)
+
+    def test_local_three_webgpu_and_tsl_builds_are_pinned_to_r187(self):
+        self.assertIn("REVISION = '187'", (ROOT / "three" / "three.core.js").read_text(encoding="utf-8"))
+        self.assertIn("REVISION", WEBGPU_BUNDLE)
+        self.assertIn("from './three.core.js'", WEBGPU_BUNDLE)
+        self.assertIn("from './three.core.js'", TSL_BUNDLE)
+        self.assertIn("TSL.attribute('color', 'vec3')", RENDERER)
+        self.assertIn("import * as CORE from './three/three.core.js';", RENDERER)
+        for symbol in ["BufferGeometry", "Float32BufferAttribute", "CanvasTexture", "Fog", "LineSegments"]:
+            self.assertIn("CORE." + symbol, RENDERER)
+        self.assertIn("TSL.texture(atlas, TSL.uv())", RENDERER)
+
+    def test_separate_bridge_script_is_removed_from_page(self):
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("three-bridge.js", page)
+        self.assertNotIn("PicoCraftThreeReady", page)
+        self.assertIn('<script src="engine.js"></script>', page)
+
+
+    def test_block_raycast_uses_face_normal_for_placement(self):
+        self.assertIn("function rayAabbHit(", ENGINE)
+        self.assertIn("px: x + hitNormal.x, py: y + hitNormal.y, pz: z + hitNormal.z", ENGINE)
+        self.assertIn("const startCell = (value, direction)", ENGINE)
+        self.assertIn("const crossX = Math.abs(maxX - nextDistance) <= epsilon;", ENGINE)
+        self.assertIn("const crossY = Math.abs(maxY - nextDistance) <= epsilon;", ENGINE)
+        self.assertIn("const crossZ = Math.abs(maxZ - nextDistance) <= epsilon;", ENGINE)
+
+    def test_touch_action_release_survives_pointer_leaving_button(self):
+        self.assertIn("button.addEventListener('lostpointercapture', up)", ENGINE)
+        self.assertNotIn("button.addEventListener('pointerleave', up)", ENGINE)
+        self.assertIn("listen(global, 'pointerup'", ENGINE)
+        self.assertIn("listen(canvas, 'touchcancel', onTouchLookEnd", ENGINE)
+        self.assertIn("listen(document, 'visibilitychange'", ENGINE)
+
+    def test_three_shader_effects_are_independently_configurable(self):
+        for key in ["waterWaves", "waterShimmer", "colorGrading", "warmLighting", "terrainDither", "waterTint"]:
+            self.assertIn(key, ENGINE)
+            self.assertIn(key, RENDERER)
+        self.assertIn("function setEffects(", RENDERER)
+        self.assertIn("shaderEffects: { ...shaderEffectsState }", ENGINE)
+        page = (ROOT / "index.html").read_text(encoding="utf-8")
+        for control in ["shaderWaterWaves", "shaderWaterShimmer", "shaderColorGrading", "shaderWarmLighting", "shaderTerrainDither", "shaderWaterTint"]:
+            self.assertIn(f'id="{control}"', page)
+
+
+    def test_placement_uses_press_time_target_without_sync_chunk_generation(self):
+        self.assertIn("let placeRequestHit = null;", ENGINE)
+        self.assertIn("placeRequestHit = raycast(MAX_RAY_DISTANCE);", ENGINE)
+        self.assertIn("placeBlockNow(queuedHit);", ENGINE)
+        self.assertIn("if (!targetChunk) { showMessage('That area is still loading'); return; }", ENGINE)
+        self.assertNotIn("targetChunk = getChunk(", ENGINE)
+
+    def test_both_modes_start_empty_and_saved_hotbars_are_cleared(self):
+        self.assertIn("Both modes start with an empty inventory and hotbar.", ENGINE)
+        self.assertIn("function clearPlayerInventory()", ENGINE)
+        self.assertIn("clearPlayerInventory();", ENGINE)
+        self.assertNotIn("const startInventory =", ENGINE)
+        self.assertNotIn("data.inventory.slice(0, 36)", ENGINE)
+
+    def test_creative_empty_hand_cannot_place_catalogue_fallback(self):
+        self.assertIn("const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;", ENGINE)
+        self.assertNotIn("itemSlots[selectedSlot]", ENGINE)
+
+    def test_touch_hold_actions_survive_until_last_pointer_release(self):
+        self.assertIn("const activeActionCounts = new Map();", ENGINE)
+        self.assertIn("activeActionCounts.set(action, remaining - 1);", ENGINE)
+        self.assertIn("activeActionCounts.clear();", ENGINE)
+
+    def test_extra_shader_effects_are_available_and_disableable(self):
+        self.assertIn("const dither = TSL.uniform(0)", RENDERER)
+        self.assertIn("TSL.fract(", RENDERER)
+        self.assertIn("const waterTint = TSL.uniform(1)", RENDERER)
+        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", RENDERER)
+        self.assertIn("renderer._getFallback = null", RENDERER)
+        for control in ["shaderTerrainDither", "shaderWaterTint"]:
+            self.assertIn(f'id="{control}"', PAGE)
+
+
+    def test_webgpu_chunk_visibility_is_bounded_by_render_distance(self):
+        self.assertIn("picocraftChunkKey", RENDERER)
+        self.assertIn("mesh.visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;", RENDERER)
+        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", RENDERER)
+        self.assertIn("if (!threeRendererActive || !threeRenderer) return false;", ENGINE)
+
+    def test_pause_and_visibility_cancel_queued_touch_actions(self):
+        self.assertIn("placeRequestHit = null;", ENGINE)
+        self.assertIn("activeActionPointers.clear(); activeActionCounts.clear();", ENGINE)
+        self.assertIn("listen(document, 'visibilitychange'", ENGINE)
+        self.assertIn("placeQueued = false;", ENGINE)
+
+
+    def test_torches_can_be_targeted_for_mining(self):
+        self.assertIn("if (id && !isWaterBlock(id))", ENGINE)
+        self.assertNotIn("id !== 12 && !isWaterBlock(id)", ENGINE)
+
+    def test_host_still_has_expected_world_api(self):
+        self.assertIn("/api/status", HOST)
+        self.assertIn('"min_world_y": -100', HOST)
+        self.assertIn('"max_world_y": 60', HOST)
+
+    def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
+        self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
+        self.assertIn("send_queue.put_nowait(packet)", HOST)
+        self.assertIn("def websocket_sender(", HOST)
+        self.assertIn("sender.start()", HOST)
+        self.assertIn("except queue.Full:", HOST)
+
+    def test_slow_client_queue_is_bounded_and_disconnectable(self):
+        self.assertIn('queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)', HOST)
+        self.assertIn("if not info or not ws_send(info[\"sock\"]", HOST)
+        self.assertIn("dead.append(pid)", HOST)
+
+    def test_newer_block_ids_can_be_shown_in_held_and_offhand_slots(self):
+        self.assertEqual(HOST.count('min(130, int(p.get("held", 0)))'), 2)
+        self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
+
+
+    def test_animation_loop_recovers_from_update_and_render_errors(self):
+        start = ENGINE.index("function frame(time)")
+        end = ENGINE.index("\n    function tradeWithNearbyVillager()", start)
+        body = ENGINE[start:end]
+        self.assertIn("try { update(dt); } catch (error) { reportEngineError('update', error); }", body)
+        self.assertIn("try { render(); } catch (error) { reportEngineError('render', error); }", body)
+        self.assertIn("finally {", body)
+        self.assertIn("global.requestAnimationFrame(frame)", body)
+
+    def test_water_biome_height_limits_match_their_water_surfaces(self):
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
+        self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
+
+    def test_water_frontier_prioritises_nearby_cells_and_rescans_loaded_chunks(self):
+        self.assertIn("function queueWaterCell(", ENGINE)
+        self.assertIn("farthestDistance", ENGINE)
+        self.assertIn("function updateNearbyWaterSeedScan(", ENGINE)
+        self.assertIn("updateNearbyWaterSeedScan();", ENGINE)
+        self.assertIn(".sort((a, b) => waterQueueDistance(a) - waterQueueDistance(b))", ENGINE)
+        self.assertNotIn("if (waterFrontier.size < MAX_WATER_FRONTIER) waterFrontier.add(key3(x, waterLevel, z));", ENGINE)
+
+    def test_camera_toggle_has_in_game_controls_and_non_reserved_shortcut(self):
+        self.assertIn("function cycleCameraView()", ENGINE)
+        self.assertIn("key === 'c')) cycleCameraView()", ENGINE)
+        self.assertIn('id="cameraButton"', PAGE)
+        self.assertIn('$("cameraButton").addEventListener("click"', PAGE)
+
+    def test_f3_diagnostics_and_water_queue_stress_check_are_available(self):
+        self.assertIn('id="pc-debug-overlay"', ENGINE)
+        self.assertIn("function runLocalDiagnostics()", ENGINE)
+        self.assertIn("Water queue prioritises nearby sources under load", ENGINE)
+        self.assertIn("function reportEngineError(", ENGINE)
+        self.assertIn('id="debugButton"', PAGE)
+        self.assertIn('$("debugButton").addEventListener("click"', PAGE)
+
+    def test_windows_host_supports_optional_tls_for_secure_context_testing(self):
+        self.assertIn("import ssl", HOST)
+        self.assertIn("def configure_tls(server):", HOST)
+        self.assertIn("ssl.PROTOCOL_TLS_SERVER", HOST)
+        self.assertIn("ssl.TLSVersion.TLSv1_2", HOST)
+        self.assertIn('PICOCRAFT_TLS_CERT', HOST)
+        self.assertIn('PICOCRAFT_TLS_KEY', HOST)
+        self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
+
+    def test_stability_build_packages_current_release_notes(self):
+        workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
+        self.assertIn("PicoCraft-4.7.0-README.txt", workflow)
+        self.assertIn("PicoCraft-4.7.0-webgpu-preview.zip", workflow)
+
+if __name__ == "__main__":
+    unittest.main()

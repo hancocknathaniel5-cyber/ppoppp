@@ -1,0 +1,25 @@
+PicoCraft 4.6.2 — Stability and Diagnostics
+==========================================
+
+This patch focuses on stability before adding further gameplay content.
+
+Fixes:
+- The animation loop now schedules its next frame even if an update, render, or UI stage throws. Errors are recorded and shown in the developer diagnostics overlay.
+- Water biomes now only classify terrain as river, lake, or ocean where the configured water surface can actually cover the terrain.
+- Water simulation prioritises nearby active cells, removes inactive distant queue entries, and incrementally rescans nearby loaded chunks for generated water sources.
+- Camera view can be cycled with the in-game View button or C. F5 remains an optional shortcut where the browser delivers it.
+- F3 or the in-game F3 button opens diagnostics. The panel reports frame time, FPS, player/chunk state, mesh rebuilds, water queue, entity counts, renderer, and recent errors.
+- The diagnostics panel includes non-destructive checks, including a bounded water-queue priority stress check.
+
+Performance notes:
+- Water source rescanning is capped at 32 columns per client frame.
+- Water queue capacity and per-tick simulation limits remain bounded.
+- No new heavy dependency or Pico-side simulation work was added.
+
+Validation:
+- JavaScript syntax check
+- Windows host Python compile check
+- Python source regression suite
+- ZIP package build
+
+CI checks do not replace testing in a real mobile browser or on Raspberry Pi Pico 2 W hardware.

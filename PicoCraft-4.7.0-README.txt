@@ -1,0 +1,41 @@
+PicoCraft 4.7.0 — WebGPU-only preview
+
+This is a browser voxel-game preview targeting the Raspberry Pi Pico 2 W as a small
+Wi-Fi/AP and multiplayer-state host. Rendering and world mesh construction run on
+the connected phone or computer.
+
+RENDERER
+- Three.js r187 WebGPURenderer with TSL node materials.
+- Strict WebGPU mode. No WebGL fallback.
+- Local renderer dependencies are included in three/.
+- Terrain, water, sky/fog, player/drop meshes, animal sprites and mining cracks
+  are submitted through one WebGPU scene.
+- The held-item overlay, HUD, menus and other interface panels remain browser UI.
+
+IMPORTANT: SECURE CONTEXT REQUIRED
+WebGPU requires a secure browser context. Loading PicoCraft from
+http://192.168.4.1 will not work. Use trusted HTTPS with a certificate whose
+SAN matches the Pico AP address. Each client device must trust the local CA.
+Do not place the CA private key in the PicoCraft repository or on the Pico.
+
+For Windows development testing, win.py supports:
+  PICOCRAFT_TLS_CERT=<server certificate PEM path>
+  PICOCRAFT_TLS_KEY=<server private key PEM path>
+
+Both environment variables must be configured for HTTPS/WSS. Without them the
+development host continues to serve HTTP, which cannot start strict WebGPU mode
+from a private-network IP address.
+
+STARTUP BEHAVIOUR
+PicoCraft checks isSecureContext and navigator.gpu, then initializes the
+WebGPU backend asynchronously. The game waits for both world loading and
+WebGPU initialization. If WebGPU is missing or fails, startup stops with an
+error instead of switching to WebGL.
+
+TEST STATUS
+This source-integrated preview has not yet been verified in a live desktop or
+mobile WebGPU browser session. Pico 2 W TLS termination and multi-client
+HTTPS/WSS have not been tested on hardware. Browser and hardware acceptance
+checks are listed in docs/4.7-webgpu-migration.md.
+
+Keep TLS certificate and private-key files outside this repository.

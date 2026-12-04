@@ -7,8 +7,10 @@ import hashlib
 import json
 import mimetypes
 import os
+import queue
 import secrets
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -88,7 +90,10 @@ def world_start_payload(room):
     }
 
 
-def ws_send(sock, obj, send_lock=None):
+MAX_OUTBOUND_MESSAGES = 64
+
+
+def ws_send(sock, obj, send_queue=None):
     try:
         payload = json.dumps(obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
         n = len(payload)
@@ -99,14 +104,26 @@ def ws_send(sock, obj, send_lock=None):
         else:
             header = bytes((0x81, 127)) + struct.pack("!Q", n)
         packet = header + payload
-        if send_lock:
-            with send_lock:
-                sock.sendall(packet)
-        else:
-            sock.sendall(packet)
+        if send_queue is not None:
+            send_queue.put_nowait(packet)
+            return True
+        sock.sendall(packet)
         return True
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, queue.Full):
         return False
+
+
+def websocket_sender(sock, pid, send_queue):
+    # A dedicated writer keeps slow socket I/O out of shared room-state locks.
+    while True:
+        packet = send_queue.get()
+        if packet is None:
+            return
+        try:
+            sock.sendall(packet)
+        except OSError:
+            remove_client(pid)
+            return
 
 
 def broadcast(room, obj, exclude=None):
@@ -334,8 +351,8 @@ def process_message(pid, data):
                     "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                     "dead": bool(p.get("dead", False)),
                     "selected": max(0, min(8, int(p.get("selected", 0)))),
-                    "held": max(0, min(73, int(p.get("held", 0)))),
-                    "offhand": max(0, min(73, int(p.get("offhand", 0))))
+                    "held": max(0, min(130, int(p.get("held", 0)))),
+                    "offhand": max(0, min(130, int(p.get("offhand", 0))))
                 }
             except (TypeError, ValueError):
                 return
@@ -499,8 +516,8 @@ def process_message(pid, data):
                         "hunger": max(0, min(20, int(p.get("hunger", 20)))),
                         "dead": bool(p.get("dead", False)),
                         "selected": max(0, min(8, int(p.get("selected", 0)))),
-                        "held": max(0, min(73, int(p.get("held", 0)))),
-                        "offhand": max(0, min(73, int(p.get("offhand", 0)))),
+                        "held": max(0, min(130, int(p.get("held", 0)))),
+                        "offhand": max(0, min(130, int(p.get("offhand", 0)))),
                         "team": max(-1, min(1, int(p.get("team", -1))))
                     }
                 }
@@ -655,9 +672,14 @@ def websocket_loop(sock, pid):
             if opcode == 8:
                 break
             if opcode == 9:
+                info = clients.get(pid)
+                send_queue = info.get("send_lock") if info else None
+                frame = bytes((0x8A, len(payload))) + payload
+                if send_queue is None:
+                    break
                 try:
-                    sock.sendall(bytes((0x8A, len(payload))) + payload)
-                except OSError:
+                    send_queue.put_nowait(frame)
+                except queue.Full:
                     break
             elif opcode == 1:
                 try:
@@ -667,7 +689,13 @@ def websocket_loop(sock, pid):
     except OSError:
         pass
     finally:
+        info = clients.get(pid)
         remove_client(pid)
+        if info:
+            try:
+                info["send_lock"].put_nowait(None)
+            except queue.Full:
+                pass
 
 
 class PicoCraftHandler(BaseHTTPRequestHandler):
@@ -751,7 +779,7 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
                     "world_state": {"health": 20, "hunger": 20, "dead": False, "selected": 0, "held": 0},
                     "last_position": 0.0, "last_world_time": 0.0,
                     "last_block": 0.0, "last_state": 0.0,
-                    "send_lock": threading.Lock()}
+                    "send_lock": queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)}
             clients[pid] = info
         accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
         try:
@@ -761,6 +789,8 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
             self.send_header("Sec-WebSocket-Accept", accept)
             self.end_headers()
             self.wfile.flush()
+            sender = threading.Thread(target=websocket_sender, args=(sock, pid, info["send_lock"]), daemon=True)
+            sender.start()
             ws_send(sock, {"t": "hi", "id": pid}, info["send_lock"])
             print("[WS] Player connected:", pid, self.client_address)
             websocket_loop(sock, pid)
@@ -768,17 +798,39 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
             remove_client(pid)
 
 
+def configure_tls(server):
+    """Enable HTTPS/WSS when a trusted certificate and matching private key are supplied."""
+    cert_path = os.environ.get("PICOCRAFT_TLS_CERT", "").strip()
+    key_path = os.environ.get("PICOCRAFT_TLS_KEY", "").strip()
+    if not cert_path and not key_path:
+        return False
+    if not cert_path or not key_path:
+        raise RuntimeError("Set both PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY to enable HTTPS.")
+
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(certfile=cert_path, keyfile=key_path)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    return True
+
+
 if __name__ == "__main__":
-    print("PicoCraft Windows Host v4.5.0 Stability Hotfix 1")
+    print("PicoCraft Windows Host v4.7 WebGPU migration prep")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
-    print("Open on this PC: http://127.0.0.1:%d" % PORT)
-    print("On your home network: http://<this-PC-local-IP>:%d" % PORT)
-    print("Maximum connected players:", MAX_CLIENTS)
-    print("API status: http://127.0.0.1:%d/api/status" % PORT)
-    print("Set PICOCRAFT_MAX_CLIENTS to adjust the Windows host limit (4-12).")
     server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
     server.daemon_threads = True
     try:
+        tls_enabled = configure_tls(server)
+        scheme = "https" if tls_enabled else "http"
+        print("Open on this PC: %s://127.0.0.1:%d" % (scheme, PORT))
+        print("On your home network: %s://<this-PC-local-IP>:%d" % (scheme, PORT))
+        print("API status: %s://127.0.0.1:%d/api/status" % (scheme, PORT))
+        if tls_enabled:
+            print("TLS enabled. WebSocket multiplayer uses WSS automatically.")
+        else:
+            print("TLS is off. Set PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY for HTTPS/WSS testing.")
+        print("Maximum connected players:", MAX_CLIENTS)
+        print("Set PICOCRAFT_MAX_CLIENTS to adjust the Windows host limit (4-12).")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\\nStopping PicoCraft...")
