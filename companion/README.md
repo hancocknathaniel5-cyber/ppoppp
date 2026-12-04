@@ -1,4 +1,4 @@
-# PicoCraft Companion 4.14
+# PicoCraft Companion 4.15
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
@@ -83,3 +83,11 @@ Choose a built-in pack from the home menu, or import a custom folder. Packs supp
 - Main-hand and offhand item models are aligned with their matching hands rather than floating near the screen centre.
 - Crossed plant models start at the block surface, and plant atlas stems extend to their bottom row to remove the floating appearance.
 - Oak, spruce, birch, cherry and autumn leaves use distinct pixel-cluster textures with transparent gaps, highlights and darker leaf edges.
+
+
+## 4.15 ores and lava update
+
+- Ore textures now use connected mineral seams, brighter crystal edges and rock-specific detail. Deepslate ore variants only generate below the deepslate-layer cutoff.
+- Ore faces use a separate transparent additive glow overlay. The glow mask is rebuilt when a resource pack refreshes the block atlas.
+- Natural underground lava pools form on cave floors deep below the surface. Rare surface springs create small basins on dry terrain.
+- Lava remains non-solid for movement, but its visible faces are culled like a full block. Nearby lava adds warm local illumination and a subtle flicker.
