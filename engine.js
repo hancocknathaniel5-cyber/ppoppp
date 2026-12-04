@@ -2091,7 +2091,7 @@
       uvs.push(...localUV);
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 12;
+    const MESH_Y_LAYERS_PER_FRAME = 20;
 
     function rebuildChunkMesh(chunk) {
       if (!threeRendererActive || !threeRenderer) return false;
@@ -2128,7 +2128,7 @@
 
       const layerBudget = chunk.meshUrgent
         ? (chunkWorkScale < 0.45 ? 8 : 24)
-        : (chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5 : MESH_Y_LAYERS_PER_FRAME);
+        : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -2372,8 +2372,11 @@
       const urgentProcessed = urgentMeshes.length > 0;
       if (urgentProcessed) rebuildChunkMesh(urgentMeshes[0].chunk);
 
-      let generationBudget = 1;
-      let meshBudget = urgentProcessed ? 0 : 1;
+      // Keep a small ready-to-render buffer around the player. Generate two
+      // nearby chunks per pass, and mesh two only when frame time is healthy.
+      // Under load, the adaptive scale automatically falls back to one mesh.
+      let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;
+      let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
