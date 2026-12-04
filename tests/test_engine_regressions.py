@@ -66,7 +66,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("4.7.0-webgpu-strict", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
-        self.assertIn("import('./renderer-webgpu.js')", ENGINE)
+        self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -83,7 +84,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("threeBridge", ENGINE)
         self.assertIn("isWebGPUBackend = true", WEBGPU_BUNDLE)
         self.assertIn("three/three.webgpu.js", RENDERER)
-        self.assertIn("three/three.tsl.js", RENDERER)
+        self.assertIn("three/three.core.js", RENDERER)
+        self.assertTrue((ROOT / "three" / "three.tsl.js").is_file())
 
 
     def test_webgpu_device_loss_stops_frame_submission_and_notifies_game(self):
@@ -114,11 +116,12 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("REVISION", WEBGPU_BUNDLE)
         self.assertIn("from './three.core.js'", WEBGPU_BUNDLE)
         self.assertIn("from './three.core.js'", TSL_BUNDLE)
-        self.assertIn("TSL.attribute('color', 'vec3')", RENDERER)
         self.assertIn("import * as CORE from './three/three.core.js';", RENDERER)
         for symbol in ["BufferGeometry", "Float32BufferAttribute", "CanvasTexture", "Fog", "LineSegments"]:
             self.assertIn("CORE." + symbol, RENDERER)
-        self.assertIn("TSL.texture(atlas, TSL.uv())", RENDERER)
+        self.assertIn("MeshStandardNodeMaterial", RENDERER)
+        self.assertIn("MeshPhongNodeMaterial", RENDERER)
+        self.assertIn("REVISION", TSL_BUNDLE)
 
     def test_separate_bridge_script_is_removed_from_page(self):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -177,9 +180,10 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("activeActionCounts.clear();", ENGINE)
 
     def test_extra_shader_effects_are_available_and_disableable(self):
-        self.assertIn("const dither = TSL.uniform(0)", RENDERER)
-        self.assertIn("TSL.fract(", RENDERER)
-        self.assertIn("const waterTint = TSL.uniform(1)", RENDERER)
+        self.assertIn("function setEffects(", RENDERER)
+        self.assertIn("solidMaterial.dithering = effects.terrainDither;", RENDERER)
+        self.assertIn("waterMaterial.color.setHex(effects.waterTint ? 0x1b6396 : 0x254c68);", RENDERER)
+        self.assertIn("waterMaterial.shininess", RENDERER)
         self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", RENDERER)
         self.assertIn("renderer._getFallback = null", RENDERER)
         for control in ["shaderTerrainDither", "shaderWaterTint"]:
