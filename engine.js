@@ -6,6 +6,13 @@
 (function (global) {
   'use strict';
 
+  // Resolve sibling modules against this script's real URL. Dynamic import() in a
+  // classic script loaded cross-origin can otherwise inherit an about:blank base.
+  const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
+    ? global.document.currentScript.src
+    : (global.document ? global.document.baseURI : global.location.href);
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
+
   const VERSION = '4.7.0-webgpu-strict';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
@@ -1102,7 +1109,7 @@
     let threeRenderer = null;
     let threeRendererActive = false;
     let threeRendererDisposed = false;
-    const rendererReady = import('./renderer-webgpu.js').then(module =>
+    const rendererReady = import(WEBGPU_RENDERER_URL).then(module =>
       module.createPicoCraftWebGPURenderer({
         canvas,
         atlasCanvas: blockAtlasCanvas,
