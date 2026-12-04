@@ -69,7 +69,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   const renderer = new THREE.WebGPURenderer({
     canvas,
-    antialias: false,
+    antialias: true,
     alpha: false,
     depth: true,
     powerPreference: 'high-performance'
@@ -185,11 +185,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   const atlas = new CORE.CanvasTexture(atlasCanvas);
   atlas.colorSpace = THREE.SRGBColorSpace;
-  atlas.magFilter = THREE.NearestFilter;
+  atlas.magFilter = THREE.LinearFilter;
   // Atlas mipmaps mix neighbouring tiles at small scales and can show
   // coloured seams; use stable per-tile filtering instead.
-  atlas.minFilter = THREE.LinearFilter;
-  atlas.generateMipmaps = false;
+  atlas.minFilter = THREE.LinearMipmapLinearFilter;
+  atlas.generateMipmaps = true;
+  atlas.anisotropy = Math.min(8, Number(device.limits.maxSamplerAnisotropy) || 4);
   atlas.needsUpdate = true;
 
   const animalAtlas = new CORE.CanvasTexture(animalAtlasCanvas);
@@ -379,9 +380,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function setTextureFilter(mode) {
-    atlas.magFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
-    atlas.minFilter = mode === 'pixel' ? THREE.NearestFilter : THREE.LinearFilter;
-    atlas.generateMipmaps = false;
+    const pixel = mode === 'pixel';
+    atlas.magFilter = pixel ? THREE.NearestFilter : THREE.LinearFilter;
+    atlas.minFilter = pixel ? THREE.NearestFilter : THREE.LinearMipmapLinearFilter;
+    atlas.generateMipmaps = !pixel;
+    atlas.anisotropy = pixel ? 1 : Math.min(8, Number(device.limits.maxSamplerAnisotropy) || 4);
+    atlas.needsUpdate = true;
+  }
+
+  function refreshAtlas() {
     atlas.needsUpdate = true;
   }
 
@@ -446,6 +453,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
     const time = ((Number(frame.worldTime) || 0) % 1 + 1) % 1;
     const daylight = Math.max(0, Math.min(1, Number(frame.daylight) || 0));
+    const smoothstep = (a, b, x) => {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
     const sunAngle = time * Math.PI * 2;
     const sunHeight = Math.sin(sunAngle);
     const sunX = Math.cos(sunAngle);
@@ -469,9 +480,26 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       frame.brightnessMode === 'balanced' ? 1.08 : 1.16;
     // Daylight remains broad and bright, but the night baseline is intentionally
     // lower so torches create a visible pool of warm light in caves and at night.
-    const daylightFactor = Math.pow(daylight, 1.35);
-    sunLight.intensity = (0.015 + daylightFactor * 3.05) * brightnessScale;
-    skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;
+    const daylightFactor = smoothstep(0.015, 0.98, daylight);
+    const twilightFactor = 1 - Math.min(1, Math.abs(sunHeight) / 0.34);
+    const twilightBlend = smoothstep(0, 1, twilightFactor);
+    sunLight.intensity = (0.006 + daylightFactor * 3.05) * brightnessScale;
+    skyFill.intensity = (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
+    skyFill.color.setRGB(
+      0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
+      0.39 + daylightFactor * 0.55 + twilightBlend * 0.025,
+      0.62 + daylightFactor * 0.36 - twilightBlend * 0.10
+    );
+    skyFill.groundColor.setRGB(
+      0.045 + daylightFactor * 0.36,
+      0.055 + daylightFactor * 0.29,
+      0.10 + daylightFactor * 0.18
+    );
+    sunLight.color.setRGB(
+      0.56 + daylightFactor * 0.44 + twilightBlend * 0.08,
+      0.64 + daylightFactor * 0.34 - twilightBlend * 0.10,
+      0.82 + daylightFactor * 0.16 - twilightBlend * 0.22
+    );
 
     const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];
     for (let i = 0; i < localLightPool.length; i++) {
@@ -553,6 +581,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setAnimalLayer,
     setLineLayer,
     setTextureFilter,
+    refreshAtlas,
     setEffects,
     getDeviceInfo: () => ({ ...deviceInfo, deviceLost }),
     renderFrame,
