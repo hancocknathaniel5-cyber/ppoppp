@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.13.0-content-and-gameplay-update';
+  const VERSION = '4.14.0-cave-lighting-and-visual-polish';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -549,11 +549,39 @@
         for (let x = 2; x < 16; x += 4) rect(ox + x, oy, 1, 16, '#55391f');
         rect(ox + 1, oy + 2, 1, 5, '#a67849');
         rect(ox + 10, oy + 9, 1, 5, '#a67849');
-      } else if (id === 5) {
-        rect(ox + 2, oy + 2, 5, 4, '#6ba64d');
-        rect(ox + 9, oy + 3, 5, 5, '#265c32');
-        rect(ox + 4, oy + 9, 6, 4, '#6ba64d');
-        rect(ox + 11, oy + 11, 3, 3, '#265c32');
+      } else if ([5,33,66,128,130].includes(id)) {
+        // Leaf blocks use individual pixel clusters with transparent gaps,
+        // layered highlights and darker edges instead of a few flat blobs.
+        ctx.clearRect(ox, oy, tile, tile);
+        const leafPalettes = {
+          5:   ['#285532','#3f793d','#68a34b','#a1c96a'],
+          33:  ['#173e32','#285c43','#477d52','#83a96a'],
+          66:  ['#496d35','#709848','#9dbd60','#c7dc83'],
+          128: ['#843e5c','#b7577b','#df8baa','#f5c2d4'],
+          130: ['#793b20','#a95025','#d77b32','#f2b34e']
+        };
+        const palette = leafPalettes[id] || leafPalettes[5];
+        const clusters = [[1,1],[7,1],[13,1],[4,7],[10,7],[1,13],[7,13],[13,13]];
+        for (const [cx, cy] of clusters) {
+          for (let dy = -3; dy <= 3; dy++) {
+            for (let dx = -3; dx <= 3; dx++) {
+              const x = cx + dx, y = cy + dy;
+              if (x < 0 || x >= 16 || y < 0 || y >= 16) continue;
+              const distance = Math.abs(dx) + Math.abs(dy);
+              if (distance > 3) continue;
+              const detail = rnd(x + cx * 3, y + cy * 5, id + 0x51);
+              if (distance === 3 && detail < 0.42) continue;
+              if (distance === 2 && detail < 0.08) continue;
+              let shade = distance === 0 ? 3 : distance === 1 ? 2 : distance === 2 ? 1 : 0;
+              if (detail > 0.94 && shade > 0) shade--;
+              rect(ox + x, oy + y, 1, 1, palette[shade]);
+            }
+          }
+        }
+        // Tiny dark branch pixels make the foliage read as layered leaves.
+        for (const [vx, vy] of [[3,4],[9,4],[6,10],[12,10],[3,14],[10,14]]) {
+          rect(ox + vx, oy + vy, 1, 1, palette[0]);
+        }
       } else if (id === 9) {
         for (let y = 3; y < 16; y += 5) rect(ox, oy + y, 16, 1, '#79552f');
         rect(ox + 4, oy + 1, 1, 2, '#d0a46b');
@@ -648,12 +676,6 @@
         }
         rect(ox + 3, oy + 4, 3, 2, '#557b49');
         rect(ox + 10, oy + 11, 3, 2, '#557b49');
-      } else if (id === 33) {
-        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-          const r = rnd(x, y, id);
-          if (r > 0.82) rect(ox + x, oy + y, 1, 1, '#467653');
-          else if (r < 0.12) rect(ox + x, oy + y, 1, 1, '#183f30');
-        }
       } else if (id === 34) {
         // Furnace front: dark stone casing with a warm firebox.
         rect(ox + 2, oy + 2, 12, 12, '#44484b');
@@ -777,8 +799,9 @@
           const stem=id===141?'#87633c':'#397c3e';
           for(let k=0;k<4;k++){
             const x=3+k*3,top=4+(k%2)*2;
-            rect(ox+x,oy+top,1,12-top,stem);
+            rect(ox+x,oy+top,1,16-top,stem);
             rect(ox+x-2,oy+top+2,3,2,modPlant?customPlantColor:id===138?'#d83c36':id===139?'#eee9d6':id===140?'#6c9fe2':id===143?'#df8ab9':id===141?'#a4814e':'#6aa64c');
+            rect(ox+x-1,oy+15,3,1,stem);
           }
           if(modPlant||id===138||id===139||id===140||id===143){
             const bloom=modPlant?customPlantColor:id===138?'#de3b32':id===139?'#f4f0dc':id===140?'#79b8ed':'#edabd0';
@@ -2560,7 +2583,7 @@
             }
 
             if (BLOCKS[id] && BLOCKS[id].model === 'plant') {
-              const tileUV=blockUV(id),yBase=y+0.02,yTop=y+0.86;
+              const tileUV=blockUV(id),yBase=y+0.001,yTop=y+0.96;
               const planes=[
                 [[wx+.13,yBase,wz+.13],[wx+.87,yBase,wz+.87],[wx+.87,yTop,wz+.87],[wx+.13,yTop,wz+.13]],
                 [[wx+.87,yBase,wz+.13],[wx+.13,yBase,wz+.87],[wx+.13,yTop,wz+.87],[wx+.87,yTop,wz+.13]]
@@ -5802,19 +5825,54 @@
       renderAnimals(yaw);
       renderBreakingCracks();
       renderLocalHeldItem();
-      const localLights = voidWorld ? [] : getNearbyLocalLights();
+
+      // A held torch is a real local light, including when it occupies the
+      // offhand. Keep one slot free so it is not displaced by placed lights.
+      const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
+        ? Number(inventory[selectedSlot].id) || 0 : 0;
+      const offHeldId = Number(offhandSlot.id) || 0;
+      const handTorch = mainHeldId === 12 || offHeldId === 12;
+      const localLights = voidWorld ? [] : getNearbyLocalLights().slice(
+        0, handTorch ? MAX_LOCAL_LIGHTS - 1 : MAX_LOCAL_LIGHTS
+      );
+      if (handTorch && cameraViewMode === 0 && !voidWorld) {
+        localLights.unshift({
+          x: renderCamera.x + direction[0] * 0.42,
+          y: renderCamera.y + direction[1] * 0.42 - 0.04,
+          z: renderCamera.z + direction[2] * 0.42,
+          color: 0xffb45c, intensity: 30, range: 9, id: 12, held: true
+        });
+      }
+
+      // Determine whether opaque blocks cover the player's sky column. This
+      // keeps open shafts bright but makes sealed caves depend on local lights.
+      const playerBlockX = Math.floor(player.x), playerBlockZ = Math.floor(player.z);
+      const eyeY = player.y + 1.62;
+      const surfaceY = heightAt(playerBlockX, playerBlockZ);
+      let underground = false;
+      if (!voidWorld && eyeY < surfaceY - 1.0) {
+        const scanTop = Math.min(WORLD_MAX_Y, Math.ceil(surfaceY));
+        for (let scanY = Math.floor(eyeY) + 1; scanY <= scanTop; scanY++) {
+          const coverId = getLoadedBlock(playerBlockX, scanY, playerBlockZ);
+          if (coverId && !isWaterBlock(coverId) && isOpaque(coverId)) {
+            underground = true;
+            break;
+          }
+        }
+      }
+
       renderWorldLightDecorations(localLights);
       threeRenderer.renderFrame({
         width: canvas.width, height: canvas.height, fov: fieldOfView,
         camPos: renderCamera, targetPos: targetPoint, playerPos: player,
         skyMix, fogColor: activeFogColor, fogStart: activeFogStart,
-        fogEnd: activeFogEnd, worldTime, daylight, brightnessMode,
+        fogEnd: activeFogEnd, worldTime, daylight, brightnessMode, underground,
         colorProfile, shaderTime: frameCounter / 60, fogEnabled: fogMode !== 'off',
         renderDistance, chunkSize: CHUNK_SIZE,
         localLights,
         heldItems: {
-          mainId: inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0,
-          offhandId: offhandSlot.id || 0,
+          mainId: mainHeldId,
+          offhandId: offHeldId,
           firstPerson: cameraViewMode === 0,
           action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
           actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
