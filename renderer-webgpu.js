@@ -418,7 +418,6 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       ? 68 + (effects.waterWaves ? Math.sin(time * 1.7) * 9 : 0)
       : 14;
     waterMaterial.specular.setHex(effects.waterShimmer ? 0x91cfff : 0x416781);
-    sunLight.color.setHex(effects.warmLighting ? 0xffefcf : 0xfff8e9);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
   }
@@ -516,9 +515,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       0.10 + daylightFactor * 0.18
     );
     sunLight.color.setRGB(
-      0.56 + daylightFactor * 0.44 + twilightBlend * 0.08,
-      0.64 + daylightFactor * 0.34 - twilightBlend * 0.10,
-      0.82 + daylightFactor * 0.16 - twilightBlend * 0.22
+      0.56 + daylightFactor * 0.44 + twilightBlend * 0.08 + (effects.warmLighting ? 0.05 : 0),
+      0.64 + daylightFactor * 0.34 - twilightBlend * 0.10 - (effects.warmLighting ? 0.025 : 0),
+      0.82 + daylightFactor * 0.16 - twilightBlend * 0.22 - (effects.warmLighting ? 0.06 : 0)
     );
 
     const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];
