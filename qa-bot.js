@@ -121,7 +121,7 @@
       if (Array.isArray(diagnostics)) diagnostics.forEach(result=>check('Engine: '+result.name,result.ok,result.detail||''));
       else check('Engine diagnostics returned a result list',false,'Unexpected diagnostics response');
       const before=JSON.stringify(game.getState().inventory||[]);
-      check('Inventory snapshot can be read',before.length>2);
+      check('Inventory snapshot can be read',Array.isArray(state.inventory));
       check('Renderer reports a finite loaded-chunk count',
         Number.isFinite(Number(game.getStats && game.getStats().loadedChunks)));
       // Exercise the block write/read path at a temporary cell and restore it
