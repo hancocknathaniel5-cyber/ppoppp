@@ -955,6 +955,29 @@
     canvasParent.appendChild(heldItemOverlay);
     const chunks = new Map();
     const edits = new Map();
+    // Client-side light index is bucketed by chunk so only nearby sources are
+    // considered each frame. It never creates extra world entities or Pico work.
+    const lightSourcesByChunk = new Map();
+    const MAX_LOCAL_LIGHTS = 8;
+    function isLocalLightBlock(id) {
+      return id === 12 || id === 93 || id === 102 || id === 114 || id === 124;
+    }
+    function trackLocalLight(x, y, z, id) {
+      x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+      const chunkKey = key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE));
+      const cellKey = key3(x, y, z);
+      let bucket = lightSourcesByChunk.get(chunkKey);
+      if (isLocalLightBlock(id)) {
+        if (!bucket) {
+          bucket = new Map();
+          lightSourcesByChunk.set(chunkKey, bucket);
+        }
+        bucket.set(cellKey, { x, y, z, id });
+      } else if (bucket) {
+        bucket.delete(cellKey);
+        if (!bucket.size) lightSourcesByChunk.delete(chunkKey);
+      }
+    }
     const keys = new Set();
     const waterFrontier = new Set();
     let waterTickTimer = 0;
@@ -1418,6 +1441,7 @@
             if (chunk.blocks[accentIndex] === 0 && isCaveVoxel(x, accentY, z, top) &&
                 hash2(x, z, seed ^ 0xcca2) > 0.83) {
               chunk.blocks[accentIndex] = hash2(x,z,seed ^ 0xcca3) > 0.55 ? 123 : 124;
+              trackLocalLight(x, accentY, z, chunk.blocks[accentIndex]);
             }
           } else {
             // Search along the whole column for actual cave roof/floor cells.
@@ -1715,6 +1739,7 @@
         const p = editKey.split(',').map(Number);
         if (floorDiv(p[0], CHUNK_SIZE) === cx && floorDiv(p[2], CHUNK_SIZE) === cz && p[1] >= WORLD_MIN_Y && p[1] <= WORLD_MAX_Y) {
           chunk.blocks[chunkIndex(mod(p[0], CHUNK_SIZE), p[1], mod(p[2], CHUNK_SIZE))] = id;
+          trackLocalLight(p[0], p[1], p[2], id);
         }
       }
       return chunk;
@@ -1726,7 +1751,10 @@
       const lz = z - chunk.cz * CHUNK_SIZE;
       if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE) return;
       const index = chunkIndex(lx, y, lz);
-      if (chunk.blocks[index] === 0 || id === 4 || id === 65 || chunk.blocks[index] === 64) chunk.blocks[index] = id;
+      if (chunk.blocks[index] === 0 || id === 4 || id === 65 || chunk.blocks[index] === 64) {
+        chunk.blocks[index] = id;
+        trackLocalLight(x, y, z, id);
+      }
     }
 
     function markChunkMeshDirty(chunk) {
@@ -1823,6 +1851,7 @@
       if (old === id) return false;
       chunk.blocks[idx] = id;
       edits.set(key3(x, y, z), id);
+      trackLocalLight(x, y, z, id);
       if (isWaterBlock(id)) queueWaterCell(x, y, z);
       if (!isWaterBlock(id)) {
         for (const [dx,dy,dz] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) {
@@ -2092,6 +2121,23 @@
               continue;
             }
 
+            if (id === 12) {
+              // A torch is a slim wooden shaft with a raised flame, not a full cube.
+              appendMeshBox(wx, y, wz, .43,.04,.43,.57,.72,.57, 4, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, .39,.70,.39,.61,.93,.61, 12, positions, colors, uvs);
+              continue;
+            }
+
+            if (id === 102) {
+              // Hanging lantern: compact metal cage around a warm glass core.
+              appendMeshBox(wx, y, wz, .46,.82,.46,.54,.91,.54, 103, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, .31,.29,.31,.69,.72,.69, 102, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, .25,.35,.25,.75,.66,.75, 114, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, .38,.24,.38,.62,.31,.62, 103, positions, colors, uvs);
+              appendMeshBox(wx, y, wz, .38,.69,.38,.62,.76,.62, 103, positions, colors, uvs);
+              continue;
+            }
+
             if (id === 124) {
               // Hanging glow berries: thin vine, small leaves and bright berries.
               appendMeshBox(wx, y, wz, .47,.20,.47,.53,1.00,.53, 123, positions, colors, uvs);
@@ -2273,6 +2319,9 @@
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
             if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
+            // Generated lights are rebuilt with their chunk; saved placed lights
+            // are re-indexed when that chunk is generated again.
+            lightSourcesByChunk.delete(key);
           }
         }
       }
@@ -5567,6 +5616,7 @@
           if (!Number.isInteger(id) || id < 0 || !BLOCKS[id] || p.length !== 3 ||
               !p.every(Number.isFinite) || p[1] < WORLD_MIN_Y || p[1] > WORLD_MAX_Y) continue;
           edits.set(entry[0], id);
+          trackLocalLight(p[0], p[1], p[2], id);
           if (isWaterBlock(id)) {
             const p = entry[0].split(',').map(Number);
             queueWaterCell(p[0], p[1], p[2]);
@@ -5581,6 +5631,7 @@
           const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
           if (chunk) {
             chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))] = id;
+            trackLocalLight(x, y, z, id);
             markChunkMeshDirty(chunk);
           }
         }
