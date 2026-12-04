@@ -187,11 +187,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // ambient occlusion are already baked into vertex colours by engine.js.
   // Applying a second physical-light pass was multiplying those values again,
   // making the entire world unnecessarily dark.
-  const solidMaterial = new THREE.MeshStandardNodeMaterial({
+  const solidMaterial = new THREE.MeshLambertNodeMaterial({
     side: THREE.DoubleSide,
-    vertexColors: false,
-    roughness: 0.96,
-    metalness: 0
+    vertexColors: false
   });
   solidMaterial.colorNode = terrainGraded;
 
@@ -248,9 +246,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const effects = {
     waterWaves: options.waterWaves !== false,
     waterShimmer: options.waterShimmer !== false,
-    colorGrading: options.colorGrading !== false,
-    warmLighting: options.warmLighting !== false,
-    terrainDither: options.terrainDither !== false,
+    // Keep the default look close to clean vanilla voxel graphics.
+    // These stylised post-colour effects remain opt-in.
+    colorGrading: options.colorGrading === true,
+    warmLighting: options.warmLighting === true,
+    terrainDither: options.terrainDither === true,
     waterTint: options.waterTint !== false
   };
 
@@ -371,13 +371,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
 
   function updateShaderState(frame) {
     const profile = frame.colorProfile || 'natural';
-    const profileSaturation = profile === 'muted' ? 0.78 : profile === 'vibrant' ? 1.12 : 0.94;
-    const brightness = frame.brightnessMode === 'darker' ? 0.88 :
-      frame.brightnessMode === 'balanced' ? 1.04 : 0.96 + (Number(frame.daylight) || 0) * 0.04;
+    const profileSaturation = profile === 'muted' ? 0.90 : profile === 'vibrant' ? 1.08 : 1;
+    const brightness = frame.brightnessMode === 'darker' ? 1.0 :
+      frame.brightnessMode === 'balanced' ? 1.16 : 1.12 + (Number(frame.daylight) || 0) * 0.06;
     saturation.value = effects.colorGrading ? profileSaturation : 1;
-    contrast.value = effects.colorGrading ? 1.035 : 1;
-    warmth.value = effects.warmLighting ? Math.max(0, Math.min(1, Number(frame.daylight) || 0)) * 0.055 : 0;
-    dither.value = effects.terrainDither ? 0.72 / 255 : 0;
+    contrast.value = effects.colorGrading ? 1.0 : 1;
+    warmth.value = effects.warmLighting ? Math.max(0, Math.min(1, Number(frame.daylight) || 0)) * 0.025 : 0;
+    dither.value = effects.terrainDither ? 0.25 / 255 : 0;
     waterTime.value = Number(frame.shaderTime) || 0;
     waveStrength.value = effects.waterWaves ? 0.022 : 0;
     shimmer.value = effects.waterShimmer ? 1 : 0;
@@ -434,8 +434,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       Math.sin(sunAngle * 0.72) * 30
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 5), cam.z);
-    sunLight.intensity = 0.08 + daylight * 1.35;
-    skyFill.intensity = 0.22 + daylight * 0.42;
+    // Brighter indirect fill lifts shaded faces without flattening cast shadows.
+    sunLight.intensity = 0.18 + daylight * 1.55;
+    skyFill.intensity = 0.62 + daylight * 0.68;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
