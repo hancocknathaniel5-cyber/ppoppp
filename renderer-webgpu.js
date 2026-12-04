@@ -591,7 +591,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       active.add(key);
       let group = current.get(key);
       const skinKey = String(actor.skin||'classic');
-      const modelKey = [skinKey,actor.held||0,actor.offhand||0,actor.mainMaterial||'',actor.offhandMaterial||''].join('|');
+      const modelKey = [skinKey,JSON.stringify(actor.skinColor||null),JSON.stringify(actor.shirtColor||null),actor.held||0,actor.offhand||0,actor.mainMaterial||'',actor.offhandMaterial||''].join('|');
       if (!group || group.userData.modelKey !== modelKey) {
         if (group) {
           scene.remove(group);
