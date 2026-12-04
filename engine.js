@@ -1205,7 +1205,7 @@
     const MAX_WATER_CHECKS_PER_TICK = 64;
     const MAX_WATER_CHANGES_PER_TICK = 8;
     const WATER_ACTIVE_DISTANCE = 36;
-    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });
+    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });
     const WATER_SEED_COLUMNS_PER_TICK = 32;
     let waterSeedChunks = [];
     let waterSeedChunkIndex = 0;
@@ -2043,7 +2043,8 @@
         for (const feature of mod.worldFeatures) {
           for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
             const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
-            if (feature.biomes.length && !feature.biomes.includes(biome)) continue;
+            const featureBiome=feature.type==='cave'?caveBiomeAt(wx,wz):biome;
+            if (feature.biomes.length && !feature.biomes.includes(featureBiome)) continue;
             if (feature.type==='surface') {
               if (top<feature.minY || top>feature.maxY || isWaterBiome(biome)) continue;
               if (hash2(wx,wz,seed^feature.blockId*131^0x71a1) > feature.chance) continue;
