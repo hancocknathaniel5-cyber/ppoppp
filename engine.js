@@ -815,7 +815,7 @@
     return atlas;
   }
 
-  function create(config)  function create(config) {
+  function create(config) {
     const options = config && typeof config === 'object' && !('getContext' in config)
       ? config
       : { canvas: config };
