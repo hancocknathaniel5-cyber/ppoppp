@@ -3810,6 +3810,10 @@
       // Filled buckets place a fresh source on the face being targeted.
       if (blockId === 135) {
         const x = hit.px, y = hit.py, z = hit.pz;
+        if (canPlaceBlock && !canPlaceBlock({ x, y, z, hit, liquid: true })) {
+          showMessage('Water placement is disabled in this challenge');
+          return;
+        }
         if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y || getLoadedBlock(x,y,z) !== AIR) return;
         const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
         if (!targetChunk) { showMessage('That area is still loading'); return; }
