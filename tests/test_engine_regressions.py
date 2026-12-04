@@ -34,13 +34,14 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("findLandingSurface(player.x, player.z, previousY, candidateY)", ENGINE)
         self.assertIn("function hasGroundSupport(", ENGINE)
 
-    def test_mesh_edits_do_not_discard_in_progress_build_each_time(self):
+    def test_block_edits_cancel_stale_mesh_and_prioritise_rebuild(self):
         start = ENGINE.index("function markChunkMeshDirty(")
         end = ENGINE.index("\n    }", start)
         body = ENGINE[start:end]
-        self.assertIn("chunk.meshBuild.stale = true", body)
-        self.assertNotIn("chunk.meshBuild = null", body)
-        self.assertIn("if (build.stale)", ENGINE)
+        self.assertIn("chunk.meshBuild = null", body)
+        self.assertIn("if (urgent) chunk.meshUrgent = true", body)
+        self.assertIn("const urgentMeshes = []", ENGINE)
+        self.assertIn("urgentMeshes[0].chunk", ENGINE)
 
     def test_non_solid_building_blocks_are_placeable(self):
         expected = [12, 94, 95, 102, 103, 104, 105, 106, 113]
@@ -60,12 +61,12 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("chunkPrepareTimer >= 0.075", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
-        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 10;", ENGINE)
-        self.assertIn("chunkWorkScale < 0.45 ? 3 : chunkWorkScale < 0.75 ? 5", ENGINE)
-        self.assertIn("let meshBudget = 1;", ENGINE)
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 12;", ENGINE)
+        self.assertIn("chunkWorkScale < 0.45 ? 8 : 24", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed ? 0 : 1;", ENGINE)
 
     def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.7.0-webgpu-strict", ENGINE)
+        self.assertIn("4.7.1-webgpu-secure", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
@@ -269,13 +270,15 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('id="debugButton"', PAGE)
         self.assertIn('$("debugButton").addEventListener("click"', PAGE)
 
-    def test_windows_host_supports_optional_tls_for_secure_context_testing(self):
+    def test_windows_host_requires_tls_for_secure_context_testing(self):
         self.assertIn("import ssl", HOST)
         self.assertIn("def configure_tls(server):", HOST)
         self.assertIn("ssl.PROTOCOL_TLS_SERVER", HOST)
         self.assertIn("ssl.TLSVersion.TLSv1_2", HOST)
         self.assertIn('PICOCRAFT_TLS_CERT', HOST)
         self.assertIn('PICOCRAFT_TLS_KEY', HOST)
+        self.assertIn("HTTPS is mandatory.", HOST)
+        self.assertIn("LOW_RESOURCE_PROFILE", HOST)
         self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
 
     def test_stability_build_packages_current_release_notes(self):
@@ -285,7 +288,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_torches_and_lanterns_have_non_cube_models(self):
         self.assertIn("if (id === 12)", ENGINE)
-        self.assertIn("A torch is a slim wooden shaft with a raised flame", ENGINE)
+        self.assertIn("Floor torches stand upright; wall torches lean away from support", ENGINE)
+        self.assertIn("function appendTorchBox(", ENGINE)
         self.assertIn("if (id === 102)", ENGINE)
         self.assertIn("Hanging lantern: compact metal cage around a warm glass core", ENGINE)
         self.assertIn("renderWorldLightDecorations(localLights)", ENGINE)
@@ -312,6 +316,26 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;", RENDERER)
         self.assertIn("cam.y + sunHeight * 0.22 * sunOrbDistance", RENDERER)
         self.assertIn("sunOrb.visible = sunHeight > -0.035;", RENDERER)
+
+
+    def test_player_style_updates_local_and_remote_avatar_palettes(self):
+        self.assertIn("playerSkin: getPlayerSkin()", PAGE)
+        self.assertIn("options.playerSkin || 'classic'", ENGINE)
+        self.assertIn("const palettes = {", ENGINE)
+
+    def test_lush_caves_scan_real_cave_floor_and_ceiling_cells(self):
+        self.assertIn("const minCaveY = WORLD_MIN_Y + 10;", ENGINE)
+        self.assertIn("const maxCaveY = Math.min(top - 5, WORLD_MAX_Y - 2);", ENGINE)
+        self.assertIn("lushDecorations >= 2", ENGINE)
+        self.assertIn("trackLocalLight(x, sampleY, z, 124)", ENGINE)
+
+    def test_client_multiplayer_requires_secure_websocket(self):
+        self.assertIn('const protocol = "wss://";', PAGE)
+
+    def test_block_actions_use_short_input_delay_and_urgent_mesh_updates(self):
+        self.assertIn("const PLACE_DELAY = 0.025;", ENGINE)
+        self.assertIn("const PLACE_REPEAT_DELAY = 0.14;", ENGINE)
+        self.assertIn("markChunkMeshDirty(chunk, true)", ENGINE)
 
     def test_current_minigame_roster_contains_the_preserved_core_modes(self):
         for game in ["parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek"]:
