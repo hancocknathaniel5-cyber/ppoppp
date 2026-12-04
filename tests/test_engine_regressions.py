@@ -474,7 +474,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("entry.animSpeed", ENGINE)
         self.assertIn("entry.walkBlend", ENGINE)
         self.assertIn("Math.min(7,entry.animSpeed)*animDt*2.8", ENGINE)
-        self.assertIn("Math.exp(-animDt*8)", ENGINE)
+        self.assertIn("Math.exp(-animDt * 8)", ENGINE)
         self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
 
 
