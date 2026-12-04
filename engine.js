@@ -1645,51 +1645,106 @@
       return clamp(Math.floor(15 + continent + hills + detail + mountainLift - riverCut - oceanShelf), 3, 38);
     }
 
-    // Broad climate fields create connected regions without storing a biome map.
-    // Elevation adds mountain ranges; climate adds jungle, swamp, taiga, birch woodland,
-    // savanna and badlands while keeping every column deterministic across chunk edges.
+    // Temperature is a world climate field, cooled by elevation. These three
+    // bands are shared by biome selection and shoreline rules.
+    function temperatureAt(x, z, knownElevation) {
+      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      const base = valueNoise(x * 0.0040, z * 0.0040, seed ^ 0x2f11);
+      const altitudeCooling = clamp(Math.max(0, elevation - 22) * 0.0045, 0, 0.18);
+      return clamp(base - altitudeCooling, 0, 1);
+    }
+
+    function temperatureBandAt(x, z, knownElevation) {
+      const temperature = temperatureAt(x, z, knownElevation);
+      return temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
+    }
+
+    // Return the actual water level produced by natural terrain generation.
+    // Kept independent of biomeAt() so coast detection cannot recurse.
+    function naturalWaterLevelAt(x, z) {
+      const elevation = heightAt(x, z);
+      const distanceFromSpawn = Math.hypot(x, z);
+      const temperature = temperatureAt(x, z, elevation);
+      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
+      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
+      const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
+      const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
+      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
+
+      if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
+        return WATER_BIOME_LEVELS.ocean;
+      }
+      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.69 &&
+          elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+          temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
+      if (!coldTaigaClimate && lakeStrengthAt(x, z) > 0.70 &&
+          elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
+          temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
+      if (temperatureBand === 'hot' && localMoisture > 0.78 &&
+          elevation < WATER_BIOME_LEVELS.mangrove_swamp) return WATER_BIOME_LEVELS.mangrove_swamp;
+      return null;
+    }
+
+    // Beaches only exist beside generated water. The shoreline is flattened to
+    // that water's surface level, rather than appearing as a sunken sand strip.
+    function shorelineWaterLevelAt(x, z, knownElevation) {
+      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      if (temperatureBandAt(x, z, elevation) === 'cold') return null;
+      const levels = [];
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, nz = z + dz;
+        const level = naturalWaterLevelAt(nx, nz);
+        if (level === null || heightAt(nx, nz) >= level) continue;
+        levels.push(level);
+      }
+      if (!levels.length) return null;
+      levels.sort((a, b) => a - b);
+      const shorelineLevel = levels[Math.floor(levels.length / 2)];
+      if (elevation < shorelineLevel - 3 || elevation > shorelineLevel + 2) return null;
+      return shorelineLevel;
+    }
+
+    // Broad climate fields use deterministic cold, warm and hot temperature bands.
     function biomeAt(x, z, knownElevation) {
       const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return 'plains';
 
-      const temperature = valueNoise(x * 0.0040, z * 0.0040, seed ^ 0x2f11);
+      const temperature = temperatureAt(x, z, elevation);
+      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
       const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
       const riverStrength = riverStrengthAt(x, z);
       const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
+      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      // Water sub-biomes are evaluated before climate regions, so rivers can
-      // naturally pass through forests, plains and mountain foothills.
-      // Cold taiga climate must win over the water-biome overrides. Previously
-      // these columns could be labelled as rivers and filled vertically to sea level.
-      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
       if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
       if (!coldTaigaClimate && riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
       if (!coldTaigaClimate && lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
-      if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
+      if (temperatureBand !== 'cold' && shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
-      if (elevation > 31 && temperature < 0.43 && localMoisture > 0.40) return 'grove';
+      if (elevation > 31 && temperatureBand === 'cold' && localMoisture > 0.40) return 'grove';
       if (temperature < 0.25) return 'snowy';
-      if (temperature < 0.42 && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
-      if (temperature < 0.42 && localMoisture > 0.48) return 'taiga';
-      if (temperature > 0.44 && temperature < 0.64 && localMoisture > 0.73 && climateDetail > 0.55) return 'dark_forest';
+      if (temperatureBand === 'cold' && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
+      if (temperatureBand === 'cold' && localMoisture > 0.48) return 'taiga';
+      if (temperatureBand === 'warm' && temperature > 0.44 && temperature < 0.64 && localMoisture > 0.73 && climateDetail > 0.55) return 'dark_forest';
       if (elevation > 22 && elevation < 36 && temperature > 0.40 && temperature < 0.72 && localMoisture > 0.37 && localMoisture < 0.67) return 'meadow';
-      if (temperature > 0.43 && temperature < 0.68 && localMoisture > 0.48 && climateDetail > 0.76) return 'flower_forest';
-      if (temperature > 0.68 && localMoisture > 0.78) return 'mangrove_swamp';
-      if (temperature > 0.72 && moisture < 0.28) return 'badlands';
-      if (temperature > 0.68 && moisture < 0.43) return 'savanna';
-      if (temperature > 0.68 && moisture > 0.69) return 'jungle';
-      if (localMoisture > 0.76 && temperature > 0.34 && temperature < 0.69) return 'swamp';
-      if (temperature > 0.73 && moisture < 0.58) return 'desert';
-      if (temperature > 0.55 && temperature < 0.69 && moisture > 0.57) return 'cherry';
-      if (temperature > 0.39 && temperature < 0.61 && moisture > 0.39 && moisture < 0.66) return 'autumn';
-      if (temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
+      if (temperatureBand !== 'cold' && temperature > 0.43 && temperature < 0.68 && localMoisture > 0.48 && climateDetail > 0.76) return 'flower_forest';
+      if (temperatureBand === 'hot' && localMoisture > 0.78) return 'mangrove_swamp';
+      if (temperatureBand === 'hot' && moisture < 0.28) return 'badlands';
+      if (temperatureBand === 'hot' && moisture < 0.43) return 'savanna';
+      if (temperatureBand === 'hot' && moisture > 0.69) return 'jungle';
+      if (localMoisture > 0.76 && temperatureBand === 'warm') return 'swamp';
+      if (temperatureBand === 'hot' && temperature > 0.73 && moisture < 0.58) return 'desert';
+      if (temperatureBand === 'warm' && temperature > 0.55 && moisture > 0.57) return 'cherry';
+      if (temperatureBand === 'warm' && temperature > 0.39 && temperature < 0.61 && moisture > 0.39 && moisture < 0.66) return 'autumn';
+      if (temperatureBand === 'warm' && temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
       if (localMoisture > 0.59) return 'forest';
       return 'plains';
     }
@@ -1800,6 +1855,7 @@
         vertexCount: 0,
         waterBuffer: null,
         waterVertexCount: 0,
+        waterSimulationSeeded: false,
         waterColorOffset: 0,
         waterUvOffset: 0,
         needsMesh: true,
@@ -1823,12 +1879,14 @@
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const x = baseX + lx;
           const z = baseZ + lz;
-          const top = heightAt(x, z);
-          const biome = biomeAt(x, z, top);
+          const naturalTop = heightAt(x, z);
+          const biome = biomeAt(x, z, naturalTop);
+          const shorelineLevel = biome === 'beach' ? shorelineWaterLevelAt(x, z, naturalTop) : null;
+          const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;
           const riverStrength = riverStrengthAt(x, z);
-          const beach = top <= 10;
+          const beach = biome === 'beach';
           const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
-          const isShore = biome === 'beach' || top <= 10;
+          const isShore = biome === 'beach';
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
             if (y === WORLD_MIN_Y || (y < WORLD_MIN_Y + 3 && hash3(x, y, z, seed ^ 0x7bed) > 0.48)) id = 7;
@@ -1966,10 +2024,21 @@
             const inOcean = biome === 'ocean';
             if (inOcean && top <= 9) {
               const reef = hash2(x, z, seed ^ 0x0cea);
-              if (reef > 0.91) chunk.blocks[chunkIndex(lx, top + 1, lz)] = 88 + Math.floor(hash2(x, z, seed ^ 0x0ceb) * 4);
-              else if (reef > 0.77) {
-                chunk.blocks[chunkIndex(lx, top + 1, lz)] = 94;
-                if (reef > 0.85) chunk.blocks[chunkIndex(lx, top + 2, lz)] = 95;
+              if (reef > 0.91) {
+                chunk.blocks[chunkIndex(lx, top + 1, lz)] = 88 + Math.floor(hash2(x, z, seed ^ 0x0ceb) * 4);
+              } else if (reef > 0.77) {
+                const waterDepth = waterLevel - top;
+                if (reef > 0.85 && waterDepth >= 3) {
+                  // Kelp grows upward from the seabed as connected underwater segments.
+                  const kelpHeight = Math.min(2 + Math.floor(hash2(x, z, seed ^ 0x0cec) * 4), waterDepth);
+                  for (let segment = 0; segment < kelpHeight; segment++) {
+                    const kelpY = top + 1 + segment;
+                    const kelpIndex = chunkIndex(lx, kelpY, lz);
+                    if (isWaterBlock(chunk.blocks[kelpIndex])) chunk.blocks[kelpIndex] = 95;
+                  }
+                } else {
+                  chunk.blocks[chunkIndex(lx, top + 1, lz)] = 94;
+                }
               }
               if (reef > 0.985 && top + 1 <= WORLD_MAX_Y) chunk.blocks[chunkIndex(lx, top + 1, lz)] = 92;
             }
@@ -2479,6 +2548,7 @@
       waterTickTimer += dt;
       if (waterTickTimer < 0.12) return;
       waterTickTimer = 0;
+      seedNearbyRenderedChunkWater();
       if (!waterFrontier.size) return;
 
       let changes = 0;
@@ -2661,6 +2731,43 @@
 
     const MESH_Y_LAYERS_PER_FRAME = 20;
 
+    function seedRenderedChunkWater(chunk) {
+      if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
+      const baseX = chunk.cx * CHUNK_SIZE;
+      const baseZ = chunk.cz * CHUNK_SIZE;
+      // Wait until the whole chunk is inside the simulation radius. Otherwise
+      // cells rejected here could be forgotten before the player reaches them.
+      if (Math.max(Math.abs(baseX - player.x), Math.abs(baseX + CHUNK_SIZE - 1 - player.x)) > WATER_ACTIVE_DISTANCE ||
+          Math.max(Math.abs(baseZ - player.z), Math.abs(baseZ + CHUNK_SIZE - 1 - player.z)) > WATER_ACTIVE_DISTANCE) return;
+
+      for (let z = 0; z < CHUNK_SIZE; z++) {
+        for (let x = 0; x < CHUNK_SIZE; x++) {
+          const wx = baseX + x, wz = baseZ + z;
+          const top = heightAt(wx, wz);
+          const biome = biomeAt(wx, wz, top);
+          if (!isWaterBiome(biome)) continue;
+          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
+          for (let y = waterLevel; y > top; y--) {
+            const id = chunk.blocks[chunkIndex(x, y, z)];
+            const above = y >= WORLD_MAX_Y ? 0 : chunk.blocks[chunkIndex(x, y + 1, z)];
+            if (isWaterBlock(id) && !isWaterBlock(above)) {
+              // Seed only each column's top water cell. Lower water remains
+              // stable until a surface flow actually reaches it.
+              queueWaterCell(wx, y, wz);
+              break;
+            }
+          }
+        }
+      }
+      chunk.waterSimulationSeeded = true;
+    }
+
+    function seedNearbyRenderedChunkWater() {
+      for (const chunk of chunks.values()) {
+        if (chunk.threeSynced && !chunk.waterSimulationSeeded) seedRenderedChunkWater(chunk);
+      }
+    }
+
     function rebuildChunkMesh(chunk) {
       if (!threeRendererActive || !threeRenderer) return false;
       if (!chunk.meshBuild) {
@@ -2751,6 +2858,52 @@
               for (const side of sides) {
                 if (isOpaque(side.neighbor) || isWaterBlock(side.neighbor)) continue;
                 appendQuad(waterPositions, waterColors, waterUVs, side.verts, waterTileUV, [0.66, 0.84, 0.96]);
+              }
+              continue;
+            }
+
+            if (id === 94) {
+              // Seagrass is a cluster of short, tapered fronds rooted on the seabed.
+              const tileUV = blockUV(id);
+              const baseY = y + 0.015;
+              const fronds = [
+                [[wx+.50,baseY,wz+.50],[wx+.54,y+.54,wz+.49],[wx+.36,y+.62,wz+.48],[wx+.34,baseY,wz+.49]],
+                [[wx+.50,baseY,wz+.50],[wx+.60,y+.70,wz+.54],[wx+.49,y+.78,wz+.58],[wx+.48,baseY,wz+.51]],
+                [[wx+.50,baseY,wz+.50],[wx+.42,y+.66,wz+.62],[wx+.30,y+.58,wz+.58],[wx+.48,baseY,wz+.51]],
+                [[wx+.50,baseY,wz+.50],[wx+.69,y+.48,wz+.43],[wx+.58,y+.58,wz+.38],[wx+.49,baseY,wz+.49]]
+              ];
+              for (const frond of fronds) {
+                appendQuad(positions,colors,uvs,frond,tileUV,[.91,1.0,.88]);
+                appendQuad(positions,colors,uvs,[frond[1],frond[0],frond[3],frond[2]],tileUV,[.72,.88,.72]);
+              }
+              continue;
+            }
+
+            if (id === 95) {
+              // Kelp is a slender, gently bending two-ribbon stalk. Stacked
+              // segments join into a continuous column instead of cube faces.
+              const tileUV = blockUV(id);
+              const baseY = y + .005;
+              const topY = y + .995;
+              const phase = hash2(wx,wz,seed ^ 0x95a1) * Math.PI * 2;
+              const bendX = Math.sin(y * .58 + phase) * .045;
+              const bendZ = Math.cos(y * .52 + phase) * .045;
+              const width = .105;
+              const ribbonA = [
+                [wx+.5-width,baseY,wz+.5],
+                [wx+.5+width,baseY,wz+.5],
+                [wx+.5+width+bendX,topY,wz+.5+bendZ],
+                [wx+.5-width+bendX,topY,wz+.5+bendZ]
+              ];
+              const ribbonB = [
+                [wx+.5,baseY,wz+.5-width],
+                [wx+.5,baseY,wz+.5+width],
+                [wx+.5+bendX,topY,wz+.5+width+bendZ],
+                [wx+.5+bendX,topY,wz+.5-width+bendZ]
+              ];
+              for (const ribbon of [ribbonA,ribbonB]) {
+                appendQuad(positions,colors,uvs,ribbon,tileUV,[.78,1.0,.78]);
+                appendQuad(positions,colors,uvs,[ribbon[1],ribbon[0],ribbon[3],ribbon[2]],tileUV,[.58,.82,.62]);
               }
               continue;
             }
@@ -2974,6 +3127,7 @@
       chunk.meshBuild = null;
       chunk.needsMesh = false;
       chunk.meshUrgent = false;
+      seedRenderedChunkWater(chunk);
       return true;
     }
 
@@ -5755,14 +5909,19 @@
         const skin = entry.skin || [.82,.62,.46];
         const shirt = entry.shirt || [.20,.48,.72];
         const x=entry.x, y=entry.y, z=entry.z, a=entry.yaw;
-        const speed = Number(entry.velocity) || 0;
-        const moving = speed > .045;
+        const rawSpeed = Math.max(0, Number(entry.velocity) || 0);
         const animDt = entry.lastAnimTime ? Math.max(0, Math.min(.05, now-entry.lastAnimTime)) : 0;
         entry.lastAnimTime=now;
-        entry.walkPhase=(entry.walkPhase||0)+(moving?Math.min(7,speed)*animDt*2.8:0);
-        const stride=moving?Math.sin(entry.walkPhase)*.18:0;
-        const armSwing=moving?Math.sin(entry.walkPhase+Math.PI)*.13:0;
-        const bob=moving?Math.abs(Math.sin(entry.walkPhase))*.018:0;
+        const speedBlend = 1 - Math.exp(-animDt * 8);
+        entry.animSpeed = Number.isFinite(entry.animSpeed)
+          ? entry.animSpeed + (rawSpeed - entry.animSpeed) * speedBlend
+          : rawSpeed;
+        const movingTarget = entry.animSpeed > .07 ? 1 : 0;
+        entry.walkBlend = (entry.walkBlend || 0) + (movingTarget - (entry.walkBlend || 0)) * (1 - Math.exp(-animDt * 12));
+        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*2.8;
+        const stride=Math.sin(entry.walkPhase)*.14*entry.walkBlend;
+        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.085*entry.walkBlend;
+        const bob=Math.abs(Math.sin(entry.walkPhase))*.012*entry.walkBlend;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
           id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
@@ -5789,29 +5948,36 @@
     }
     let localAvatarLastPosition = null;
     let localAvatarWalkPhase = 0;
+    let localAvatarLastFrameTime = 0;
+    let localAvatarMovementBlend = 0;
     function renderLocalAvatar() {
-      // Drive the local walk cycle from actual distance travelled, not held
-      // keyboard keys or wall-clock time. This stops limbs swinging in place
-      // when a key is held against a wall or the player opens a menu.
+      // Travel distance controls cadence, while a time-based blend smooths
+      // small collision and frame-step changes so the arms do not chatter.
       const currentPosition = { x: player.x, z: player.z };
+      const now = performance.now();
+      const animDt = localAvatarLastFrameTime
+        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.05)
+        : 0;
+      localAvatarLastFrameTime = now;
       let movedDistance = 0;
       if (localAvatarLastPosition) {
         movedDistance = Math.hypot(
           currentPosition.x - localAvatarLastPosition.x,
           currentPosition.z - localAvatarLastPosition.z
         );
-        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 10.5;
+        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 2.8;
         else movedDistance = 0;
       }
       localAvatarLastPosition = currentPosition;
+      const movingTarget = movedDistance > 0.0015 ? 1 : 0;
+      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
       if (!threeRenderer || cameraViewMode === 0) {
         if (threeRenderer) threeRenderer.setPlayerActorLayer('local', []);
         return;
       }
-      const moving = movedDistance > 0.0008;
-      const stride = moving ? Math.sin(localAvatarWalkPhase) * .18 : 0;
-      const armSwing = moving ? Math.sin(localAvatarWalkPhase + Math.PI) * .13 : 0;
-      const bob = moving ? Math.abs(Math.sin(localAvatarWalkPhase)) * .018 : 0;
+      const stride = Math.sin(localAvatarWalkPhase) * .14 * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * .085 * localAvatarMovementBlend;
+      const bob = Math.abs(Math.sin(localAvatarWalkPhase)) * .012 * localAvatarMovementBlend;
       const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
         ? Number(inventory[selectedSlot].id) || 0 : 0;
       const offHeldId = Number(offhandSlot.id) || 0;
