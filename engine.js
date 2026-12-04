@@ -4907,9 +4907,11 @@
       const sunHeight = Math.sin(worldTime * Math.PI * 2);
       const daylight = 0.12 + clamp((sunHeight + 0.10) / 0.72, 0, 1) * 0.78;
       const twilight = 1 - clamp(Math.abs(sunHeight) / 0.30, 0, 1);
-      const skyNight = [0.026, 0.038, 0.066];
-      const skyDay = [0.34, 0.52, 0.66];
-      const skyDawn = [0.58, 0.34, 0.27];
+      // Keep night visibly deep-blue rather than near-black, with a brighter
+      // natural daytime blue and a softer warm transition at dawn/dusk.
+      const skyNight = [0.075, 0.105, 0.16];
+      const skyDay = [0.40, 0.66, 0.85];
+      const skyDawn = [0.68, 0.43, 0.34];
       const skyMix = skyNight.map((v, i) =>
         v + (skyDay[i] - v) * daylight + (skyDawn[i] - skyNight[i]) * twilight * 0.26
       );
