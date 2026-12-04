@@ -30,6 +30,8 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          node --check app.js
+          node --check qa-bot.js
           node --check engine.js
           node --check renderer-webgpu.js
           node --check three/three.webgpu.js
