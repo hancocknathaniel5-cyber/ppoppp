@@ -2085,7 +2085,7 @@ async function copyRoomCodeFrom(inputId) {
 $("copyWorldRoomCode").addEventListener("click", () => copyRoomCodeFrom("worldRoomCode"));
 $("copyMiniRoomCode").addEventListener("click", () => copyRoomCodeFrom("miniRoomCode"));
 
-function connectMultiplayer() {
+async function connectMultiplayer() {
   if (socket && socket.readyState < 2) return;
 
   const name =
@@ -2101,6 +2101,24 @@ function connectMultiplayer() {
   const url = address
     ? protocol + address.replace(/^wss?:\/\//, "") + "/ws"
     : protocol + location.host + "/ws";
+
+  // Chrome extensions need the player to approve access to the chosen Pico host.
+  // Request only that host, and only when the player presses Connect.
+  if (globalThis.chrome && chrome.runtime && chrome.runtime.id &&
+      chrome.permissions && chrome.permissions.request) {
+    try {
+      const wsTarget = new URL(url);
+      const requiredOrigin = "https://" + wsTarget.host + "/*";
+      const granted = await chrome.permissions.request({ origins: [requiredOrigin] });
+      if (!granted) {
+        $("multiStatus").textContent = "Permission was not granted for this PicoCraft server.";
+        return;
+      }
+    } catch (permissionError) {
+      $("multiStatus").textContent = "Could not authorize this server: " + permissionError.message;
+      return;
+    }
+  }
 
   $("multiStatus").textContent = "Connecting...";
 
