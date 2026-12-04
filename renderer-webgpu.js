@@ -505,6 +505,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
   function createBlockbenchPlayerActor(actor) {
     const group = new THREE.Group();
+    const materialColor = (value, fallback) => Array.isArray(value)
+      ? new THREE.Color(Number(value[0])||0, Number(value[1])||0, Number(value[2])||0)
+      : (value || fallback);
     const palette = {
       classic:{skin:0xd19a73,shirt:0x3479b7,pants:0x303d57,hair:0x34251b},
       forest:{skin:0xb0805a,shirt:0x3b7040,pants:0x2e402f,hair:0x2a2119},
@@ -514,9 +517,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       monochrome:{skin:0xb8b8b8,shirt:0x55595e,pants:0x35383c,hair:0x202124}
     };
     const selected = palette[String(actor.skin||'classic')] || palette.classic;
-    const skin = new THREE.MeshStandardNodeMaterial({color:selected.skin,roughness:.94});
-    const shirt = new THREE.MeshStandardNodeMaterial({color:actor.shirtColor||selected.shirt,roughness:.96});
-    const pants = new THREE.MeshStandardNodeMaterial({color:actor.pantsColor||selected.pants,roughness:.96});
+    const skin = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.skinColor,selected.skin),roughness:.94});
+    const shirt = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.shirtColor,selected.shirt),roughness:.96});
+    const pants = new THREE.MeshStandardNodeMaterial({color:materialColor(actor.pantsColor,selected.pants),roughness:.96});
     const hair = new THREE.MeshStandardNodeMaterial({color:selected.hair,roughness:.98});
     const detail = new THREE.MeshStandardNodeMaterial({color:0x25201d,roughness:.9});
     const rig = {
