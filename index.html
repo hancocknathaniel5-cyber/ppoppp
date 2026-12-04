@@ -2370,6 +2370,7 @@ const $ = id => document.getElementById(id);
 let currentScreen = "homeScreen";
 let selectedMode = "creative";
 let picoGame = null;
+let worldEngineReady = false;
 let worldName = "My PicoCraft World";
 let paused = false;
 let inGameSettingsReturn = false;
@@ -2572,6 +2573,7 @@ function startGame(gameOptions = null) {
     picoGame.stop();
     picoGame = null;
   }
+  worldEngineReady = false;
 
   const joiningOnlineWorld = !!(worldRoomCode && worldRoomStarted && !gameOptions);
   if (joiningOnlineWorld) {
@@ -2676,6 +2678,7 @@ function startGame(gameOptions = null) {
         }
       });
       await picoGame.ready;
+      worldEngineReady = true;
       if (worldRoomCode) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
@@ -4147,6 +4150,7 @@ function joinWorldRoom() {
 
 function resetWorldRoomState(statusText) {
   pendingWorldBlockEdits = [];
+  worldEngineReady = false;
   worldRoomCode = "";
   worldRoomSeed = "";
   worldRoomTime = null;
@@ -4250,7 +4254,7 @@ function handleRoomMessage(data) {
     }
   } else if (data.t === "block_set") {
     if (String(data.id) !== String(myId)) {
-      if (picoGame && picoGame.applyRemoteBlock) {
+      if (worldEngineReady && picoGame && picoGame.applyRemoteBlock) {
         const x = Number(data.x), y = Number(data.y), z = Number(data.z), block = Number(data.block);
         if ([x,y,z,block].every(Number.isFinite)) picoGame.applyRemoteBlock(x,y,z,block);
         else queueWorldBlockEdit(data);
@@ -4373,12 +4377,12 @@ setInterval(() => {
   }});
 }, 180);
 
-// Normal-world multiplayer: send compact 3D transforms at a measured 6-7 Hz.
-// This limits traffic as the Windows host supports up to eight players.
+// Normal-world multiplayer: send compact transforms at 10 Hz. The engine
+// interpolates snapshots between packets to keep remote movement continuous.
 setInterval(() => {
   if (!worldRoomCode || !picoGame || !socket || socket.readyState !== 1) return;
   const now = Date.now();
-  if (now - worldPositionTick < 150) return;
+  if (now - worldPositionTick < 100) return;
   worldPositionTick = now;
   const s = picoGame.getState && picoGame.getState();
   if (!s || !s.player) return;
