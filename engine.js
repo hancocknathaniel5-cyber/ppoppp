@@ -1991,41 +1991,90 @@
       // Clouds are rendered as smooth, high-altitude 3D cumulus forms by
       // renderer-webgpu.js. Do not store block-shaped cloud voxels in chunks.
 
-      // Biome-aware trees are seeded in world coordinates, so chunk seams stay aligned.
-      for (let z = baseZ - 3; z < baseZ + CHUNK_SIZE + 3; z++) {
-        for (let x = baseX - 3; x < baseX + CHUNK_SIZE + 3; x++) {
-          const top = heightAt(x, z);
-          const biome = biomeAt(x, z, top);
-          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' || biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' || (x * x + z * z < 11 * 11)) continue;
-          const treeChance = biome === 'jungle' ? 0.958 :
-            biome === 'dark_forest' ? 0.945 : biome === 'old_growth_taiga' ? 0.965 :
-            biome === 'flower_forest' ? 0.974 : biome === 'grove' ? 0.984 :
-            biome === 'cherry' ? 0.968 : biome === 'autumn' ? 0.972 :
-            biome === 'forest' ? 0.978 : biome === 'birch' ? 0.980 :
-            (biome === 'snowy' || biome === 'taiga') ? 0.984 :
-            biome === 'swamp' ? 0.986 : biome === 'savanna' ? 0.991 : 0.996;
-          if (hash2(x, z, seed ^ 0x7f31) < treeChance) continue;
-          if (top <= 10 || top > 27) continue;
-          const trunkBase = biome === 'jungle' ? 7 : (biome === 'snowy' || biome === 'taiga' || biome === 'cherry') ? 5 : biome === 'birch' ? 5 : biome === 'savanna' ? 4 : 3;
-          const trunkHeight = trunkBase + Math.floor(hash2(x, z, seed ^ 0x23a1) * 3);
+
+      // Biome-aware trees use stable world-coordinate rolls and species-specific
+      // silhouettes. The wider halo keeps crowns and branches seamless at chunks.
+      for (let z = baseZ - 5; z < baseZ + CHUNK_SIZE + 5; z++) {
+        for (let x = baseX - 5; x < baseX + CHUNK_SIZE + 5; x++) {
+          const top = heightAt(x,z), biome = biomeAt(x,z,top);
+          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' ||
+              biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' ||
+              (x*x+z*z < 11*11)) continue;
+          const treeChance = biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
+            biome === 'old_growth_taiga' ? .965 : biome === 'flower_forest' ? .974 :
+            biome === 'grove' ? .984 : biome === 'cherry' ? .968 :
+            biome === 'autumn' ? .972 : biome === 'forest' ? .978 :
+            biome === 'birch' ? .980 : (biome === 'snowy' || biome === 'taiga') ? .984 :
+            biome === 'swamp' ? .986 : biome === 'savanna' ? .991 : .996;
+          if (hash2(x,z,seed ^ 0x7f31) < treeChance || top <= 10 || top > 27) continue;
+
+          const variant = Math.floor(hash2(x,z,seed ^ 0x5ca7)*3);
+          const conifer = biome === 'snowy' || biome === 'taiga' ||
+            biome === 'old_growth_taiga' || biome === 'grove';
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 : (biome === 'snowy' || biome === 'taiga' || biome === 'old_growth_taiga' || biome === 'grove') ? 33 : biome === 'birch' ? 66 : 5;
-          for (let y = top + 1; y <= top + trunkHeight; y++) {
-            putLocalGenerated(chunk, x, y, z, trunkId);
-          }
-          const crownY = top + trunkHeight;
-          for (let dy = -2; dy <= 2; dy++) {
-            const radius = biome === 'snowy' || biome === 'taiga'
-              ? (dy === 2 ? 0 : dy === 1 ? 1 : dy === 0 ? 2 : dy === -1 ? 1 : 0)
-              : biome === 'jungle' ? (dy === 2 ? 2 : dy === 1 ? 3 : 3)
-              : (dy === 2 ? 1 : 2);
-            for (let dz = -radius; dz <= radius; dz++) {
-              for (let dx = -radius; dx <= radius; dx++) {
-                if (Math.abs(dx) === radius && Math.abs(dz) === radius && hash2(x + dx, z + dz, seed) > 0.45) continue;
-                putLocalGenerated(chunk, x + dx, crownY + dy, z + dz,
-                leafId);
-              }
+          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
+            conifer ? 33 : biome === 'birch' ? 66 : 5;
+          const h = hash2(x,z,seed ^ 0x23a1);
+          const trunkHeight = biome === 'jungle' ? 8+Math.floor(h*4) :
+            conifer ? 7+Math.floor(h*4) : biome === 'cherry' ? 5+Math.floor(h*3) :
+            biome === 'birch' ? 6+Math.floor(h*3) : biome === 'savanna' ? 4+Math.floor(h*3) :
+            4+Math.floor(h*3);
+          for (let y=top+1;y<=top+trunkHeight;y++) putLocalGenerated(chunk,x,y,z,trunkId);
+          const crownY=top+trunkHeight;
+          const leafLayer=(cx,cy,cz,rx,rz,sparse=.16)=>{
+            for(let dz=-rz;dz<=rz;dz++) for(let dx=-rx;dx<=rx;dx++){
+              const edge=(dx*dx)/(rx*rx+.25)+(dz*dz)/(rz*rz+.25);
+              if(edge>1.18 || (edge>.72 && hash2(cx+dx,cz+dz,seed ^ (0x4c19+cy*17))<sparse)) continue;
+              putLocalGenerated(chunk,cx+dx,cy,cz+dz,leafId);
             }
+          };
+          const branch=(dx,dz,branchY,length)=>{
+            for(let n=1;n<=length;n++){
+              putLocalGenerated(chunk,x+Math.sign(dx)*n,branchY+(n>1?1:0),z+Math.sign(dz)*n,trunkId);
+            }
+          };
+
+          if(conifer){
+            const profile=variant===1
+              ? [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,2],[-4,3],[-5,2],[-6,1]]
+              : [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,3],[-4,2],[-5,1]];
+            for(const [dy,r] of profile) leafLayer(x,crownY+dy,z,r,r,.12);
+          }else if(biome==='cherry'){
+            for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+              if(hash2(x+dx,z+dz,seed ^ 0x5ca8)>.38) branch(dx,dz,crownY-2,variant===1?3:2);
+            }
+            leafLayer(x,crownY+1,z,variant===1?2:1,variant===1?2:1,.10);
+            leafLayer(x,crownY,z,3,variant===0?2:3,.12);
+            leafLayer(x,crownY-1,z,3,variant===0?2:3,.16);
+            leafLayer(x,crownY-2,z,2,2,.22);
+            for(const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]){
+              if(hash2(x+dx,z+dz,seed ^ 0x5ca9)>.45) leafLayer(x+dx,crownY-1,z+dz,2,2,.18);
+            }
+          }else if(biome==='jungle'){
+            for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) branch(dx,dz,crownY-2,2);
+            leafLayer(x,crownY+1,z,2,2,.10); leafLayer(x,crownY,z,3,3,.12);
+            leafLayer(x,crownY-1,z,3,3,.16); leafLayer(x,crownY-2,z,2,2,.22);
+          }else if(biome==='birch'){
+            leafLayer(x,crownY+2,z,1,1,.08); leafLayer(x,crownY+1,z,2,2,.12);
+            leafLayer(x,crownY,z,2,2,.16); leafLayer(x,crownY-1,z,1,2,.22);
+          }else if(biome==='savanna'){
+            const dx=variant===0?1:variant===1?-1:0, dz=variant===2?1:0;
+            branch(dx||1,dz,crownY-2,3);
+            leafLayer(x+dx*2,crownY+1,z+dz*2,2,2,.10);
+            leafLayer(x+dx*2,crownY,z+dz*2,3,2,.14);
+            leafLayer(x+dx*2,crownY-1,z+dz*2,3,2,.18);
+          }else if(variant===0){
+            leafLayer(x,crownY+1,z,1,1,.08); leafLayer(x,crownY,z,2,2,.16);
+            leafLayer(x,crownY-1,z,2,2,.18); leafLayer(x,crownY-2,z,1,2,.24);
+          }else if(variant===1){
+            leafLayer(x,crownY+1,z,2,2,.10); leafLayer(x,crownY,z,3,3,.12);
+            leafLayer(x,crownY-1,z,3,3,.16); leafLayer(x,crownY-2,z,3,2,.20);
+            branch(1,0,crownY-2,1); branch(-1,0,crownY-2,1);
+          }else{
+            for(const [dx,dz] of [[0,0],[2,0],[-2,0],[0,2],[0,-2]]){
+              leafLayer(x+dx,crownY+(dx===0&&dz===0?0:1),z+dz,dx===0&&dz===0?2:1,dx===0&&dz===0?2:1,.12);
+            }
+            leafLayer(x,crownY-1,z,2,2,.20); branch(1,0,crownY-2,2);
           }
         }
       }
