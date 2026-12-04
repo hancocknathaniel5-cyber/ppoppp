@@ -4000,12 +4000,13 @@ function applyWorldSnapshot(data) {
     worldRoomTime = Number(data.time);
     if (picoGame && picoGame.setWorldTime) picoGame.setWorldTime(worldRoomTime);
   }
-  if (picoGame && picoGame.applyRemoteBlock) {
+  if (worldEngineReady && picoGame && picoGame.applyRemoteBlock) {
     for (const entry of remoteWorldBlocks) {
       if (!Array.isArray(entry) || entry.length !== 2) continue;
       const parts = String(entry[0]).split(',').map(Number);
       if (parts.length === 3 && parts.every(Number.isFinite)) picoGame.applyRemoteBlock(parts[0],parts[1],parts[2],Number(entry[1])||0);
     }
+    applyPendingWorldBlockEdits(picoGame);
   }
   applyWorldPlayers(data.players || []);
 }
