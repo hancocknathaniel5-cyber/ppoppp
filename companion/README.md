@@ -1,4 +1,4 @@
-# PicoCraft Companion 4.15
+# PicoCraft Companion 4.16
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
@@ -91,3 +91,12 @@ Choose a built-in pack from the home menu, or import a custom folder. Packs supp
 - Ore faces use a separate transparent additive glow overlay. The glow mask is rebuilt when a resource pack refreshes the block atlas.
 - Natural underground lava pools form on cave floors deep below the surface. Rare surface springs create small basins on dry terrain.
 - Lava remains non-solid for movement, but its visible faces are culled like a full block. Nearby lava adds warm local illumination and a subtle flicker.
+
+
+## 4.16 quality-of-life update
+
+- Shift-click inventory or hotbar stacks to move items between the backpack and hotbar. Matching stacks are filled first.
+- Right-click an inventory or hotbar stack to split half into an empty slot on the opposite side.
+- Inventory sorting now tidies the backpack without rearranging the player's hotbar.
+- Creative middle-click picks the targeted block, selecting an existing hotbar copy before adding a new stack.
+- Press **H** to hide or restore the HUD while playing.
