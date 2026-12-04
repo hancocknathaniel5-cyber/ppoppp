@@ -489,6 +489,90 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     makeHeldBox(0,[.18,.16,.18],[sign*.39,-.20,-.43],arm,[0,0,0],heldSkinMaterial);
     return arm;
   }
+  const playerActorLayers = new Map();
+  function makePlayerPart(parent, bounds, pivotUnits, material) {
+    const pivot = new THREE.Group();
+    pivot.position.set(pivotUnits[0]/19, pivotUnits[1]/19, pivotUnits[2]/19);
+    const size = [(bounds[3]-bounds[0])/19,(bounds[4]-bounds[1])/19,(bounds[5]-bounds[2])/19];
+    const center = [(bounds[0]+bounds[3])/38,(bounds[1]+bounds[4])/38,(bounds[2]+bounds[5])/38];
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
+    mesh.position.set(center[0]-pivotUnits[0]/19,center[1]-pivotUnits[1]/19,center[2]-pivotUnits[2]/19);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    pivot.add(mesh);
+    parent.add(pivot);
+    return pivot;
+  }
+  function createBlockbenchPlayerActor(actor) {
+    const group = new THREE.Group();
+    const palette = {
+      classic:{skin:0xd19a73,shirt:0x3479b7,pants:0x303d57,hair:0x34251b},
+      forest:{skin:0xb0805a,shirt:0x3b7040,pants:0x2e402f,hair:0x2a2119},
+      ember:{skin:0xd7a17c,shirt:0xa93b30,pants:0x4d302a,hair:0x382016},
+      ocean:{skin:0xc39c7c,shirt:0x3165a2,pants:0x293d63,hair:0x202c42},
+      violet:{skin:0xc4a8c8,shirt:0x6b469b,pants:0x3d3157,hair:0x2e2039},
+      monochrome:{skin:0xb8b8b8,shirt:0x55595e,pants:0x35383c,hair:0x202124}
+    };
+    const selected = palette[String(actor.skin||'classic')] || palette.classic;
+    const skin = new THREE.MeshStandardNodeMaterial({color:selected.skin,roughness:.94});
+    const shirt = new THREE.MeshStandardNodeMaterial({color:actor.shirtColor||selected.shirt,roughness:.96});
+    const pants = new THREE.MeshStandardNodeMaterial({color:actor.pantsColor||selected.pants,roughness:.96});
+    const hair = new THREE.MeshStandardNodeMaterial({color:selected.hair,roughness:.98});
+    const detail = new THREE.MeshStandardNodeMaterial({color:0x25201d,roughness:.9});
+    const rig = {
+      leftLeg:makePlayerPart(group,[-2,0,-5,3,14,0],[0,0,-4],pants),
+      rightLeg:makePlayerPart(group,[-2,0,0,3,14,5],[0,0,2],pants),
+      torso:makePlayerPart(group,[-2,14,-5,3,28,5],[0,14,-4],shirt),
+      leftArm:makePlayerPart(group,[-2,14,-10,3,28,-5],[0,14,-9],shirt),
+      rightArm:makePlayerPart(group,[-2,14,5,3,28,10],[0,14,6],shirt),
+      head:makePlayerPart(group,[-5,28,-5,6,38,5],[0,28,-4],skin)
+    };
+    makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
+    // Small face details are placed on the model's negative-Z/front face.
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(.07,.055,.025),detail);
+    eyeL.position.set(-.12,1.76,-.285); group.add(eyeL);
+    const eyeR = eyeL.clone(); eyeR.position.x=.12; group.add(eyeR);
+    group.userData.rig=rig;
+    group.userData.materials=[skin,shirt,pants,hair,detail];
+    group.userData.skinKey=String(actor.skin||'classic');
+    return group;
+  }
+  function setPlayerActorLayer(layerName, actors = []) {
+    const current = playerActorLayers.get(layerName) || new Map();
+    const active = new Set();
+    for (const actor of actors) {
+      const key = String(actor.id);
+      active.add(key);
+      let group = current.get(key);
+      const skinKey = String(actor.skin||'classic');
+      if (!group || group.userData.skinKey !== skinKey) {
+        if (group) {
+          scene.remove(group);
+          group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
+          for (const material of group.userData.materials||[]) material.dispose();
+        }
+        group = createBlockbenchPlayerActor(actor);
+        current.set(key,group);
+        scene.add(group);
+      }
+      group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0),Number(actor.z)||0);
+      group.rotation.y=Number(actor.yaw)||0;
+      group.scale.setScalar(1);
+      const rig=group.userData.rig;
+      const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
+      rig.leftLeg.rotation.x=stride;
+      rig.rightLeg.rotation.x=-stride;
+      rig.leftArm.rotation.x=armSwing;
+      rig.rightArm.rotation.x=-armSwing;
+    }
+    for (const [key,group] of current) if (!active.has(key)) {
+      scene.remove(group);
+      group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
+      for (const material of group.userData.materials||[]) material.dispose();
+      current.delete(key);
+    }
+    playerActorLayers.set(layerName,current);
+  }
   const mainHand=makeHeldHand('right');
   const offHand=makeHeldHand('left');
   let mainHeldGroup=null,offHeldGroup=null;
@@ -947,6 +1031,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     for (const material of heldMaterials.values()) material.dispose();
     for (const material of toolVariantMaterials.values()) material.dispose();
     viewModelRoot.traverse(object => { if (object.geometry) object.geometry.dispose(); });
+    for (const layer of playerActorLayers.values()) for (const group of layer.values()) {
+      group.traverse(object=>{if(object.geometry)object.geometry.dispose();});
+      for (const material of group.userData.materials||[]) material.dispose();
+    }
+    playerActorLayers.clear();
     camera.remove(viewModelRoot);
     scene.remove(cloudRoot);
     solidMaterial.dispose();
@@ -993,6 +1082,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setGeometryLayer: (name, positions, colors, uvs) => setDynamicLayer(name, positions, colors, uvs, actorMaterial, 20),
     setAnimalLayer,
     setAnimalModels,
+    setPlayerActorLayer,
     setLineLayer,
     setTextureFilter,
     refreshAtlas,
