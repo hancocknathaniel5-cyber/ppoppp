@@ -2095,11 +2095,19 @@ async function connectMultiplayer() {
   try { localStorage.setItem("picocraft-player-name", name); } catch (_) {}
 
   const address = $("serverAddress").value.trim();
+  const isCompanionExtension = !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
+
+  if (isCompanionExtension && !address) {
+    $("multiStatus").textContent = "Enter your PicoCraft server address, for example 192.168.4.1:8000.";
+    $("serverAddress").focus();
+    return;
+  }
 
   const protocol = "wss://";
+  const cleanAddress = address.replace(/^https?:\/\//i, "").replace(/^wss?:\/\//i, "").replace(/\/.*$/, "");
 
   const url = address
-    ? protocol + address.replace(/^wss?:\/\//, "") + "/ws"
+    ? protocol + cleanAddress + "/ws"
     : protocol + location.host + "/ws";
 
   // Chrome extensions need the player to approve access to the chosen Pico host.
