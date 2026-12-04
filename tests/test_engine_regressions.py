@@ -66,8 +66,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("chunkWorkScale < 0.45 ? 8 : 24", ENGINE)
         self.assertIn("let meshBudget = urgentProcessed ? 0 : 1;", ENGINE)
 
-    def test_engine_version_reflects_natural_landform_release(self):
-        self.assertIn("4.17.0-natural-landforms", ENGINE)
+    def test_engine_version_reflects_chunk_performance_release(self):
+        self.assertIn("4.18.0-chunk-performance", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
