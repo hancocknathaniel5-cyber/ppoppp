@@ -434,8 +434,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       Math.sin(sunAngle * 0.72) * 30
     );
     sunLight.target.position.set(cam.x, Math.max(0, cam.y - 5), cam.z);
-    sunLight.intensity = 0.12 + daylight * 2.05;
-    skyFill.intensity = 0.34 + daylight * 0.58;
+    sunLight.intensity = 0.08 + daylight * 1.35;
+    skyFill.intensity = 0.22 + daylight * 0.42;
     sunLight.shadow.camera.updateProjectionMatrix();
     fog.near = Math.max(0, Number(frame.fogStart) || 0);
     fog.far = Math.max(fog.near + 1, Number(frame.fogEnd) || 48);
