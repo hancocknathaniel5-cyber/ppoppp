@@ -76,8 +76,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     powerPreference: 'high-performance'
   });
 
-  // r187 automatically installs a WebGL2 fallback. Strict PicoCraft mode
-  // disables that private callback before init, then verifies the backend.
+  // Three.js r187 can install an alternate compatibility backend. Disable
+  // that internal fallback before initialization and verify WebGPU afterwards.
   renderer._getFallback = null;
   renderer.setPixelRatio(1);
   renderer.autoClear = true;
