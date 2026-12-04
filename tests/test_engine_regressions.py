@@ -121,7 +121,7 @@ class EngineRegressionChecks(unittest.TestCase):
             self.assertIn("CORE." + symbol, RENDERER)
         self.assertIn("MeshStandardNodeMaterial", RENDERER)
         self.assertIn("MeshPhongNodeMaterial", RENDERER)
-        self.assertIn("REVISION", TSL_BUNDLE)
+        self.assertIn("from './three.core.js'", TSL_BUNDLE)
 
     def test_separate_bridge_script_is_removed_from_page(self):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
