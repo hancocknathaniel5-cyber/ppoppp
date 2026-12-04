@@ -390,7 +390,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("tier: 4, name: 'Diamond Axe'", ENGINE)
         self.assertIn("tier: 4, name: 'Diamond Shovel'", ENGINE)
         self.assertIn("id === 145", ENGINE)
-        self.assertIn("id === 147", RENDERER)
+        self.assertIn("id===147", RENDERER)
 
     def test_items_can_be_dropped_and_recollected_in_both_modes(self):
         self.assertIn("function dropSelectedItem(dropStack = false)", ENGINE)
