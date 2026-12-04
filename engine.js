@@ -669,6 +669,19 @@
           }
         }
       }
+
+      // Fine deterministic pixel grain adds material variation without
+      // external downloads, extra dependencies or runtime texture generation.
+      if (id <= 17 || (id >= 28 && id <= 34) || (id >= 65 && id <= 68) ||
+          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || (id >= 123 && id <= 130)) {
+        for (let py = 0; py < 16; py++) {
+          for (let px = 0; px < 16; px++) {
+            const grain = rnd(px + 19, py + 37, id + 211);
+            if (grain > 0.965) rect(ox + px, oy + py, 1, 1, '#ffffff20');
+            else if (grain < 0.035) rect(ox + px, oy + py, 1, 1, '#17171724');
+          }
+        }
+      }
     }
 
     // 8-pixel extruded gutters keep neighbouring block tiles from bleeding into
@@ -4165,6 +4178,11 @@
       const ctx = ensureAudio();
       if (!ctx || !audioMaster) return;
       const now = ctx.currentTime;
+      const isStep = kind === 'step';
+      const isPickup = kind === 'pickup';
+      const isSwing = kind === 'swing';
+      const isHit = kind === 'hit';
+      const isPlace = kind === 'place';
       const profiles = {
         wood: [150, 90, 'noise'],
         stone: [245, 115, 'noise'],
@@ -4195,14 +4213,9 @@
       else if (blockId === 2 || blockId === 1) material = 'dirt';
       else if (blockId === 11) material = 'glass';
       const profile = profiles[isPickup ? 'pickup' : isSwing ? 'swing' : isHit ? 'hit' : material];
-      const isStep = kind === 'step';
-      const isPickup = kind === 'pickup';
-      const isSwing = kind === 'swing';
-      const isHit = kind === 'hit';
-      const isPlace = kind === 'place';
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
-      const base = profile[0] * (isStep ? 0.62 : isPlace ? 0.9 : 1);
+      const base = profile[0] * (isStep ? 0.62 : isPlace ? 0.9 : 1) * (0.96 + Math.random() * 0.08);
       oscillator.type = ['glass', 'gold', 'diamond'].includes(material) ? 'sine' : 'triangle';
       oscillator.frequency.setValueAtTime(base, now);
       oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, base * 0.48), now + (isStep ? 0.07 : 0.16));
@@ -4801,37 +4814,73 @@
 
     function renderLocalHeldItem() {
       if (!heldItemCtx || !heldItemOverlay) return;
-      const ctx=heldItemCtx, w=heldItemOverlay.width, h=heldItemOverlay.height;
-      ctx.clearRect(0,0,w,h);
-      const slot=inventory[selectedSlot], id=slot && slot.count>0 ? slot.id : 0;
-      if (!id) { if (offhandSlot.id) { ctx.fillStyle='#fff'; ctx.font='bold 13px Arial'; ctx.fillText('OFFHAND: ' + (BLOCKS[offhandSlot.id]?.name || 'Item'), 8, 18); ctx.fillStyle='#252525'; ctx.fillRect(8,28,44,44); ctx.fillStyle=BLOCKS[offhandSlot.id].color ? `rgb(${BLOCKS[offhandSlot.id].color.map(v=>Math.round(v*255)).join(',')})` : '#aaa'; ctx.fillRect(13,33,34,34); } return; }
-      if (offhandSlot.id) { ctx.fillStyle='#fff'; ctx.font='bold 12px Arial'; ctx.fillText('OFF: ' + (BLOCKS[offhandSlot.id]?.name || 'Item'), 8, 18); ctx.fillStyle='#252525'; ctx.fillRect(8,28,38,38); ctx.fillStyle=BLOCKS[offhandSlot.id].color ? `rgb(${BLOCKS[offhandSlot.id].color.map(v=>Math.round(v*255)).join(',')})` : '#aaa'; ctx.fillRect(12,32,30,30); }
-      const sword=id>=25&&id<=27, pick=id>=19&&id<=21, axe=id>=58&&id<=60, shovel=id>=61&&id<=63;
-      const isTool=sword||pick||axe||shovel;
-      const wood='#70451f';
-      const metal=(id===20||id===26||id===59||id===62)?'#92999f':(id===21||id===27||id===60||id===63)?'#d5dce2':'#a66d35';
-      const swing=(breakHeld||placeHeld)?Math.sin(performance.now()*.018)*.16:0;
-      ctx.save(); ctx.translate(130,150); ctx.rotate(-.56+swing); ctx.lineCap='square'; ctx.lineJoin='miter';
-      // Forearm and glove, kept deliberately subtle so it doesn't cover the crosshair.
-      ctx.fillStyle='#bd8764'; ctx.fillRect(22,5,45,36); ctx.fillStyle='#76503c'; ctx.fillRect(22,5,45,8);
-      if (isTool) {
-        ctx.fillStyle=wood; ctx.fillRect(-2,-62,12,100);
-        if (sword) {
-          ctx.fillStyle=metal; ctx.fillRect(-12,-112,32,55); ctx.fillStyle='#e6edf2'; ctx.fillRect(-7,-108,8,44);
-          ctx.fillStyle=wood; ctx.fillRect(-22,-62,52,10);
-        } else if (pick) {
-          ctx.fillStyle=metal; ctx.fillRect(-38,-76,82,15); ctx.fillRect(-38,-76,13,28); ctx.fillRect(31,-76,13,28);
-        } else if (axe) {
-          ctx.fillStyle=metal; ctx.fillRect(2,-88,42,38); ctx.fillRect(25,-81,14,24);
+      const ctx = heldItemCtx;
+      ctx.clearRect(0, 0, heldItemOverlay.width, heldItemOverlay.height);
+      const slot = inventory[selectedSlot];
+      const id = slot && slot.count > 0 ? slot.id : 0;
+      if (!id && !offhandSlot.id) return;
+      const displayId = id || offhandSlot.id;
+      const displayName = BLOCKS[displayId] ? BLOCKS[displayId].name : 'Item';
+
+      // Keep the selected name legible while the item itself uses the actual
+      // inventory atlas sprite, enlarged with nearest-neighbour pixel edges.
+      ctx.save();
+      ctx.fillStyle = 'rgba(7,12,18,.68)';
+      ctx.strokeStyle = 'rgba(255,255,255,.26)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.roundRect(10, 10, 194, 27, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.textAlign = 'right'; ctx.fillText(displayName, 194, 28, 174);
+      ctx.restore();
+
+      const active = breakHeld || placeHeld;
+      const phase = performance.now() * .012;
+      const swing = active ? Math.sin(phase) * .28 : Math.sin(phase * .45) * .018;
+      const bob = active ? Math.abs(Math.sin(phase)) * 7 : Math.sin(phase * .5) * 1.8;
+      ctx.save();
+      ctx.translate(142, 165 + bob);
+      ctx.rotate(-.52 + swing);
+      ctx.imageSmoothingEnabled = false;
+
+      // Sleeve, cuff and hand are individually shaded to read as a first-person arm.
+      ctx.fillStyle = '#263b55'; ctx.fillRect(18, 8, 57, 48);
+      ctx.fillStyle = '#41658a'; ctx.fillRect(20, 10, 51, 10);
+      ctx.fillStyle = '#c58d68'; ctx.fillRect(22, -4, 43, 35);
+      ctx.fillStyle = '#e2ad84'; ctx.fillRect(25, -4, 24, 9);
+      ctx.fillStyle = '#8f6048'; ctx.fillRect(22, 23, 43, 8);
+
+      if (id && BLOCKS[id]) {
+        const col = (id - 1) % 8, row = Math.floor((id - 1) / 8);
+        const sx = col * 32 + 8, sy = row * 32 + 8;
+        const isTool = (id >= 19 && id <= 21) || (id >= 25 && id <= 27) ||
+          (id >= 58 && id <= 63);
+        if (isTool) {
+          ctx.fillStyle = 'rgba(0,0,0,.42)'; ctx.fillRect(-57, -130, 91, 91);
+          ctx.drawImage(blockAtlasCanvas, sx, sy, 16, 16, -53, -134, 83, 83);
         } else {
-          ctx.fillStyle=metal; ctx.fillRect(-12,-84,34,32); ctx.fillRect(-7,-90,24,10);
+          // A perspective cube with a textured top and shaded side faces.
+          ctx.fillStyle = 'rgba(0,0,0,.38)';
+          ctx.fillRect(-48, -118, 94, 94);
+          ctx.fillStyle = '#4c4c4c';
+          ctx.beginPath(); ctx.moveTo(-39,-78); ctx.lineTo(-2,-99); ctx.lineTo(35,-78); ctx.lineTo(-2,-57); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#777';
+          ctx.beginPath(); ctx.moveTo(-39,-78); ctx.lineTo(-2,-57); ctx.lineTo(-2,-14); ctx.lineTo(-39,-35); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#aaa';
+          ctx.beginPath(); ctx.moveTo(-2,-57); ctx.lineTo(35,-78); ctx.lineTo(35,-35); ctx.lineTo(-2,-14); ctx.closePath(); ctx.fill();
+          ctx.save(); ctx.transform(1, .55, 0, .48, -2, -78);
+          ctx.drawImage(blockAtlasCanvas, sx, sy, 16, 16, -31, -31, 62, 62);
+          ctx.restore();
         }
-      } else if (BLOCKS[id]) {
-        ctx.fillStyle='#30271f'; ctx.fillRect(-8,-70,55,55);
-        ctx.fillStyle=BLOCKS[id].color ? `rgb(${BLOCKS[id].color.map(v=>Math.round(v*255)).join(',')})` : '#aaa';
-        ctx.fillRect(-3,-65,45,45); ctx.fillStyle='rgba(255,255,255,.25)'; ctx.fillRect(-3,-65,45,7);
       }
       ctx.restore();
+
+      if (offhandSlot.id) {
+        ctx.save(); ctx.fillStyle = 'rgba(5,10,16,.68)';
+        ctx.beginPath(); ctx.roundRect(10, 45, 70, 27, 7); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '11px system-ui'; ctx.textAlign = 'left';
+        ctx.fillText('OFF: ' + (BLOCKS[offhandSlot.id]?.name || 'Item'), 17, 63, 58);
+        ctx.restore();
+      }
     }
 
     function updateRemotePlayers(dt) {
