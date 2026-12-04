@@ -568,7 +568,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const heldRoot=new THREE.Group();
       if (buildHeldItem(id,heldRoot,materialName,!!isBlock)) {
         heldRoot.position.set(0,-.10,.08);
-        heldRoot.scale.setScalar(1.0);
+        heldRoot.scale.setScalar(19/16);
         heldRoot.rotation.set(.18,0,-.18);
         arm.add(heldRoot);
       }
