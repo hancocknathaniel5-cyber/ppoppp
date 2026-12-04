@@ -3732,6 +3732,42 @@
       if (title && !furnaceOpen) title.textContent = craftingTableOpen ? 'CRAFTING TABLE' : tab === 'creative' ? 'CREATIVE INVENTORY' : 'PLAYER INVENTORY';
     }
 
+    function quickFillRecipe(recipe) {
+      if (!recipe || !Array.isArray(recipe.pattern)) return false;
+      const size=getCraftGridSize(),indices=getCraftGridIndices();
+      const height=recipe.pattern.length,width=Math.max(0,...recipe.pattern.map(row=>row.length));
+      if(!width||width>size||height>size){showMessage('Use a crafting table for this recipe');return false;}
+      if(craftingGrid.some(slot=>slot.id&&slot.count>0)){
+        showMessage('Clear the crafting grid before auto-filling a recipe');return false;
+      }
+      const needs=new Map();
+      for(const row of recipe.pattern)for(const id of row)if(id)needs.set(id,(needs.get(id)||0)+1);
+      if(mode!=='creative'){
+        for(const [id,count] of needs)if(countItem(id)<count){
+          showMessage('Missing '+BLOCKS[id].name+' ×'+count);return false;
+        }
+      }
+      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+        const id=recipe.pattern[y][x]||0;if(!id)continue;
+        if(mode!=='creative'){
+          let remaining=1;
+          for(let index=0;index<inventory.length&&remaining;index++){
+            const slot=inventory[index];if(slot.id!==id||slot.count<=0)continue;
+            slot.count--;if(slot.count<=0)inventory[index]={id:0,count:0};
+            remaining--;
+          }
+          if(remaining){showMessage('Could not load recipe ingredients');return false;}
+        }
+        const targetIndex=indices[y*size+x];
+        craftingGrid[targetIndex]={id,count:1};
+      }
+      updateUI();
+      populateRecipes();
+      showMessage('Ingredients loaded — select the result to craft');
+      scheduleSave();
+      return true;
+    }
+
     function populateRecipes() {
       if (!recipeElement) return;
 
@@ -3759,7 +3795,8 @@
         </div>
         <div id="pc-craft-result-name" class="pc-craft-result-name">${match ? escapeHTML(match.recipe.name) : 'Place ingredients to see a result'}</div>
         <div class="pc-craft-recipe-book">
-          <div class="pc-recipe-title">RECIPE GUIDE</div>
+          <div class="pc-recipe-title">RECIPE GUIDE · TAP TO AUTO-FILL</div>
+          <input id="pc-recipe-search" class="pc-recipe-search" type="search" placeholder="Find a recipe…" value="">
           <div class="pc-craft-recipe-list"></div>
         </div>
       `;
@@ -3806,10 +3843,19 @@
 
       const recipeList = recipeElement.querySelector('.pc-craft-recipe-list');
       RECIPES.forEach(recipe => {
-        const row = document.createElement('div');
+        const row = document.createElement('button');
+        row.type='button';
         row.className = 'pc-craft-recipe-row';
-        row.textContent = `${recipe.name}  ·  ${recipe.pattern.map(r => r.map(id => id ? BLOCKS[id].name : '·').join(' ')).join(' / ')}`;
+        row.textContent = `${recipe.name}  ·  ${recipe.pattern.map(r => r.map(id => id ? (BLOCKS[id]?.name || 'Mod item') : '·').join(' ')).join(' / ')}`;
+        row.addEventListener('click',()=>quickFillRecipe(recipe));
         recipeList.appendChild(row);
+      });
+      const recipeSearch=recipeElement.querySelector('#pc-recipe-search');
+      if(recipeSearch)recipeSearch.addEventListener('input',()=>{
+        const query=recipeSearch.value.trim().toLowerCase();
+        recipeList.querySelectorAll('.pc-craft-recipe-row').forEach(row=>{
+          row.hidden=query&&!row.textContent.toLowerCase().includes(query);
+        });
       });
     }
 
