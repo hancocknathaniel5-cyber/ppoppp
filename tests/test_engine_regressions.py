@@ -244,7 +244,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.requestAnimationFrame(frame)", body)
 
     def test_water_biome_height_limits_match_their_water_surfaces(self):
-        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });", ENGINE)
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
@@ -375,11 +375,12 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
     def test_player_walk_animation_swings_limbs_side_to_side(self):
-        self.assertIn("rig.leftLeg.rotation.x=stride", RENDERER)
-        self.assertIn("rig.rightLeg.rotation.x=-stride", RENDERER)
-        self.assertIn("rig.leftArm.rotation.x=armSwing", RENDERER)
-        self.assertIn("rig.rightArm.rotation.x=-armSwing", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftLeg,stride)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightLeg,-stride)", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftArm,armSwing)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightArm,-armSwing)", RENDERER)
         self.assertIn("rig.leftLeg.rotation.z=0", RENDERER)
+        self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
         for block_id in [145,146,147,148,149]:
@@ -427,10 +428,54 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("else if(biome==='jungle')", ENGINE)
         self.assertIn("else if(biome==='savanna')", ENGINE)
 
-    def test_local_avatar_walk_cycle_uses_distance_not_held_keys(self):
+    def test_local_avatar_walk_cycle_uses_smoothed_travel_distance(self):
         self.assertIn("let localAvatarWalkPhase = 0", ENGINE)
-        self.assertIn("movedDistance * 10.5", ENGINE)
+        self.assertIn("movedDistance * 2.8", ENGINE)
+        self.assertIn("localAvatarMovementBlend", ENGINE)
+        self.assertIn("* .085 * localAvatarMovementBlend", ENGINE)
+        self.assertNotIn("movedDistance * 10.5", ENGINE)
         self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
+
+    def test_world_temperature_bands_control_biomes_and_exclude_cold_beaches(self):
+        self.assertIn("function temperatureAt(", ENGINE)
+        self.assertIn("function temperatureBandAt(", ENGINE)
+        self.assertIn("return temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';", ENGINE)
+        self.assertIn("temperatureBand === 'hot'", ENGINE)
+        self.assertIn("temperatureBand !== 'cold' && shorelineWaterLevelAt", ENGINE)
+
+    def test_beaches_are_real_shorelines_at_the_adjacent_water_level(self):
+        self.assertIn("function naturalWaterLevelAt(", ENGINE)
+        self.assertIn("function shorelineWaterLevelAt(", ENGINE)
+        self.assertIn("const shoreline = shorelineWaterLevelAt(x, z, raw);", ENGINE)
+        self.assertIn("return shoreline === null ? raw : shoreline;", ENGINE)
+        self.assertIn("const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;", ENGINE)
+        self.assertIn("const isShore = biome === 'beach';", ENGINE)
+        self.assertNotIn("const isShore = biome === 'beach' || top <= 10;", ENGINE)
+
+    def test_kelp_and_seagrass_use_dedicated_aquatic_models(self):
+        self.assertIn("if (id === 94)", ENGINE)
+        self.assertIn("if (id === 95)", ENGINE)
+        self.assertIn("const waterDepth = waterLevel - top;", ENGINE)
+        self.assertIn("const kelpHeight = Math.min(", ENGINE)
+        self.assertIn("if (isWaterBlock(chunk.blocks[kelpIndex]))", ENGINE)
+        self.assertIn("const ribbonA = [", ENGINE)
+        self.assertIn("const fronds = [", ENGINE)
+
+    def test_rendered_chunks_seed_surface_water_into_the_nearby_simulation(self):
+        self.assertIn("waterSimulationSeeded: false", ENGINE)
+        self.assertIn("function seedRenderedChunkWater(", ENGINE)
+        self.assertIn("function seedNearbyRenderedChunkWater(", ENGINE)
+        self.assertIn("seedRenderedChunkWater(chunk);", ENGINE)
+        self.assertIn("seedNearbyRenderedChunkWater();", ENGINE)
+        self.assertIn("chunk.threeSynced && !chunk.waterSimulationSeeded", ENGINE)
+        self.assertIn("queueWaterCell(wx, y, wz);", ENGINE)
+
+    def test_remote_walk_speed_and_limb_angles_are_smoothed(self):
+        self.assertIn("entry.animSpeed", ENGINE)
+        self.assertIn("entry.walkBlend", ENGINE)
+        self.assertIn("Math.min(7,entry.animSpeed)*animDt*2.8", ENGINE)
+        self.assertIn("Math.exp(-animDt*8)", ENGINE)
+        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
 
 
 if __name__ == "__main__":
