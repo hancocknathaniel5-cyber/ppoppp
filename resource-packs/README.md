@@ -1,5 +1,9 @@
 # PicoCraft Resource Packs
 
+## Bundled texture packs
+
+The Home screen includes three ready-to-enable packs: **Lush Worlds** (`lush`), **Sunlit Realms** (`sunlit`) and **Deepstone Contrast** (`deepstone`). Each includes original 16×16 SVG pixel-art textures for the common terrain and building blocks. They load before the world is played.
+
 Resource packs replace atlas tiles. Select one from **Home → Content Loadout** before creating a world, or use the custom folder picker.
 
 ## Built-in packs
