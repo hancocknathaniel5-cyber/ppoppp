@@ -761,13 +761,26 @@
         rect(ox + 5, oy + 1, 1, 2, '#bdc8d0');
         rect(ox + 10, oy + 1, 1, 2, '#bdc8d0');
       } else if (id >= 136 && id <= 143) {
-        const stem=id===141?'#87633c':'#397c3e';
-        for(let k=0;k<4;k++){
-          const x=3+k*3,top=4+(k%2)*2;
-          rect(ox+x,oy+top,1,12-top,stem);
-          rect(ox+x-2,oy+top+2,3,2,id===138?'#d83c36':id===139?'#eee9d6':id===140?'#6c9fe2':id===143?'#df8ab9':id===141?'#a4814e':'#6aa64c');
+        // Alpha-cut plant tiles: stems and petals float over the world instead
+        // of displaying a solid square card behind each tuft.
+        ctx.clearRect(ox,oy,tile,tile);
+        if(id===142){
+          rect(ox+3,oy+4,10,8,'#438b50');
+          rect(ox+5,oy+5,6,6,'#68aa60');
+          rect(ox+7,oy+6,2,3,'#2d6d3c');
+          rect(ox+11,oy+4,2,2,'#8dc878');
+        }else{
+          const stem=id===141?'#87633c':'#397c3e';
+          for(let k=0;k<4;k++){
+            const x=3+k*3,top=4+(k%2)*2;
+            rect(ox+x,oy+top,1,12-top,stem);
+            rect(ox+x-2,oy+top+2,3,2,id===138?'#d83c36':id===139?'#eee9d6':id===140?'#6c9fe2':id===143?'#df8ab9':id===141?'#a4814e':'#6aa64c');
+          }
+          if(id===138||id===139||id===140||id===143){
+            rect(ox+5,oy+2,5,4,id===138?'#de3b32':id===139?'#f4f0dc':id===140?'#79b8ed':'#edabd0');
+            rect(ox+7,oy+3,2,2,'#e8c65c');
+          }
         }
-        if(id===138||id===139||id===140||id===143){rect(ox+5,oy+2,5,4,id===138?'#de3b32':id===139?'#f4f0dc':id===140?'#79b8ed':'#edabd0');rect(ox+7,oy+3,2,2,'#e8c65c');}
       } else if (id === 87) {
         // Layered cloud tile: bright crowns, soft midtones and a deeper blue underside.
         rect(ox + 1, oy + 8, 14, 6, '#a9c8df');
