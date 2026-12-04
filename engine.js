@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.11.0-worldplay-overhaul';
+  const VERSION = '4.12.0-world-and-water-update';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -155,7 +155,9 @@
     127: { name: 'Cherry Log', solid: true, color: [0.55, 0.32, 0.29] },
     128: { name: 'Cherry Leaves', solid: true, color: [0.82, 0.48, 0.65] },
     129: { name: 'Pink Petals', solid: false, placeable: true, color: [0.91, 0.61, 0.75] },
-    130: { name: 'Autumn Leaves', solid: true, color: [0.72, 0.37, 0.18] }
+    130: { name: 'Autumn Leaves', solid: true, color: [0.72, 0.37, 0.18] },
+    134: { name: 'Bucket', solid: false, color: [0.70, 0.76, 0.81] },
+    135: { name: 'Water Bucket', solid: false, color: [0.34, 0.67, 0.88] }
   };
 
   const registeredMods = new Map();
@@ -358,6 +360,7 @@
       29: '#c7ad78', 30: '#397447', 31: '#9bcfe3', 32: '#64785a', 33: '#28583e',
       34: '#777a7d', 35: '#bfc5cc', 36: '#e7ba39', 37: '#bd7245',
       98: '#8a603c', 99: '#946a3e', 100: '#80603b', 101: '#d8a83d', 102: '#e8b85b',
+      134: '#9aa5ae', 135: '#3e83b5',
       103: '#777d83', 104: '#8b7659', 105: '#8b8e91', 106: '#a18a64', 107: '#9a805c',
       108: '#5e9560', 109: '#b66d45', 110: '#986b40', 111: '#a47a4b', 112: '#b18a59',
       113: '#c99549', 114: '#ffd27a', 115: '#b39a70',
@@ -673,6 +676,17 @@
         if (id === 77 || id === 78) {
           for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x += 8) rect(ox + x, oy + y, 7, 1, '#666d73');
         }
+      } else if (id === 134 || id === 135) {
+        // Small metal bucket icon; the filled version has a visible water band.
+        rect(ox + 3, oy + 4, 10, 2, '#cbd3da');
+        rect(ox + 4, oy + 6, 8, 7, '#89949d');
+        rect(ox + 5, oy + 7, 6, 5, id === 135 ? '#3289c6' : '#58636d');
+        rect(ox + 4, oy + 13, 8, 1, '#59636c');
+        rect(ox + 2, oy + 3, 1, 2, '#dce4e9');
+        rect(ox + 13, oy + 3, 1, 2, '#dce4e9');
+        rect(ox + 3, oy + 2, 10, 1, '#8e9ba5');
+        rect(ox + 5, oy + 1, 1, 2, '#bdc8d0');
+        rect(ox + 10, oy + 1, 1, 2, '#bdc8d0');
       } else if (id === 87) {
         // Layered cloud tile: bright crowns, soft midtones and a deeper blue underside.
         rect(ox + 1, oy + 8, 14, 6, '#a9c8df');
@@ -753,6 +767,33 @@
             if (grain > 0.965) rect(ox + px, oy + py, 1, 1, '#ffffff20');
             else if (grain < 0.035) rect(ox + px, oy + py, 1, 1, '#17171724');
           }
+        }
+      }
+    }
+
+    // Give every material its own fine pixel grain instead of leaving large
+    // areas as a single flat colour. The deterministic pattern stays identical
+    // across clients and world reloads.
+    for (let id = 1; id <= 255; id++) {
+      if (id === 11 || id === 31 || id === 64 || (id >= 116 && id <= 122) || id === 87) continue;
+      const col = (id - 1) % cols, row = Math.floor((id - 1) / cols);
+      const ox = col * tile, oy = row * tile;
+      const count = (id === 1 || id === 3 || id === 74 || id === 2 || id === 5 || id === 33) ? 34 : 20;
+      for (let p = 0; p < count; p++) {
+        const x = Math.floor(rnd(p * 7 + id, p * 13 + 3, id) * 16);
+        const y = Math.floor(rnd(p * 11 + 5, p * 3 + id, id + 9) * 16);
+        const tone = rnd(x + p, y - p, id + 19);
+        ctx.fillStyle = tone > 0.52
+          ? 'rgba(255,255,255,' + (0.035 + tone * 0.055).toFixed(3) + ')'
+          : 'rgba(0,0,0,' + (0.035 + (1 - tone) * 0.055).toFixed(3) + ')';
+        ctx.fillRect(ox + x, oy + y, 1, 1);
+      }
+      if ([2,3,4,9,10,29,67,74,75,76,77,78].includes(id)) {
+        for (let line = 0; line < 2; line++) {
+          const y = 2 + Math.floor(rnd(id, line, 0x721) * 12);
+          const x = 1 + Math.floor(rnd(line, id, 0x722) * 8);
+          ctx.fillStyle = 'rgba(255,255,255,0.075)';
+          ctx.fillRect(ox + x, oy + y, 3 + Math.floor(rnd(id + line, y, 0x723) * 5), 1);
         }
       }
     }
@@ -1078,8 +1119,8 @@
     const MAX_WATER_FRONTIER = 1600;
     // Per-tick limits keep simulation work predictable without permanently
     // disabling water after a fixed number of blocks have flowed.
-    const MAX_WATER_CHECKS_PER_TICK = 32;
-    const MAX_WATER_CHANGES_PER_TICK = 4;
+    const MAX_WATER_CHECKS_PER_TICK = 64;
+    const MAX_WATER_CHANGES_PER_TICK = 8;
     const WATER_ACTIVE_DISTANCE = 36;
     const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });
     const WATER_SEED_COLUMNS_PER_TICK = 32;
@@ -1178,7 +1219,7 @@
       blocks: new Set([1,2,3,4,5,6,7,9,10,11,17,28,29,30,31,32,33,34,45,46,47,48,49,50,51,52,53,54,55,56,57,65,66,67,68,70,71,72,73]),
       nature: new Set([1,4,5,6,28,30,31,33,45,46,47,48,49,50,51,52,53,54,55,56,57,64,65,66,67,68,70,71,72,73]),
       ores: new Set([8,13,14,15,16,35,36,37,79,80,81,82,83,84,85,86]),
-      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63]),
+      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63,134,135]),
       food: new Set([22,23,24,38,39,40]),
       gear: new Set([41,42,43,44])
     };
@@ -2040,7 +2081,7 @@
       return true;
     }
 
-    function setBlock(x, y, z, id) {
+    function setBlock(x, y, z, id, immediateRender = false) {
       x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
       if (y < WORLD_MIN_Y || y > WORLD_MAX_Y || (y === WORLD_MIN_Y && mode !== 'creative')) return false;
       if (!Number.isInteger(id) || !BLOCKS[id]) return false;
@@ -2060,12 +2101,20 @@
         }
       }
       markChunkMeshDirty(chunk, true);
-      // Only dirty neighbouring chunks that are already loaded. Generating new
-      // neighbours during a simple border edit can cause a sudden frame stall.
-      if (mod(x, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx - 1, cz)), true);
-      if (mod(x, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx + 1, cz)), true);
-      if (mod(z, CHUNK_SIZE) === 0) markChunkMeshDirty(chunks.get(key2(cx, cz - 1)), true);
-      if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) markChunkMeshDirty(chunks.get(key2(cx, cz + 1)), true);
+      // Player edits rebuild the touched chunk immediately. The old renderer
+      // spread urgent work over 24 vertical layers per frame, leaving stale
+      // blocks visible after the click had already succeeded.
+      if (immediateRender && threeRendererActive) rebuildChunkMesh(chunk);
+      // Rebuild loaded neighbours too when an edit touches a chunk boundary.
+      const dirtyNeighbour = neighbour => {
+        if (!neighbour) return;
+        markChunkMeshDirty(neighbour, true);
+        if (immediateRender && threeRendererActive) rebuildChunkMesh(neighbour);
+      };
+      if (mod(x, CHUNK_SIZE) === 0) dirtyNeighbour(chunks.get(key2(cx - 1, cz)));
+      if (mod(x, CHUNK_SIZE) === CHUNK_SIZE - 1) dirtyNeighbour(chunks.get(key2(cx + 1, cz)));
+      if (mod(z, CHUNK_SIZE) === 0) dirtyNeighbour(chunks.get(key2(cx, cz - 1)));
+      if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) dirtyNeighbour(chunks.get(key2(cx, cz + 1)));
       worldDirty = true;
       scheduleSave();
       if (!applyingRemoteBlock && onBlockChange) {
@@ -2077,7 +2126,7 @@
     function simulateWater(dt) {
       if (voidWorld) return;
       waterTickTimer += dt;
-      if (waterTickTimer < 0.25) return;
+      if (waterTickTimer < 0.12) return;
       waterTickTimer = 0;
       if (!waterFrontier.size) return;
 
@@ -2101,21 +2150,22 @@
         const id = getLoadedBlock(x, y, z);
         if (!isWaterBlock(id)) continue;
         const level = waterLevelOf(id);
-        if (level >= 7) continue;
-
         const above = getLoadedBlock(x, y + 1, z);
         const below = getLoadedBlock(x, y - 1, z);
         const belowIsSolid = !!(BLOCKS[below] && BLOCKS[below].solid);
         const coveredByWater = isWaterBlock(above);
 
         if (below === 0 && y > WORLD_MIN_Y) {
-          const fallId = waterBlockForLevel(Math.max(1, level));
-          if (setBlock(x, y - 1, z, fallId)) {
+          // Falling water remains a continuous stream, and the source is
+          // requeued so it can also spread sideways instead of only falling.
+          if (setBlock(x, y - 1, z, waterBlockForLevel(1))) {
             changes++;
             queueWaterCell(x, y - 1, z);
           }
+          queueWaterCell(x, y, z);
           continue;
         }
+        if (level >= 7) continue;
         if (coveredByWater && !belowIsSolid) continue;
 
         const nextLevel = Math.min(7, level + 1);
@@ -2136,7 +2186,7 @@
             const targetBelow = getLoadedBlock(nx, y - 1, nz);
             const targetBelowIsSolid = !!(BLOCKS[targetBelow] && BLOCKS[targetBelow].solid);
             if (targetBelow === 0 && y > WORLD_MIN_Y) {
-              const fallId = waterBlockForLevel(Math.max(1, nextLevel));
+              const fallId = waterBlockForLevel(1);
               if (setBlock(nx, y - 1, nz, fallId)) {
                 spread = true;
                 changes++;
@@ -2296,49 +2346,56 @@
       }
 
       const layerBudget = chunk.meshUrgent
-        ? (chunkWorkScale < 0.45 ? 8 : 24)
+        ? WORLD_HEIGHT
         : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
           for (let x = 0; x < CHUNK_SIZE; x++) {
             const id = chunk.blocks[chunkIndex(x, y, z)];
-            if (!id) continue;
+            if (!id || id === 87) continue;
             const wx = baseX + x;
             const wz = baseZ + z;
 
             if (isWaterBlock(id)) {
-              // Water is a shallow transparent liquid surface, not a six-sided
-              // opaque cube. Side faces only extend down to the neighbouring
-              // liquid height, which creates visible waterfalls and puddles.
-              const h = waterSurfaceHeight(id);
               const above = getLoadedBlock(wx, y + 1, wz);
+              const heightAtCell = (sx, sz) => {
+                const waterId = getLoadedBlock(sx, y, sz);
+                if (!isWaterBlock(waterId)) return null;
+                // Any cell in a vertical water column is full height.
+                return isWaterBlock(getLoadedBlock(sx, y + 1, sz)) ? 1.0 : waterSurfaceHeight(waterId);
+              };
+              const cornerHeight = (cx, cz, fallback) => {
+                let total = 0, count = 0;
+                for (const ox of [-1, 0]) for (const oz of [-1, 0]) {
+                  const value = heightAtCell(cx + ox, cz + oz);
+                  if (value !== null) { total += value; count++; }
+                }
+                return count ? total / count : fallback;
+              };
+              const fallback = isWaterBlock(above) ? 1.0 : waterSurfaceHeight(id);
+              const h00 = cornerHeight(wx, wz, fallback);
+              const h10 = cornerHeight(wx + 1, wz, fallback);
+              const h11 = cornerHeight(wx + 1, wz + 1, fallback);
+              const h01 = cornerHeight(wx, wz + 1, fallback);
               if (!isWaterBlock(above) && !isOpaque(above)) {
-                // One clean top face avoids internal diagonal seams between
-                // subdivided quads. Side faces below create the waterfall edges.
-                const waterTopTint = [0.94, 0.99, 1.0];
+                // Shared, averaged corner heights let shallow water transition
+                // between neighbouring levels instead of forming a staircase.
                 appendQuad(waterPositions, waterColors, waterUVs, [
-                  [wx, y + h, wz + 1], [wx + 1, y + h, wz + 1],
-                  [wx + 1, y + h, wz], [wx, y + h, wz]
-                ], waterTileUV, waterTopTint);
+                  [wx, y + h01, wz + 1], [wx + 1, y + h11, wz + 1],
+                  [wx + 1, y + h10, wz], [wx, y + h00, wz]
+                ], waterTileUV, [0.96, 1.0, 1.0]);
               }
-
               const sides = [
-                { dx: 1, dz: 0, verts: (lo) => [[wx+1,y+lo,wz],[wx+1,y+h,wz],[wx+1,y+h,wz+1],[wx+1,y+lo,wz+1]] },
-                { dx:-1, dz: 0, verts: (lo) => [[wx,y+lo,wz+1],[wx,y+h,wz+1],[wx,y+h,wz],[wx,y+lo,wz]] },
-                { dx: 0, dz: 1, verts: (lo) => [[wx+1,y+lo,wz+1],[wx+1,y+h,wz+1],[wx,y+h,wz+1],[wx,y+lo,wz+1]] },
-                { dx: 0, dz:-1, verts: (lo) => [[wx,y+lo,wz],[wx,y+h,wz],[wx+1,y+h,wz],[wx+1,y+lo,wz]] }
+                {neighbor:getLoadedBlock(wx+1,y,wz),verts:[[wx+1,y,wz],[wx+1,y+h10,wz],[wx+1,y+h11,wz+1],[wx+1,y,wz+1]]},
+                {neighbor:getLoadedBlock(wx-1,y,wz),verts:[[wx,y,wz+1],[wx,y+h01,wz+1],[wx,y+h00,wz],[wx,y,wz]]},
+                {neighbor:getLoadedBlock(wx,y,wz+1),verts:[[wx+1,y,wz+1],[wx+1,y+h11,wz+1],[wx,y+h01,wz+1],[wx,y,wz+1]]},
+                {neighbor:getLoadedBlock(wx,y,wz-1),verts:[[wx,y,wz],[wx,y+h00,wz],[wx+1,y+h10,wz],[wx+1,y,wz]]}
               ];
               for (const side of sides) {
-                const neighbor = getLoadedBlock(wx + side.dx, y, wz + side.dz);
-                if (isOpaque(neighbor) && !isWaterBlock(neighbor)) continue;
-                const low = isWaterBlock(neighbor) ? waterSurfaceHeight(neighbor) : 0;
-                if (h > low + 0.005) {
-                  appendQuad(waterPositions, waterColors, waterUVs, side.verts(low),
-                    waterTileUV, [0.63, 0.82, 0.94]);
-                }
+                if (isOpaque(side.neighbor) || isWaterBlock(side.neighbor)) continue;
+                appendQuad(waterPositions, waterColors, waterUVs, side.verts, waterTileUV, [0.66, 0.84, 0.96]);
               }
-
               continue;
             }
 
@@ -2633,7 +2690,7 @@
       return { distance: Math.max(0, near), normal: hitNormal };
     }
 
-    function raycast(maxDistance) {
+    function raycast(maxDistance, includeWater = false) {
       const dir = getDirection();
       const epsilon = 1e-7;
       const startCell = (value, direction) => {
@@ -2658,7 +2715,7 @@
 
       for (let step = 0; step < maxSteps && distance <= maxDistance + epsilon; step++) {
         const id = getLoadedBlock(x, y, z);
-        if (id && !isWaterBlock(id)) {
+        if (id && (includeWater || !isWaterBlock(id))) {
           let hitNormal = normal;
           if (id === 57) {
             const bedHit = rayAabbHit(camera, dir,
@@ -2713,6 +2770,7 @@
     }
 
     function itemMaxStack(id) {
+      if (id === 134 || id === 135) return 16;
       return isUnstackable(id) ? 1 : 64;
     }
 
@@ -3036,7 +3094,7 @@
         setBlock(hit.x, doorLowerY, hit.z, AIR);
         setBlock(hit.x, doorLowerY + 1, hit.z, AIR);
       }
-      if (setBlock(hit.x, hit.y, hit.z, AIR) || isDoorPart) {
+      if (setBlock(hit.x, hit.y, hit.z, AIR, true) || isDoorPart) {
         const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : current;
         const harvestBlockId = isDoorPart ? 110 : current;
         const requiredTier = minimumPickaxeTier(harvestBlockId);
@@ -3181,7 +3239,8 @@
       { name: 'Sticky Piston', pattern: [[5], [107]], output: { id: 108, count: 1 } },
       { name: 'Copper Lamp', pattern: [[37,37,37], [37,12,37], [37,37,37]], output: { id: 109, count: 1 } },
       { name: 'Oak Door', pattern: [[9,9], [9,9], [9,9]], output: { id: 110, count: 1 } },
-      { name: 'Oak Slab', pattern: [[9,9,9]], output: { id: 112, count: 6 } }
+      { name: 'Oak Slab', pattern: [[9,9,9]], output: { id: 112, count: 6 } },
+      { name: 'Bucket', pattern: [[35,0,35],[0,35,0]], output: { id: 134, count: 1 } }
     ];
 
     function getCraftGridSize() {
@@ -3757,24 +3816,48 @@
     }
 
     function placeBlockNow() {
-      // Re-raycast when the placement actually executes. A queued touch/mouse
-      // click can outlive a camera turn or a block edit during the short delay.
-      const hit = raycast(MAX_RAY_DISTANCE);
+      const selected = inventory[selectedSlot];
+      const blockId = selected && selected.id > 0 && selected.count > 0 ? selected.id : 0;
+      if (!blockId || !BLOCKS[blockId]) return;
+      const hit = raycast(MAX_RAY_DISTANCE, blockId === 134);
       if (!hit) return;
+
+      // Empty buckets collect source blocks; flowing water is not collectable.
+      if (blockId === 134) {
+        if (hit.id !== 64) { showMessage('A bucket can collect a source block'); return; }
+        if (!setBlock(hit.x, hit.y, hit.z, AIR, true)) return;
+        removeSelectedItem();
+        addItem(135, 1);
+        playSound('pickup', 64);
+        showMessage('Water bucket filled');
+        return;
+      }
+
+      // Filled buckets place a fresh source on the face being targeted.
+      if (blockId === 135) {
+        const x = hit.px, y = hit.py, z = hit.pz;
+        if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y || getLoadedBlock(x,y,z) !== AIR) return;
+        const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
+        if (!targetChunk) { showMessage('That area is still loading'); return; }
+        if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
+            y + 1 > player.y && y < player.y + player.height &&
+            z + 1 > player.z - player.radius && z < player.z + player.radius) return;
+        if (!setBlock(x,y,z,64,true)) return;
+        removeSelectedItem();
+        addItem(134,1);
+        playSound('place',64);
+        showMessage('Water placed');
+        return;
+      }
+
       if (getLoadedBlock(hit.x, hit.y, hit.z) !== hit.id) return;
       if (canPlaceBlock && !canPlaceBlock({ x: hit.px, y: hit.py, z: hit.pz, hit })) {
         showMessage('Block placing is disabled in this challenge');
         return;
       }
-      const target = inventory[selectedSlot];
-      const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;
-      if (!blockId || !BLOCKS[blockId] || (!BLOCKS[blockId].solid && !BLOCKS[blockId].placeable)) return;
       const x = hit.px, y = hit.py, z = hit.pz;
       if (y < WORLD_MIN_Y + 1 || y > WORLD_MAX_Y) return;
       const targetChunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      // Never generate terrain synchronously from a touch/place event. A missing
-      // chunk is still being streamed in; retrying after it loads avoids a
-      // large makeChunk() call on the mobile input thread.
       if (!targetChunk) { showMessage('That area is still loading'); return; }
       if (getLoadedBlock(x, y, z) !== 0) return;
       if (blockId === 110) {
@@ -3782,19 +3865,18 @@
             y + 2 > player.y && y + 1 < player.y + player.height &&
             z + 1 > player.z - player.radius && z < player.z + player.radius) return;
         if (y + 1 > WORLD_MAX_Y || getLoadedBlock(x,y+1,z) !== 0) { showMessage('A door needs two clear blocks of space'); return; }
-        if (!setBlock(x,y,z,110)) return;
-        if (!setBlock(x,y+1,z,131)) { setBlock(x,y,z,0); return; }
+        if (!setBlock(x,y,z,110,true)) return;
+        if (!setBlock(x,y+1,z,131,true)) { setBlock(x,y,z,0,true); return; }
         removeSelectedItem(); playSound('place',110); showMessage('Oak door placed'); return;
       }
       if (x + 1 > player.x - player.radius && x < player.x + player.radius &&
           y + 1 > player.y && y < player.y + player.height &&
           z + 1 > player.z - player.radius && z < player.z + player.radius) return;
-      if (!setBlock(x, y, z, blockId)) return;
+      if (!setBlock(x, y, z, blockId, true)) return;
       removeSelectedItem();
       playSound('place', blockId);
       showMessage((BLOCKS[blockId].name || 'Block') + ' placed');
     }
-
     function requestPlaceBlock() {
       if (paused || inventoryOpen || dead || placeQueued) return;
       if (eatSelectedFood()) return;
@@ -5218,7 +5300,7 @@
 
     function applyRemoteBlock(x,y,z,id) {
       applyingRemoteBlock=true;
-      try { return setBlock(x,y,z,id); }
+      try { return setBlock(x,y,z,id,true); }
       finally { applyingRemoteBlock=false; }
     }
 
