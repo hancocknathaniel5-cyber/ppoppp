@@ -278,7 +278,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     side: THREE.DoubleSide,
     vertexColors: true,
     roughness: 0.84,
-    metalness: 0.01
+    metalness: 0.01,
+    alphaTest: 0.18
   });
 
   // Native Three.js Phong material gives the blue water a real specular
