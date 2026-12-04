@@ -1,4 +1,4 @@
-# PicoCraft Companion
+# PicoCraft Companion 4.10
 
 PicoCraft Companion packages the browser client locally so Single Player does not need the Pico server or an internet connection after installation.
 
