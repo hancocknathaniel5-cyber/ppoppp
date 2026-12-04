@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.10.0-webgpu-engine-api';
+  const VERSION = '4.11.0-worldplay-overhaul';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1017,7 +1017,7 @@
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     let chunkPrepareTimer = 0;
-    const PLACE_DELAY = 0.025;
+    const PLACE_DELAY = 0;
     const PLACE_REPEAT_DELAY = 0.14;
     let pointerLocked = false;
     const activeActionPointers = new Map();
@@ -1418,10 +1418,13 @@
 
       // Water sub-biomes are evaluated before climate regions, so rivers can
       // naturally pass through forests, plains and mountain foothills.
-      if (oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+      // Cold taiga climate must win over the water-biome overrides. Previously
+      // these columns could be labelled as rivers and filled vertically to sea level.
+      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
+      if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (!coldTaigaClimate && riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
-      if (lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
+      if (!coldTaigaClimate && lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
       if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
 
@@ -1660,7 +1663,7 @@
 
           // Large water sub-biomes have their own water levels and consistently
           // cover connected columns; beaches remain a dry transition zone.
-          const inWaterway = isWaterBiome(biome) &&
+          const inWaterway = isWaterBiome(biome) && biome !== 'taiga' &&
             (biome !== 'ocean' || x * x + z * z > 28 * 28);
           if (inWaterway && top < waterLevel) {
             for (let waterY = top + 1; waterY <= waterLevel; waterY++) {
@@ -2767,7 +2770,11 @@
         const floor = Math.floor(d.y - .12);
         if (d.y < floor + 1.12 && getLoadedBlock(Math.floor(d.x), floor, Math.floor(d.z)) !== AIR) { d.y = floor + 1.12; d.vy = 0; d.vx *= .72; d.vz *= .72; }
         d.vx *= Math.max(0, 1 - dt * 2.5); d.vz *= Math.max(0, 1 - dt * 2.5);
-        if (!d.pending && Math.hypot(d.x - player.x, d.z - player.z) < .85 && Math.abs(d.y - player.y) < 1.5) {
+        // Compare against the player's full standing volume; bouncing drops often sit
+        // above the feet, outside the previous feet-to-feet pickup test.
+        const pickupDx = d.x - player.x, pickupDz = d.z - player.z;
+        const pickupDy = d.y - (player.y + player.height * 0.52);
+        if (!d.pending && pickupDx * pickupDx + pickupDz * pickupDz < 1.55 * 1.55 && Math.abs(pickupDy) < 1.65) {
           if (canAddItem(d.id, d.count)) {
             if (typeof options.onItemPickup === 'function') {
               d.pending = true;
@@ -3783,8 +3790,12 @@
       if (eatSelectedFood()) return;
       placeRequestHit = raycast(MAX_RAY_DISTANCE);
       if (!placeRequestHit) return;
-      placeQueued = true;
-      placeDelayRemaining = PLACE_DELAY;
+      // Execute placement in the input handler; don't make clicks/taps wait in a queue.
+      placeQueued = false;
+      placeDelayRemaining = 0;
+      placeBlockNow();
+      placeRequestHit = null;
+      placeRepeatTimer = PLACE_REPEAT_DELAY;
     }
 
     function updatePlacement(dt) {
