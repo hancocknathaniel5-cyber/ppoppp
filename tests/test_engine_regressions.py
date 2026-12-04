@@ -331,6 +331,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_client_multiplayer_requires_secure_websocket(self):
         self.assertIn('const protocol = "wss://";', PAGE)
+        self.assertIn('location.protocol !== "https:"', PAGE)
 
     def test_block_actions_use_short_input_delay_and_urgent_mesh_updates(self):
         self.assertIn("const PLACE_DELAY = 0.025;", ENGINE)
