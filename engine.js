@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.17.0-natural-landforms';
+  const VERSION = '4.18.0-chunk-performance';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1665,7 +1665,25 @@
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
 
-    function rawHeightAt(x, z) {
+    // Terrain fields are pure functions of world coordinates and seed.
+    // A small bounded LRU avoids recalculating multi-octave noise for columns
+    // queried repeatedly by neighbouring chunks, coast checks and structures.
+    const TERRAIN_CACHE_LIMIT = 4096;
+    const rawHeightCache = new Map();
+    const waterLevelCache = new Map();
+    const shorelineCache = new Map();
+    const biomeCache = new Map();
+
+    function rememberTerrainValue(cache, key, value) {
+      if (cache.size >= TERRAIN_CACHE_LIMIT) {
+        const oldestKey = cache.keys().next().value;
+        cache.delete(oldestKey);
+      }
+      cache.set(key, value);
+      return value;
+    }
+
+    function rawHeightAtUncached(x, z) {
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
       const hills = (valueNoise(x * 0.026, z * 0.026, seed ^ 0x51f2) - 0.5) * 13;
       const detail = (valueNoise(x * 0.092, z * 0.092, seed ^ 0x61a7) - 0.5) * 3.2;
@@ -1740,7 +1758,13 @@
 
     // Return the actual water level produced by natural terrain generation.
     // Kept independent of biomeAt() so coast detection cannot recurse.
-    function naturalWaterLevelAt(x, z) {
+    function rawHeightAt(x, z) {
+      const key = key2(x, z);
+      if (rawHeightCache.has(key)) return rawHeightCache.get(key);
+      return rememberTerrainValue(rawHeightCache, key, rawHeightAtUncached(x, z));
+    }
+
+    function naturalWaterLevelAtUncached(x, z) {
       const elevation = rawHeightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return null;
@@ -1767,7 +1791,13 @@
 
     // Beaches only exist beside generated water. The shoreline is flattened to
     // that water's surface level, rather than appearing as a sunken sand strip.
-    function shorelineWaterLevelAt(x, z, knownElevation) {
+    function naturalWaterLevelAt(x, z) {
+      const key = key2(x, z);
+      if (waterLevelCache.has(key)) return waterLevelCache.get(key);
+      return rememberTerrainValue(waterLevelCache, key, naturalWaterLevelAtUncached(x, z));
+    }
+
+    function shorelineWaterLevelAtUncached(x, z, knownElevation) {
       const elevation = rawHeightAt(x, z);
       if (temperatureBandAt(x, z, elevation) === 'cold') return null;
       const ownWaterLevel = naturalWaterLevelAt(x, z);
@@ -1801,6 +1831,12 @@
       return shorelineLevel;
     }
 
+    function shorelineWaterLevelAt(x, z, knownElevation) {
+      const key = key2(x, z);
+      if (shorelineCache.has(key)) return shorelineCache.get(key);
+      return rememberTerrainValue(shorelineCache, key, shorelineWaterLevelAtUncached(x, z, knownElevation));
+    }
+
     // Shared surface-height query: coastal land columns use the adjacent
     // waterline, so player spawn, structures, vegetation and terrain agree.
     function heightAt(x, z) {
@@ -1810,7 +1846,7 @@
     }
 
     // Broad climate fields use deterministic cold, warm and hot temperature bands.
-    function biomeAt(x, z, knownElevation) {
+    function biomeAtUncached(x, z, knownElevation) {
       const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return 'plains';
@@ -1850,6 +1886,12 @@
       if (temperatureBand === 'warm' && temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
       if (localMoisture > 0.59) return 'forest';
       return 'plains';
+    }
+
+    function biomeAt(x, z, knownElevation) {
+      const key = key2(x, z);
+      if (biomeCache.has(key)) return biomeCache.get(key);
+      return rememberTerrainValue(biomeCache, key, biomeAtUncached(x, z, knownElevation));
     }
 
     function caveBiomeAt(x, z) {
@@ -2912,7 +2954,7 @@
       }
 
       const layerBudget = chunk.meshUrgent
-        ? WORLD_HEIGHT
+        ? Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)
         : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
