@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.22.0-chunk-streaming-islands', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.21.0-rust-entity-worldgen-preview';
+  const VERSION = '4.22.0-chunk-streaming-island-overhaul';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1756,11 +1756,13 @@
 
     function islandStrengthAt(x, z) {
       const basin = oceanFieldAt(x, z);
-      const archipelago = valueNoise(x * 0.0088, z * 0.0088, seed ^ 0x6a94);
-      const islandDetail = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a95);
-      const islandField = archipelago * 0.82 + islandDetail * 0.18;
-      const offshoreZone = smooth(clamp((0.37 - basin) / 0.16, 0, 1));
-      return smooth(clamp((islandField - 0.70) / 0.12, 0, 1)) * offshoreZone;
+      // Broad low-frequency masses form connected island groups. A lighter
+      // secondary field roughens the coasts without breaking each island apart.
+      const archipelago = valueNoise(x * 0.0062, z * 0.0062, seed ^ 0x6a94);
+      const islandDetail = valueNoise(x * 0.014, z * 0.014, seed ^ 0x6a95);
+      const islandField = archipelago * 0.86 + islandDetail * 0.14;
+      const offshoreZone = smooth(clamp((0.395 - basin) / 0.18, 0, 1));
+      return smooth(clamp((islandField - 0.65) / 0.16, 0, 1)) * offshoreZone;
     }
 
     function oceanPotentialAt(x, z) {
@@ -1817,7 +1819,7 @@
       const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
       const islandStrength = islandStrengthAt(x, z);
       const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
-      const islandLift = Math.round(islandStrength * (22 + islandVariation * 10));
+      const islandLift = Math.round(islandStrength * (24 + islandVariation * 11));
       const landSurface = baseSurface + islandLift;
 
       const distanceFromSpawn = Math.hypot(x, z);
@@ -3021,7 +3023,7 @@
       uvs.push(...localUV);
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 32;
+    const MESH_Y_LAYERS_PER_FRAME = 24;
 
     function seedRenderedChunkWater(chunk) {
       if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
@@ -3101,8 +3103,8 @@
       }
 
       const layerBudget = chunk.meshUrgent
-        ? Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)
-        : (chunkWorkScale < 0.45 ? 6 : chunkWorkScale < 0.75 ? 12 : MESH_Y_LAYERS_PER_FRAME);
+        ? Math.max(MESH_Y_LAYERS_PER_FRAME, Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5))
+        : (chunkWorkScale < 0.75 ? 8 : chunkWorkScale < 0.90 ? 16 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -3423,56 +3425,72 @@
       return true;
     }
 
+    // Candidate offsets are immutable for a given render radius. Building and
+    // sorting ~900 objects every 75 ms starved entity updates and new chunks.
+    let cachedChunkOffsetRadius = -1;
+    let cachedChunkOffsets = [];
+    function getChunkCandidateOffsets(radius) {
+      if (cachedChunkOffsetRadius === radius) return cachedChunkOffsets;
+      const offsets = [];
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq <= radius * radius + 2) offsets.push({ dx, dz, distanceSq });
+        }
+      }
+      offsets.sort((a, b) => a.distanceSq - b.distanceSq);
+      cachedChunkOffsetRadius = radius;
+      cachedChunkOffsets = offsets;
+      return cachedChunkOffsets;
+    }
+
     function prepareVisibleChunks() {
       const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-      const candidates = [];
-      // Keep one extra ring warm. This is especially useful when sprinting or
-      // crossing open terrain, where the old strict render-radius queue lagged.
       const preloadRadius = Math.min(17, renderDistance + 1);
-      for (let dz = -preloadRadius; dz <= preloadRadius; dz++) {
-        for (let dx = -preloadRadius; dx <= preloadRadius; dx++) {
-          const distanceSq = dx * dx + dz * dz;
-          if (distanceSq > preloadRadius * preloadRadius + 2) continue;
-          const distance = Math.sqrt(distanceSq);
-          const forwardAlignment = distance > 0
-            ? (dx * chunkTravelX + dz * chunkTravelZ) / distance
-            : 0;
-          // Nearby chunks remain first, with a modest bias toward the direction
-          // of travel so the next row is ready before the player reaches it.
-          const priority = distanceSq - Math.max(0, forwardAlignment) * Math.min(18, distance * 1.15);
-          candidates.push({ dx, dz, distanceSq, priority });
+      const candidates = getChunkCandidateOffsets(preloadRadius);
+
+      // Find the closest urgent edit without allocating and sorting another list.
+      let urgentChunk = null;
+      let urgentDistanceSq = Infinity;
+      for (const chunk of chunks.values()) {
+        if (!chunk.needsMesh || !chunk.meshUrgent) continue;
+        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq <= (renderDistance + 1) * (renderDistance + 1) &&
+            distanceSq < urgentDistanceSq) {
+          urgentChunk = chunk;
+          urgentDistanceSq = distanceSq;
         }
       }
-      candidates.sort((a, b) => a.priority - b.priority || a.distanceSq - b.distanceSq);
+      const urgentProcessed = !!urgentChunk;
+      if (urgentChunk) rebuildChunkMesh(urgentChunk);
 
-      // Always allow one nearest missing chunk to generate. Pausing all
-      // generation on a slow frame made collision treat the next chunk as a
-      // wall, causing a visible stop/start movement stutter at chunk borders.
-      // Mesh work remains separately sliced to one chunk per preparation pass.
-      // Edited chunks are rebuilt before background terrain work.
-      const urgentMeshes = [];
-      for (const chunk of chunks.values()) {
-        if (chunk.needsMesh && chunk.meshUrgent) {
-          const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
-          if (dx * dx + dz * dz <= (renderDistance + 1) * (renderDistance + 1)) {
-            urgentMeshes.push({ chunk, distanceSq: dx * dx + dz * dz });
+      // Chunk generation is synchronous, so only start one new chunk per pass.
+      // Skip background work after a slow frame and let simulation/rendering catch up.
+      let generationBudget = chunkWorkScale >= 0.60 ? 1 : 0;
+      let meshBudget = urgentProcessed || chunkWorkScale < 0.60 ? 0 : 1;
+
+      // Warm the next chunk in the direction of travel first, then fall back
+      // to the cached nearest-first ring around the player.
+      if (generationBudget > 0) {
+        const leadCx = pcx + Math.round(chunkTravelX);
+        const leadCz = pcz + Math.round(chunkTravelZ);
+        if (leadCx !== pcx || leadCz !== pcz) {
+          const leadKey = key2(leadCx, leadCz);
+          if (!chunks.has(leadKey)) {
+            getChunk(leadCx, leadCz);
+            generationBudget--;
           }
         }
       }
-      urgentMeshes.sort((a, b) => a.distanceSq - b.distanceSq);
-      const urgentProcessed = urgentMeshes.length > 0;
-      if (urgentProcessed) rebuildChunkMesh(urgentMeshes[0].chunk);
 
-      // Prepare up to three chunks on healthy frames, but immediately back off
-      // when rendering is busy. Meshing remains sliced to keep frame pacing stable.
-      let generationBudget = chunkWorkScale >= 0.85 ? 3 : chunkWorkScale >= 0.60 ? 2 : 1;
-      let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.85 ? 2 : 1);
       for (const entry of candidates) {
-        const key = key2(pcx + entry.dx, pcz + entry.dz);
+        const cx = pcx + entry.dx, cz = pcz + entry.dz;
+        const key = key2(cx, cz);
         let chunk = chunks.get(key);
         if (!chunk && generationBudget > 0) {
-          chunk = getChunk(pcx + entry.dx, pcz + entry.dz);
+          chunk = getChunk(cx, cz);
           generationBudget--;
         }
         if (chunk && chunk.needsMesh && meshBudget > 0) {
@@ -3482,16 +3500,14 @@
         if (generationBudget <= 0 && meshBudget <= 0) break;
       }
 
-      // Keep the current view plus a small travel buffer. Chunk generation is
-      // incremental, so this cap protects memory during long exploration.
+      // Keep the current view plus a small travel buffer. This cap protects
+      // memory during long exploration while allowing the preload ring to fill.
       const cacheLimit = Math.max(100, Math.min(1100, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1)) + 100));
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
             if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
-            // Generated lights are rebuilt with their chunk; saved placed lights
-            // are re-indexed when that chunk is generated again.
             lightSourcesByChunk.delete(key);
             localLightCacheDirty = true;
           }
@@ -5760,7 +5776,7 @@
         vy: 0,
         grounded: true,
         blockedTime: 0,
-        pathTimer: 0,
+        pathTimer: Math.random() * 0.32,
         stepChoice: null,
         health: type === 'villager' ? 99 : 3,
         hurtTimer: 0
@@ -6003,6 +6019,9 @@
 
     function updateAnimals(dt) {
       animalClock += dt;
+      // Path probes are the expensive part of animal AI. Stagger them so only
+      // two animals recalculate navigation in any rendered frame.
+      let pathBudget = 2;
 
       for (const animal of animals) {
         if (animal.type === 'villager' && animal.tradeCooldown > 0) animal.tradeCooldown = Math.max(0, animal.tradeCooldown - dt);
@@ -6037,9 +6056,10 @@
 
           // Recalculate nearby block navigation several times per second,
           // rather than doing expensive voxel checks on every rendered frame.
-          if (animal.pathTimer <= 0 || !animal.stepChoice) {
+          if (animal.pathTimer <= 0 && pathBudget > 0) {
             animal.stepChoice = chooseAnimalStep(animal, desiredAngle);
-            animal.pathTimer = 0.14;
+            animal.pathTimer = 0.32 + Math.random() * 0.12;
+            pathBudget--;
           }
 
           const step = animal.stepChoice;
@@ -6744,8 +6764,8 @@
       // Chunk scheduling is throttled rather than repeated on every render
       // frame; movement and camera updates therefore stay smooth between jobs.
       chunkPrepareTimer += dt;
-      if (chunkPrepareTimer >= 0.075) {
-        chunkPrepareTimer %= 0.075;
+      if (chunkPrepareTimer >= 0.11) {
+        chunkPrepareTimer %= 0.11;
         prepareVisibleChunks();
       }
     }
