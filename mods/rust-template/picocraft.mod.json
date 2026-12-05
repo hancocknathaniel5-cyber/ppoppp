@@ -1,0 +1,10 @@
+{
+  "format": "picocraft-wasm-mod",
+  "abiVersion": 1,
+  "id": "example.rust-starter",
+  "name": "Rust Starter",
+  "version": "1.0.0",
+  "author": "PicoCraft",
+  "description": "Registers one example block through the Rust/WebAssembly ABI.",
+  "capabilities": ["logging", "content.blocks"]
+}

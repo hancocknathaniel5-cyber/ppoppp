@@ -1,50 +1,55 @@
-# PicoCraft Mods — API v2
+# PicoCraft Mods
+
+PicoCraft keeps its JavaScript Mod API v2 for backwards compatibility. The 4.19.0 development preview adds the first cross-language event hooks and defines Rust Mod ABI v1. The experimental Rust/Wasm manager is included as early groundwork for the 4.20.0 Rust SDK milestone.
+
+## Existing JavaScript API v2
 
 Place JavaScript modules in `mods/`. Mods are loaded from the start-menu Content Loadout before a world is created. The selected mod IDs are passed to that world; disabled mods may remain registered in memory but are excluded from that world's creative catalogue, recipes, and world generation.
 
-## Included mods
+Included examples:
 
 - **Wild Garden** — meadow clover, bluebells, buttercups and wild flowers.
 - **Forest Life** — glowcap mushrooms, pinecone clusters, moss sprouts and cave ferns.
 - **Stoneworks** — basalt and slate building blocks with crafting recipes.
 
-## API v2
+Existing mods with a default export and `apiVersion: 1` or `2` continue to work.
 
-A mod is an ES module with a default export:
+## Initial event hooks
+
+A JavaScript mod can subscribe from its existing `onWorldReady(engine)` callback:
 
 ```js
 export default {
-  id: "my-mod",
-  name: "My Mod",
-  version: "2.0.0",
+  id: "example.events",
+  name: "Example Events",
+  version: "1.0.0",
   apiVersion: 2,
-  blocks: [
-    { name: "Blue Crystal", color: "#4b9fd5", solid: true },
-    { name: "Glow Fern", color: "#55a866", solid: false, model: "plant" }
-  ],
-  recipes: [
-    {
-      name: "Polished Crystal",
-      pattern: [["Blue Crystal", "Blue Crystal"]],
-      output: { item: "Blue Crystal", count: 2 }
-    }
-  ],
-  worldFeatures: [
-    {
-      block: "Glow Fern",
-      biomes: ["forest", "lush_caves"],
-      chance: 0.045,
-      type: "surface"
-    }
-  ],
   onWorldReady(engine) {
-    console.info("My Mod enabled", engine.version);
+    const stopListening = engine.events.on("block.placed", event => {
+      console.log("Placed block", event.block, "at", event.x, event.y, event.z);
+    });
   }
 };
 ```
 
-Blocks receive IDs from 200 to 255. `model: "plant"` uses the crossed-quad plant renderer; other blocks use cube geometry. Recipe pattern cells may be zero, a custom block name, or a numeric built-in item ID. World features accept a custom plant block name, optional biome list, deterministic spawn chance (0–0.35), type `surface` or `cave`, and optional vertical limits.
+Implemented events in this preview are `world.ready`, `block.changed`, `block.placed` and `block.broken`. Listeners are scoped to a world and are removed when that world stops. Entity lifecycle events are reserved for the 4.21.0 API expansion and are not implemented yet.
 
-## Notes
+## Rust / WebAssembly ABI v1
 
-Mods are local JavaScript modules bundled with the extension. Only install mods you trust. Multiplayer does not yet distribute or verify mod code; players must have matching mods and compatible enabled content themselves. Custom block IDs are allocated when a mod registers, so keep the selected mod set consistent between clients.
+See [the ABI specification](abi/README.md) and [the Rust starter crate](rust-template/README.md). A Rust mod is compiled for `wasm32-unknown-unknown`, accompanied by a JSON manifest, then installed from the home-screen Rust/Wasm mod manager.
+
+ABI v1 supports:
+- Registering basic cube and crossed-plant blocks.
+- Registering recipes using JSON descriptors.
+- Registering deterministic surface/cave world features using JSON descriptors.
+- Sending bounded diagnostic log messages.
+
+The loader rejects imports outside the PicoCraft host-function allowlist. It does not expose DOM, filesystem, networking, or WASI imports. WASM code runs in a dedicated worker with a startup timeout and a declared linear-memory limit. These limits reduce exposure but are not a guarantee that every possible malicious binary is harmless.
+
+The browser stores installed mod binaries in IndexedDB. Mods are local single-player content only in this preview; multiplayer compatibility and server-side approval are not implemented.
+
+## Rendering and future APIs
+
+The planned 4.21.0 milestone expands entity behaviour and deterministic world-generation APIs. The planned 4.22.0 rendering API will use Three.js TSL for portable custom materials and post-processing, with WGSL reserved for WebGPU-specific advanced effects. The current loader does not execute shader source. See [the modding roadmap](../docs/modding-roadmap.md).
+
+Only install mods from sources you trust. A mod can still damage a world through the game APIs it is granted, even when its execution is isolated.
