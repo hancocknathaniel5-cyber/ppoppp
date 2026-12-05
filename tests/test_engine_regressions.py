@@ -287,7 +287,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.19.0-mod-abi-preview.zip", workflow)
+        self.assertIn("PicoCraft-4.21.0-rust-entity-worldgen-preview.zip", workflow)
         for required_file in ["index.html", "app.js", "engine.js", "mod-runtime.js", "mod-worker.js", "qa-bot.js", "mods", "docs/modding-roadmap.md"]:
             self.assertIn(required_file, workflow)
 
