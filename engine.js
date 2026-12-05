@@ -1391,6 +1391,7 @@
     canvasParent.appendChild(nameTagLayer);
     canvasParent.appendChild(heldItemOverlay);
     const chunks = new Map();
+    const chunkGenerationQueue = [];
     const edits = new Map();
     // Client-side light index is bucketed by chunk so only nearby sources are
     // considered each frame. It never creates extra world entities or Pico work.
@@ -2140,6 +2141,8 @@
         waterUvOffset: 0,
         needsMesh: true,
         meshBuild: null,
+        generationComplete: !!voidWorld,
+        generationFailed: false,
         lastUsed: frameCounter
       };
       if (voidWorld) {
@@ -2149,9 +2152,15 @@
             chunk.blocks[chunkIndex(mod(p[0], CHUNK_SIZE), p[1], mod(p[2], CHUNK_SIZE))] = id;
           }
         }
-        return chunk;
       }
+      return chunk;
+    }
 
+    // Chunk terrain is generated in resumable column/row slices. This keeps
+    // expensive noise, caves and structure placement from blocking a render frame.
+    function* generateChunkContent(chunk) {
+      const cx = chunk.cx;
+      const cz = chunk.cz;
       const baseX = cx * CHUNK_SIZE;
       const baseZ = cz * CHUNK_SIZE;
 
@@ -2335,6 +2344,7 @@
             chunk.blocks[chunkIndex(lx, surfaceLava.y, lz)] = 144;
             trackLocalLight(x, surfaceLava.y, z, 144);
           }
+          yield;
         }
       }
 
@@ -2427,6 +2437,7 @@
             leafLayer(x,crownY-1,z,2,2,.20); branch(1,0,crownY-2,2);
           }
         }
+        yield;
       }
 
       // Sparse cacti give deserts a distinct silhouette. Their positions and heights
@@ -2440,6 +2451,7 @@
           const height = 1 + Math.floor(hash2(x, z, seed ^ 0x6c42) * 3);
           for (let y = top + 1; y <= top + height; y++) putLocalGenerated(chunk, x, y, z, 30);
         }
+        yield;
       }
 
       // Deterministic boulder groups add silhouettes to mountain slopes and taiga edges.
@@ -2454,6 +2466,7 @@
           if (hash2(x, z, seed ^ 0x6d22) > 0.48) putLocalGenerated(chunk, x + 1, ground + 1, z, 3);
           if (hash2(x, z, seed ^ 0x6d23) > 0.65) putLocalGenerated(chunk, x, ground + 1, z + 1, 10);
         }
+        yield;
       }
 
       // Small broken stone rings act as low-cost landmarks. Anchors are selected
@@ -2579,22 +2592,27 @@
             }
           }
         }
+        yield;
       }
 
       // Mangrove water has floating lily pads on shallow, calm surface cells.
-      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
-        const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
-        if(biome!=='mangrove_swamp')continue;
-        const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
-        const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
-        const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
-        if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
-          putLocalGenerated(chunk,wx,waterY+1,wz,142);
+      for (let lz=0;lz<CHUNK_SIZE;lz++) {
+        for (let lx=0;lx<CHUNK_SIZE;lx++) {
+          const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
+          if(biome!=='mangrove_swamp')continue;
+          const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
+          const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
+          const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
+          if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
+            putLocalGenerated(chunk,wx,waterY+1,wz,142);
+          }
         }
+        yield;
       }
 
       // Biome-specific grass, flowers and ferns add surface detail without changing collision.
-      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
+      for (let lz=0;lz<CHUNK_SIZE;lz++) {
+        for (let lx=0;lx<CHUNK_SIZE;lx++) {
         const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
         const groundId=chunk.blocks[chunkIndex(lx,top,lz)];
         if (!groundId || isWaterBiome(biome) || biome==='beach' || biome==='mountains') continue;
@@ -2609,6 +2627,8 @@
           if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
         } else if (roll>0.94) plant=136;
         if (plant) putLocalGenerated(chunk,wx,top+1,wz,plant);
+        }
+        yield;
       }
 
       // Mod world features use world-space seeded rolls, so chunk borders stay deterministic.
@@ -2704,8 +2724,9 @@
           trackLocalLight(p[0], p[1], p[2], id);
         }
       }
-      return chunk;
+      return true;
     }
+
 
     function putLocalGenerated(chunk, x, y, z, id) {
       if (y < WORLD_MIN_Y || y > WORLD_MAX_Y) return;
@@ -2727,20 +2748,70 @@
       if (urgent) chunk.meshUrgent = true;
     }
 
+    function refreshChunkNeighbors(chunk) {
+      for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const neighbor = chunks.get(key2(chunk.cx + dx, chunk.cz + dz));
+        if (neighbor && neighbor.generationComplete) markChunkMeshDirty(neighbor);
+      }
+    }
+
+    function finishChunkGeneration(chunk) {
+      if (!chunk) return;
+      chunk.generationComplete = true;
+      chunk.generationFailed = false;
+      chunk.needsMesh = true;
+      refreshChunkNeighbors(chunk);
+    }
+
     function getChunk(cx, cz) {
       const k = key2(cx, cz);
       let chunk = chunks.get(k);
       if (!chunk) {
         chunk = makeChunk(cx, cz);
         chunks.set(k, chunk);
-        // Existing neighbours may have temporarily treated this chunk edge as air.
-        for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const neighbor = chunks.get(key2(cx + dx, cz + dz));
-          if (neighbor) markChunkMeshDirty(neighbor);
+        if (!chunk.generationComplete) {
+          chunkGenerationQueue.push({ chunk, iterator: generateChunkContent(chunk) });
+        } else {
+          refreshChunkNeighbors(chunk);
         }
       }
       chunk.lastUsed = frameCounter;
       return chunk;
+    }
+
+    function processChunkGeneration() {
+      if (!chunkGenerationQueue.length) return;
+      const scale = chunkWorkScale;
+      const maxSteps = scale >= 0.85 ? 16 : scale >= 0.60 ? 10 : scale >= 0.35 ? 5 : 2;
+      const timeBudgetMs = scale >= 0.85 ? 4.0 : scale >= 0.60 ? 2.8 : scale >= 0.35 ? 1.8 : 1.0;
+      const clock = () => global.performance && typeof global.performance.now === 'function'
+        ? global.performance.now()
+        : Date.now();
+      const started = clock();
+      let steps = 0;
+
+      // Candidate creation is nearest-first. Process the front job in bounded
+      // slices so the spawn chunk completes before distant terrain is touched.
+      while (chunkGenerationQueue.length && steps < maxSteps) {
+        const job = chunkGenerationQueue[0];
+        if (!job || chunks.get(key2(job.chunk.cx, job.chunk.cz)) !== job.chunk) {
+          chunkGenerationQueue.shift();
+          continue;
+        }
+        try {
+          const result = job.iterator.next();
+          steps++;
+          if (result.done) {
+            chunkGenerationQueue.shift();
+            finishChunkGeneration(job.chunk);
+          }
+        } catch (error) {
+          chunkGenerationQueue.shift();
+          job.chunk.generationFailed = true;
+          reportEngineError('chunk-generation', error);
+        }
+        if (clock() - started >= timeBudgetMs) break;
+      }
     }
 
     function getBlock(x, y, z) {
@@ -2748,6 +2819,7 @@
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = getChunk(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE));
+      if (!chunk.generationComplete) return 0;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -2756,7 +2828,7 @@
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      if (!chunk) return 0;
+      if (!chunk || !chunk.generationComplete) return 0;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -2824,7 +2896,7 @@
       // Player edits rebuild the touched chunk immediately. The old renderer
       // spread urgent work over 24 vertical layers per frame, leaving stale
       // blocks visible after the click had already succeeded.
-      if (immediateRender && threeRendererActive) rebuildChunkMesh(chunk);
+      if (immediateRender && threeRendererActive && chunk.generationComplete) rebuildChunkMesh(chunk);
       // Rebuild loaded neighbours too when an edit touches a chunk boundary.
       const dirtyNeighbour = neighbour => {
         if (!neighbour) return;
@@ -3467,7 +3539,7 @@
       let nearestDistanceSq = Infinity;
 
       for (const chunk of chunks.values()) {
-        if (!chunk.needsMesh) continue;
+        if (!chunk.needsMesh || !chunk.generationComplete) continue;
         const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
         const distanceSq = dx * dx + dz * dz;
         if (distanceSq > maxDistanceSq + 2) continue;
@@ -3493,7 +3565,15 @@
 
       // Keep generation intentionally small: each terrain chunk is still built
       // synchronously, so a single expensive frame must not trigger a burst.
-      let generationBudget = chunkWorkScale >= 0.60 ? 1 : 0;
+      let generationBudget = chunkWorkScale >= 0.60 && chunkGenerationQueue.length < 3 ? 1 : 0;
+
+      // Generate the player's current chunk first. It is the only terrain the
+      // player must have immediately underfoot before nearby rings can stream.
+
+      if (generationBudget > 0 && !chunks.has(key2(pcx, pcz))) {
+        getChunk(pcx, pcz);
+        generationBudget--;
+      }
 
       // Warm the next chunk in the direction of travel first, then fall back
       // to the cached nearest-first ring around the player.
@@ -4681,7 +4761,7 @@
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
       // Keep "not generated yet" distinct from bedrock. Movement treats an
       // unloaded footprint as temporarily blocked, never as a real floor.
-      if (!chunk) return COLLISION_UNLOADED;
+      if (!chunk || !chunk.generationComplete) return COLLISION_UNLOADED;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -6779,8 +6859,8 @@
       updateRemotePlayers(dt);
       updateItemDrops(dt);
       worldTime = (worldTime + dt / 1200) % 1;
-      // A small vertical mesh slice advances each frame; only the expensive
-      // creation of a brand-new voxel chunk stays on the slower timer.
+      // Terrain and mesh work both advance in bounded slices every frame.
+      processChunkGeneration();
       prepareChunkMeshes();
       chunkPrepareTimer += dt;
       if (chunkPrepareTimer >= 0.11) {
@@ -7651,6 +7731,7 @@
         threeRenderer = null;
       }
       chunks.clear();
+      chunkGenerationQueue.length = 0;
       nameTagLayer.remove();
       heldItemOverlay.remove();
       itemDrops.length = 0;
