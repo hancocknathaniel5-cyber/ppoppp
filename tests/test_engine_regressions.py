@@ -55,19 +55,22 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("WORLD_MIN_Y = -100", ENGINE)
         self.assertIn("WORLD_MAX_Y = 60", ENGINE)
 
-    def test_chunk_work_adapts_to_recent_frame_time(self):
+    def test_chunk_work_uses_cached_candidates_and_a_small_adaptive_budget(self):
         self.assertIn("let chunkWorkScale = 1;", ENGINE)
         self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;", ENGINE)
-        self.assertIn("let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;", ENGINE)
-        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
-        self.assertIn("chunkPrepareTimer >= 0.075", ENGINE)
+        self.assertIn("function getChunkCandidateOffsets(radius)", ENGINE)
+        self.assertIn("cachedChunkOffsetRadius === radius", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale >= 0.60 ? 1 : 0;", ENGINE)
+        self.assertIn("chunkPrepareTimer >= 0.11", ENGINE)
+        self.assertNotIn("candidates.sort((a, b) => a.priority", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
-        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 20;", ENGINE)
-        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 24;", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed || chunkWorkScale < 0.60 ? 0 : 1;", ENGINE)
+        self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.21.0-rust-entity-worldgen-preview", ENGINE)
+        self.assertIn("4.22.0-chunk-streaming-island-overhaul", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
@@ -379,10 +382,10 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
     def test_player_walk_animation_swings_limbs_side_to_side(self):
-        self.assertIn("setLimbRotation(rig.leftLeg,stride)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightLeg,-stride)", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftArm,armSwing)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightArm,-armSwing)", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftLeg,stride + jump*.18)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightLeg,-stride + jump*.18)", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftArm,armSwing + actionSwing*.22)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightArm,-armSwing + actionSwing)", RENDERER)
         self.assertIn("rig.leftLeg.rotation.z=0", RENDERER)
         self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
 
@@ -434,9 +437,9 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_local_avatar_walk_cycle_uses_smoothed_travel_distance(self):
         self.assertIn("let localAvatarWalkPhase = 0", ENGINE)
-        self.assertIn("movedDistance * 2.8", ENGINE)
+        self.assertIn("movedDistance * 3.25", ENGINE)
         self.assertIn("localAvatarMovementBlend", ENGINE)
-        self.assertIn("* .085 * localAvatarMovementBlend", ENGINE)
+        self.assertIn("(.46 + .12 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
         self.assertNotIn("movedDistance * 10.5", ENGINE)
         self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
 
@@ -484,13 +487,22 @@ class EngineRegressionChecks(unittest.TestCase):
 
 
 
+    def test_animal_navigation_is_staggered_to_protect_chunk_generation(self):
+        self.assertIn("let pathBudget = 2;", ENGINE)
+        self.assertIn("animal.pathTimer <= 0 && pathBudget > 0", ENGINE)
+        self.assertIn("animal.pathTimer = 0.32 + Math.random() * 0.12;", ENGINE)
+        self.assertIn("pathTimer: Math.random() * 0.32", ENGINE)
+
     def test_oceans_are_supported_basins_with_deep_floors_and_island_lifts(self):
         self.assertIn("function islandStrengthAt(", ENGINE)
         self.assertIn("function oceanPotentialAt(", ENGINE)
         self.assertIn("function oceanSupportAt(", ENGINE)
         self.assertIn("return supportingNeighbors >= 3;", ENGINE)
+        self.assertIn("x * 0.0062", ENGINE)
+        self.assertIn("x * 0.014", ENGINE)
+        self.assertIn("islandField - 0.65", ENGINE)
         self.assertIn("const oceanBed = -24 - Math.floor(", ENGINE)
-        self.assertIn("const islandLift = Math.round(islandStrength *", ENGINE)
+        self.assertIn("const islandLift = Math.round(islandStrength * (24 + islandVariation * 11))", ENGINE)
         self.assertIn("oceanSupportAt(x, z)", ENGINE)
 
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
