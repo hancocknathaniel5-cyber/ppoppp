@@ -1558,6 +1558,15 @@
     let pitch = -0.12;
     let moveSpeed = mode === 'creative' ? 7.5 : 5.0;
     let playerStepAccumulator = 0;
+    // Terrain fields are pure functions of world coordinates and seed.
+    // A small bounded LRU avoids recalculating multi-octave noise for columns
+    // queried repeatedly by neighbouring chunks, coast checks and structures.
+    const TERRAIN_CACHE_LIMIT = 4096;
+    const rawHeightCache = new Map();
+    const waterLevelCache = new Map();
+    const shorelineCache = new Map();
+    const biomeCache = new Map();
+
     const player = { x: 0.5, y: voidWorld ? 24 : heightAt(0, 0) + 2, z: 0.5, radius: 0.30, height: 1.75 };
     const camera = { x: player.x, y: player.y + 1.62, z: player.z };
     const renderCamera = { x: camera.x, y: camera.y, z: camera.z };
@@ -1783,15 +1792,6 @@
       const edge = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a93);
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
-
-    // Terrain fields are pure functions of world coordinates and seed.
-    // A small bounded LRU avoids recalculating multi-octave noise for columns
-    // queried repeatedly by neighbouring chunks, coast checks and structures.
-    const TERRAIN_CACHE_LIMIT = 4096;
-    const rawHeightCache = new Map();
-    const waterLevelCache = new Map();
-    const shorelineCache = new Map();
-    const biomeCache = new Map();
 
     function rememberTerrainValue(cache, key, value) {
       if (cache.size >= TERRAIN_CACHE_LIMIT) {
