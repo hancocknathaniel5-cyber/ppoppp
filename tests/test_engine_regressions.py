@@ -365,7 +365,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('location.protocol !== "chrome-extension:" && location.protocol !== "https:"', APP)
 
     def test_block_actions_use_short_input_delay_and_urgent_mesh_updates(self):
-        self.assertIn("const PLACE_DELAY = 0.025;", ENGINE)
+        self.assertIn("const PLACE_DELAY = 0;", ENGINE)
         self.assertIn("const PLACE_REPEAT_DELAY = 0.14;", ENGINE)
         self.assertIn("markChunkMeshDirty(chunk, true)", ENGINE)
 
