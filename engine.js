@@ -7091,7 +7091,7 @@
       if (!force && now - lastDebugRefresh < 500) return;
       lastDebugRefresh = now;
       let pendingMeshes = 0;
-      for (const chunk of chunks.values()) if (chunk.needsMesh || chunk.meshBuild) pendingMeshes++;
+      for (const chunk of chunks.values()) if (chunk.generationComplete && (chunk.needsMesh || chunk.meshBuild)) pendingMeshes++;
       const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
       const scanProgress = waterSeedChunks.length
@@ -7101,6 +7101,7 @@
         'FPS: ' + fps + '   Frame: ' + lastFrameMs.toFixed(1) + ' ms',
         'Position: ' + player.x.toFixed(2) + ', ' + player.y.toFixed(2) + ', ' + player.z.toFixed(2),
         'Chunk: ' + cx + ', ' + cz + '   Loaded: ' + chunks.size,
+        'Generation queue: ' + chunkGenerationQueue.length + ' pending',
         'Mesh rebuilds: ' + pendingMeshes,
         'Water queue: ' + waterFrontier.size + '/' + MAX_WATER_FRONTIER + '   Scan: ' + scanProgress,
         'Entities: animals ' + animals.length + ' · remote ' + remotePlayers.size + ' · drops ' + itemDrops.length,
@@ -7785,7 +7786,8 @@
         shaderEffects: { ...shaderEffectsState },
         shaderMods: shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' },
         loadedChunks: chunks.size,
-        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.needsMesh || chunk.meshBuild).length,
+        pendingGeneration: chunkGenerationQueue.length,
+        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.generationComplete && (chunk.needsMesh || chunk.meshBuild)).length,
         activeWaterCells: waterFrontier.size,
         activeAnimals: animals.length,
         remotePlayers: remotePlayers.size,
