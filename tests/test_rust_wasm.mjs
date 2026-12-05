@@ -107,7 +107,7 @@ for (const [index, expected] of [0.25, 0.72, 0.88].entries()) {
 }
 assert.equal(registeredBlocks[0].solid, true);
 assert.equal(registeredBlocks[0].model, 0);
-assert.deepEqual(logMessages, ['Rust Crystal block registered.']);
+assert.deepEqual(logMessages, ['Rust Crystal, Glow Wisp and Mossy Shrine registered.']);
 assert.ok(memory.buffer.byteLength <= 16 * 1024 * 1024, 'Runtime memory remains within ABI limit after initialization');
 
 console.log('Rust/WASM ABI v2 integration test passed (memory maximum: ' + memoryMaximum + ' pages).');
