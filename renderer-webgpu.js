@@ -744,11 +744,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return group;
     }
     if(id===12){
-      // Hand-held torch: a narrow wooden shaft with a compact, two-layer
-      // flame. All visible surfaces sample the actual atlas textures.
-      makeHeldBox(18,[.045,.30,.045],[0,-.105,0],group,[0,0,-.12]);
-      makeHeldBox(12,[.105,.15,.09],[0,.105,-.008],group,[0,0,.08]);
-      makeHeldBox(12,[.062,.105,.065],[.006,.145,-.014],group,[0,0,-.10]);
+      // Compact angled torch held low on the right, clear of the crosshair.
+      // Its flame is intentionally tiny because the atlas torch tile is busy.
+      makeHeldBox(18,[.035,.235,.035],[0,-.105,0],group,[0,0,-.16]);
+      makeHeldBox(12,[.043,.065,.043],[.008,.035,-.006],group,[0,0,.10]);
+      group.scale.setScalar(0.78);
       return group;
     }
     if(id===102||id===124){
@@ -800,7 +800,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     mainHand.rotation.set(-eat*.45-swing-jump*.025,0,-eat*.25+swing*.55+gaitSide*.025);
     offHand.rotation.set(-eat*.08-jump*.018,0,-gaitSide*.018);
     if(mainHeldGroup){
-      mainHeldGroup.position.set(.39,-.18+idle-eat*.13-swing*.13,-.52+eat*.18);
+      mainHeldGroup.position.set(.44,-.23+idle-eat*.13-swing*.13,-.48+eat*.18);
       mainHeldGroup.rotation.set(.16+eat*.55,0,-.35+eat*.65+swing);
     }
     if(offHeldGroup){
