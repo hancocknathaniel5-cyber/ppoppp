@@ -1827,6 +1827,7 @@
     let statusElement = null;
     let biomeElement = null;
     let messageElement = null;
+    let deadOverlayElement = null;
     let crosshairElement = null;
     let touchControls = null;
     let joystick = null;
@@ -4021,9 +4022,9 @@
       const amount = dropStack ? slot.count : 1;
       const direction = getDirection();
       const drop = spawnItemDrop(id, amount,
-        player.x + direction[0] * 0.55,
-        player.y + 0.72,
-        player.z + direction[2] * 0.55);
+        player.x + direction[0] * 1.9,
+        player.y + 0.85,
+        player.z + direction[2] * 1.9);
       if (!drop) return false;
       slot.count -= amount;
       if (slot.count <= 0) inventory[selectedSlot] = { id: 0, count: 0 };
@@ -4086,7 +4087,7 @@
         // above the feet, outside the previous feet-to-feet pickup test.
         const pickupDx = d.x - player.x, pickupDz = d.z - player.z;
         const pickupDy = d.y - (player.y + player.height * 0.52);
-        if (!d.pending && pickupDx * pickupDx + pickupDz * pickupDz < 1.55 * 1.55 && Math.abs(pickupDy) < 1.65) {
+        if (!d.pending && d.age > 1.0 && pickupDx * pickupDx + pickupDz * pickupDz < 1.55 * 1.55 && Math.abs(pickupDy) < 1.65) {
           if (canAddItem(d.id, d.count)) {
             if (typeof options.onItemPickup === 'function') {
               d.pending = true;
@@ -5569,6 +5570,14 @@
         </section>
         <div id="pc-crosshair" class="pc-crosshair" aria-hidden="true"><span class="pc-crosshair-arm pc-crosshair-top"></span><span class="pc-crosshair-arm pc-crosshair-right"></span><span class="pc-crosshair-arm pc-crosshair-bottom"></span><span class="pc-crosshair-arm pc-crosshair-left"></span><span class="pc-crosshair-dot"></span></div>
         <div id="pc-message" class="pc-message"></div>
+        <div id="pc-death-overlay" hidden style="position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:rgba(3,7,5,.78);backdrop-filter:blur(8px);pointer-events:auto">
+          <section style="width:min(420px,100%);padding:28px 24px;text-align:center;border:1px solid rgba(255,255,255,.2);border-radius:16px;background:linear-gradient(160deg,#202a25,#101713);box-shadow:0 20px 70px #000b;color:#fff">
+            <div style="font-size:11px;letter-spacing:3px;color:#a8d58a;font-weight:900">PICOCRAFT</div>
+            <h2 style="font-size:32px;margin:12px 0 6px">You died</h2>
+            <p style="margin:0 0 22px;color:#c5d0c4">You fell into the void. Your inventory is still with you.</p>
+            <button type="button" id="pc-respawn-button" style="width:100%;padding:13px 18px;border:0;border-radius:9px;background:linear-gradient(135deg,#9bd66b,#5b9c42);color:#14200f;font-weight:900;font-size:15px;cursor:pointer">RESPAWN</button>
+          </section>
+        </div>
         <div id="pc-hotbar" class="pc-hotbar"></div>
         <div id="pc-inventory" class="pc-inventory" style="display:none">
           <div class="pc-inventory-head"><strong id="pc-inventory-title">INVENTORY</strong><button type="button" id="pc-close-inventory">×</button></div>
@@ -5629,6 +5638,9 @@
       journeyPanelElement = uiRoot.querySelector('#pc-journey');
       biomeElement = uiRoot.querySelector('.pc-biome');
       messageElement = uiRoot.querySelector('#pc-message');
+      deadOverlayElement = uiRoot.querySelector('#pc-death-overlay');
+      const respawnButton = uiRoot.querySelector('#pc-respawn-button');
+      if (respawnButton) listen(respawnButton, 'click', respawn);
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
       applyHudPosition(hudPosition);
@@ -5929,6 +5941,10 @@
 
     function updateUI() {
       if (!uiRoot) return;
+      if (deadOverlayElement) {
+        deadOverlayElement.hidden = !dead;
+        deadOverlayElement.style.display = dead ? 'flex' : 'none';
+      }
       if (statusElement) {
         const healthEl = statusElement.querySelector('.pc-health');
         const hungerEl = statusElement.querySelector('.pc-hunger');
@@ -7200,7 +7216,7 @@
         }
         if (!verticalCollision) onGround = false;
       }
-      if (player.y < WORLD_MIN_Y + 1) damage(20);
+      if (player.y < WORLD_MIN_Y + 1) damage(100);
       const moved = Math.hypot(player.x - beforeX, player.z - beforeZ) > 0.001;
       updateFootsteps(dt, moved);
       const travelX = player.x - beforeX;
