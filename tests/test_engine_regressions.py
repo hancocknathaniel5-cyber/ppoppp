@@ -93,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.25.2-hud-animation-worldgen", ENGINE)
+        self.assertIn("4.25.3-terrain-actors-hitboxes", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.2-hud-animation-worldgen', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.3-terrain-actors-hitboxes', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -157,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.25.2-hud-animation-worldgen-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.25.3-terrain-actors-hitboxes-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -342,7 +342,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_night_ambient_is_lowered_so_local_torches_are_visible(self):
         self.assertIn("const daylightFactor = smoothstep(0.015, 0.98, daylight);", RENDERER)
-        self.assertIn("skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;", RENDERER)
+        self.assertIn("skyFill.intensity = caveMode ? 0.58 : (0.035 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;", RENDERER)
         self.assertIn("cam.y + sunHeight * 0.22 * sunOrbDistance", RENDERER)
         self.assertIn("sunOrb.visible = sunHeight > -0.035;", RENDERER)
 
@@ -600,16 +600,18 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
         self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
         self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
-        self.assertIn("riverStrength > 0.55", ENGINE)
-        self.assertIn("riverStrength > 0.16", ENGINE)
+        self.assertIn("const riverStrength = riverStrengthAt(x, z);", ENGINE)
         self.assertIn("(riverStrength - 0.16) / 0.68", ENGINE)
-        self.assertIn("const riverBlend = smooth(", ENGINE)
+        self.assertIn("const riverDistanceFade = smooth(", ENGINE)
+        self.assertIn("const riverClimateFade =", ENGINE)
+        self.assertNotIn("distanceFromSpawn > 35 && riverStrength", ENGINE)
 
     def test_lake_and_mangrove_edges_use_gradual_banks(self):
         self.assertIn("(lakeStrength - 0.12) / 0.78", ENGINE)
-        self.assertIn("lakeStrength > 0.55 && elevation < WATER_BIOME_LEVELS.lake", ENGINE)
-        self.assertIn("moisture > 0.52 && landSurface < 24", ENGINE)
-        self.assertIn("(moisture - 0.52) / 0.40", ENGINE)
+        self.assertIn("const lakeDistanceFade = smooth(", ENGINE)
+        self.assertIn("const lakeClimateFade =", ENGINE)
+        self.assertIn("const mangroveBlend =", ENGINE)
+        self.assertNotIn("temperature > 0.68 && moisture > 0.52 && landSurface < 24", ENGINE)
 
     def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
         self.assertIn("return Math.max(14, landSurface);", ENGINE)
@@ -716,6 +718,41 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("if (roll < 0.92) continue;", ENGINE)
         self.assertNotIn("Small broken stone rings act as low-cost landmarks", ENGINE)
         self.assertNotIn("Math.abs(dx) === 2 || Math.abs(dz) === 2", ENGINE)
+
+    def test_water_terrain_has_no_hard_spawn_or_climate_height_rims(self):
+        start = ENGINE.index("function rawHeightAtUncached(")
+        end = ENGINE.index("// Temperature is a world climate field", start)
+        terrain = ENGINE[start:end]
+        for gate in ["distanceFromSpawn > 42", "distanceFromSpawn > 35", "distanceFromSpawn > 32",
+                     "temperature < 0.42 && moisture > 0.48",
+                     "temperature < 0.78 && moisture > 0.18",
+                     "temperature < 0.80 && moisture > 0.22"]:
+            self.assertNotIn(gate, terrain)
+        for fade in ["offshoreFade", "coldTaigaFade", "riverDistanceFade", "riverClimateFade",
+                     "lakeDistanceFade", "lakeClimateFade", "mangroveBlend"]:
+            self.assertIn(fade, terrain)
+        # Keep generation scheduling untouched: all changes above are in height sampling.
+        self.assertIn("function generateChunkContent(chunk)", ENGINE)
+
+    def test_player_and_mob_hitboxes_use_simple_world_aabbs(self):
+        self.assertIn("const PLAYER_HITBOX = Object.freeze({ radius:0.30, height:1.75, eyeHeight:1.62 });", ENGINE)
+        self.assertIn("function getAnimalHitbox(animal)", ENGINE)
+        self.assertIn("function animalAabbOverlapsPlayer(", ENGINE)
+        self.assertIn("const hit = rayAabbHit(origin, dir,", ENGINE)
+        self.assertIn("const hitbox = getAnimalHitbox(animal);", ENGINE)
+        self.assertIn("player.radius + hitbox.radius", ENGINE)
+        self.assertIn("entry.x-PLAYER_HITBOX.radius", ENGINE)
+        self.assertIn("entry.y+1.95", ENGINE)
+        self.assertIn("animalCanOccupy(nx, nz, animal.y, animal)", ENGINE)
+
+    def test_mobs_and_players_receive_night_lighting_and_cast_shadows(self):
+        self.assertIn("new THREE.MeshStandardNodeMaterial({color:value,roughness:.96,metalness:0})", RENDERER)
+        self.assertIn("new THREE.MeshStandardNodeMaterial({ color:Number(hex), roughness:.96, metalness:0 })", RENDERER)
+        self.assertIn("function enableAnimalActorShadows(group)", RENDERER)
+        self.assertIn("object.castShadow = true;", RENDERER)
+        self.assertIn("object.receiveShadow = true;", RENDERER)
+        self.assertIn("emissive:0x000000,emissiveIntensity:0", RENDERER)
+        self.assertIn("(1 - daylightFactor) * 0.085 * brightnessScale", RENDERER)
 
 if __name__ == "__main__":
     unittest.main()
