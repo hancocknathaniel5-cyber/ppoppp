@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.22.0-chunk-streaming-islands', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.23.0-instant-streaming-mega-caves', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.22.1-gradual-water-shores';
+  const VERSION = '4.23.0-instant-streaming-mega-caves';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1758,11 +1758,12 @@
       const basin = oceanFieldAt(x, z);
       // Broad low-frequency masses form connected island groups. A lighter
       // secondary field roughens the coasts without breaking each island apart.
-      const archipelago = valueNoise(x * 0.0062, z * 0.0062, seed ^ 0x6a94);
-      const islandDetail = valueNoise(x * 0.014, z * 0.014, seed ^ 0x6a95);
-      const islandField = archipelago * 0.86 + islandDetail * 0.14;
+      const archipelago = valueNoise(x * 0.0058, z * 0.0058, seed ^ 0x6a94);
+      const islandDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a95);
+      const islandField = archipelago * 0.90 + islandDetail * 0.10;
       const offshoreZone = smooth(clamp((0.395 - basin) / 0.18, 0, 1));
-      return smooth(clamp((islandField - 0.65) / 0.16, 0, 1)) * offshoreZone;
+      // A wide ramp prevents small noise peaks becoming narrow, tower-like islands.
+      return smooth(clamp((islandField - 0.57) / 0.30, 0, 1)) * offshoreZone;
     }
 
     function oceanPotentialAt(x, z) {
@@ -1778,7 +1779,7 @@
       const islandStrength = Number.isFinite(knownIslandStrength)
         ? knownIslandStrength
         : islandStrengthAt(x, z);
-      const islandShoreFade = 1 - smooth(clamp((islandStrength - 0.02) / 0.90, 0, 1));
+      const islandShoreFade = 1 - smooth(clamp((islandStrength - 0.03) / 0.98, 0, 1));
       return clamp(basinBlend * islandShoreFade, 0, 1);
     }
 
@@ -1831,7 +1832,7 @@
       const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
       const islandStrength = islandStrengthAt(x, z);
       const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
-      const islandLift = Math.round(smooth(islandStrength) * (24 + islandVariation * 11));
+      const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7));
       const landSurface = baseSurface + islandLift;
 
       const distanceFromSpawn = Math.hypot(x, z);
@@ -2080,29 +2081,25 @@
     function isCaveVoxel(x, y, z, surfaceTop) {
       if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 3) return false;
 
-      const broad = valueNoise3(
-        x * 0.055,
-        y * 0.075,
-        z * 0.055,
+      // Two world-space fields replace the old three-field carve test. The very
+      // broad field opens mega chambers; the higher-frequency field connects
+      // them with winding tunnels and roughens their walls. Coordinates are
+      // global, so the networks remain continuous at chunk borders.
+      const megaField = valueNoise3(
+        x * 0.020,
+        y * 0.030,
+        z * 0.020,
         seed ^ 0x2a71
       );
-      const detail = valueNoise3(
-        x * 0.105,
-        y * 0.135,
-        z * 0.105,
-        seed ^ 0x5c31
-      );
-      const tunnel = valueNoise3(
-        x * 0.032,
-        y * 0.095,
-        z * 0.032,
+      const tunnelField = valueNoise3(
+        x * 0.052,
+        y * 0.082,
+        z * 0.052,
         seed ^ 0x73a9
       );
 
-      // The broad field creates caverns; the finer field gives them winding,
-      // uneven walls. The lower-frequency field occasionally connects chambers.
-      return (broad > 0.61 && detail > 0.39) ||
-        (tunnel > 0.69 && detail > 0.45);
+      return (megaField > 0.68 && tunnelField > 0.38) ||
+        (megaField > 0.53 && tunnelField > 0.72);
     }
 
     function isCaveEntrance(x, y, z, surfaceTop) {
@@ -3456,32 +3453,47 @@
       return cachedChunkOffsets;
     }
 
+    // Mesh work is sliced vertically, so advance one mesh slice every frame.
+    // Previously this only ran with the 110 ms chunk-generation timer, stretching
+    // a seven-slice mesh into nearly a second even when the GPU was idle.
+    function prepareChunkMeshes() {
+      if (!threeRendererActive || !threeRenderer || chunkWorkScale < 0.60) return;
+      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      const maxDistanceSq = (renderDistance + 1) * (renderDistance + 1);
+      let urgentChunk = null;
+      let urgentDistanceSq = Infinity;
+      let nearestChunk = null;
+      let nearestDistanceSq = Infinity;
+
+      for (const chunk of chunks.values()) {
+        if (!chunk.needsMesh) continue;
+        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq > maxDistanceSq + 2) continue;
+        if (chunk.meshUrgent && distanceSq < urgentDistanceSq) {
+          urgentChunk = chunk;
+          urgentDistanceSq = distanceSq;
+        }
+        if (distanceSq < nearestDistanceSq) {
+          nearestChunk = chunk;
+          nearestDistanceSq = distanceSq;
+        }
+      }
+
+      const target = urgentChunk || nearestChunk;
+      if (target) rebuildChunkMesh(target);
+    }
+
     function prepareVisibleChunks() {
       const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
       const preloadRadius = Math.min(17, renderDistance + 1);
       const candidates = getChunkCandidateOffsets(preloadRadius);
 
-      // Find the closest urgent edit without allocating and sorting another list.
-      let urgentChunk = null;
-      let urgentDistanceSq = Infinity;
-      for (const chunk of chunks.values()) {
-        if (!chunk.needsMesh || !chunk.meshUrgent) continue;
-        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
-        const distanceSq = dx * dx + dz * dz;
-        if (distanceSq <= (renderDistance + 1) * (renderDistance + 1) &&
-            distanceSq < urgentDistanceSq) {
-          urgentChunk = chunk;
-          urgentDistanceSq = distanceSq;
-        }
-      }
-      const urgentProcessed = !!urgentChunk;
-      if (urgentChunk) rebuildChunkMesh(urgentChunk);
-
-      // Chunk generation is synchronous, so only start one new chunk per pass.
-      // Skip background work after a slow frame and let simulation/rendering catch up.
+      // Keep generation intentionally small: each terrain chunk is still built
+      // synchronously, so a single expensive frame must not trigger a burst.
       let generationBudget = chunkWorkScale >= 0.60 ? 1 : 0;
-      let meshBudget = urgentProcessed || chunkWorkScale < 0.60 ? 0 : 1;
 
       // Warm the next chunk in the direction of travel first, then fall back
       // to the cached nearest-first ring around the player.
@@ -3500,16 +3512,11 @@
       for (const entry of candidates) {
         const cx = pcx + entry.dx, cz = pcz + entry.dz;
         const key = key2(cx, cz);
-        let chunk = chunks.get(key);
-        if (!chunk && generationBudget > 0) {
-          chunk = getChunk(cx, cz);
+        if (!chunks.has(key) && generationBudget > 0) {
+          getChunk(cx, cz);
           generationBudget--;
         }
-        if (chunk && chunk.needsMesh && meshBudget > 0) {
-          rebuildChunkMesh(chunk);
-          meshBudget--;
-        }
-        if (generationBudget <= 0 && meshBudget <= 0) break;
+        if (generationBudget <= 0) break;
       }
 
       // Keep the current view plus a small travel buffer. This cap protects
@@ -3526,7 +3533,6 @@
         }
       }
     }
-
     function getDirection() {
       const cp = Math.cos(pitch);
       return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
@@ -6773,8 +6779,9 @@
       updateRemotePlayers(dt);
       updateItemDrops(dt);
       worldTime = (worldTime + dt / 1200) % 1;
-      // Chunk scheduling is throttled rather than repeated on every render
-      // frame; movement and camera updates therefore stay smooth between jobs.
+      // A small vertical mesh slice advances each frame; only the expensive
+      // creation of a brand-new voxel chunk stays on the slower timer.
+      prepareChunkMeshes();
       chunkPrepareTimer += dt;
       if (chunkPrepareTimer >= 0.11) {
         chunkPrepareTimer %= 0.11;
