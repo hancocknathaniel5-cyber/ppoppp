@@ -2178,7 +2178,7 @@
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
             if (y === WORLD_MIN_Y || (y < WORLD_MIN_Y + 3 && hash3(x, y, z, seed ^ 0x7bed) > 0.48)) id = 7;
-            else if (isCaveEntrance(x, y, z, top)) continue;
+            else if (y >= top - 16 && isCaveEntrance(x, y, z, top)) continue;
             else if (y === top) {
               if (biome === 'snowy' || biome === 'taiga' || (biome === 'mountains' && top > 38)) id = 28;
               else if (biome === 'mountains') id = 3;
@@ -2226,7 +2226,7 @@
             const minCaveY = WORLD_MIN_Y + 10;
             const maxCaveY = Math.min(top - 5, WORLD_MAX_Y - 2);
             let lushDecorations = 0;
-            for (let sampleY = minCaveY; sampleY <= maxCaveY; sampleY += 2) {
+            for (let sampleY = minCaveY; sampleY <= maxCaveY; sampleY += 4) {
               const sampleIndex = chunkIndex(lx, sampleY, lz);
               if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
               const aboveId = chunk.blocks[chunkIndex(lx, sampleY + 1, lz)];
@@ -2250,7 +2250,7 @@
             const minCaveY = WORLD_MIN_Y + 9;
             const yOffset = Math.floor(hash2(x, z, seed ^ 0xcca4) * 2);
             let placedDripstone = false;
-            for (let sampleY = minCaveY + yOffset; sampleY < top - 4; sampleY += 2) {
+            for (let sampleY = minCaveY + yOffset; sampleY < top - 4; sampleY += 4) {
               const sampleIndex = chunkIndex(lx, sampleY, lz);
               if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
               const aboveId = sampleY < WORLD_MAX_Y ? chunk.blocks[chunkIndex(lx, sampleY + 1, lz)] : 0;
@@ -3563,8 +3563,8 @@
       const preloadRadius = Math.min(17, renderDistance + 1);
       const candidates = getChunkCandidateOffsets(preloadRadius);
 
-      // Keep generation intentionally small: each terrain chunk is still built
-      // synchronously, so a single expensive frame must not trigger a burst.
+      // Chunk shells enter a small queue immediately; terrain content is filled
+      // in frame-sized slices. Back-pressure keeps unfinished chunks from piling up.
       let generationBudget = chunkWorkScale >= 0.60 && chunkGenerationQueue.length < 3 ? 1 : 0;
 
       // Generate the player's current chunk first. It is the only terrain the
