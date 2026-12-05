@@ -66,15 +66,17 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
         self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 24;", ENGINE)
-        self.assertIn("let meshBudget = urgentProcessed || chunkWorkScale < 0.60 ? 0 : 1;", ENGINE)
+        self.assertIn("function prepareChunkMeshes()", ENGINE)
+        self.assertIn("prepareChunkMeshes();", ENGINE)
+        self.assertIn("const target = urgentChunk || nearestChunk;", ENGINE)
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.22.1-gradual-water-shores", ENGINE)
+        self.assertIn("4.23.0-instant-streaming-mega-caves", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.22.0-chunk-streaming-islands', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.23.0-instant-streaming-mega-caves', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -497,14 +499,22 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("function oceanPotentialAt(", ENGINE)
         self.assertIn("function oceanSupportAt(", ENGINE)
         self.assertIn("return supportingNeighbors >= 3;", ENGINE)
-        self.assertIn("x * 0.0062", ENGINE)
-        self.assertIn("x * 0.014", ENGINE)
-        self.assertIn("islandField - 0.65", ENGINE)
+        self.assertIn("x * 0.0058", ENGINE)
+        self.assertIn("x * 0.012", ENGINE)
+        self.assertIn("islandField - 0.57", ENGINE)
         self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(", ENGINE)
         self.assertIn("function oceanShelfBlendAt(", ENGINE)
         self.assertIn("const islandShoreFade = 1 - smooth(", ENGINE)
-        self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (24 + islandVariation * 11))", ENGINE)
+        self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7))", ENGINE)
         self.assertIn("oceanSupportAt(x, z)", ENGINE)
+
+    def test_mega_caves_use_two_fields_for_large_connected_chambers(self):
+        start = ENGINE.index("function isCaveVoxel(")
+        end = ENGINE.index("function isCaveEntrance(", start)
+        body = ENGINE[start:end]
+        self.assertEqual(body.count("valueNoise3("), 2)
+        self.assertIn("megaField > 0.68 && tunnelField > 0.38", body)
+        self.assertIn("megaField > 0.53 && tunnelField > 0.72", body)
 
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
         self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
