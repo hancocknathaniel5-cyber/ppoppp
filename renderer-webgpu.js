@@ -611,7 +611,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const crouch=Math.max(0,Math.min(1,Number(actor.crouch)||0));
       const jump=Math.max(-1,Math.min(1,Number(actor.jump)||0));
       group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0),Number(actor.z)||0);
-      group.rotation.y=Number(actor.yaw)||0;
+      group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;
       group.scale.set(1,1-crouch*.10,1);
       const rig=group.userData.rig;
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
@@ -622,25 +622,25 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       // This Blockbench rig is laid out with its shoulder/hip width on Z,
       // so X rotation swings arms and legs laterally. Z rotation tips them
       // along the forward/back axis and makes the walk look corkscrewed.
-      rig.leftLeg.rotation.z=0;
-      rig.rightLeg.rotation.z=0;
-      rig.leftArm.rotation.z=0;
-      rig.rightArm.rotation.z=0;
+      rig.leftLeg.rotation.x=0;
+      rig.rightLeg.rotation.x=0;
+      rig.leftArm.rotation.x=0;
+      rig.rightArm.rotation.x=0;
       // Smooth small frame-to-frame movement changes instead of snapping each
       // limb directly to a noisy position-derived animation sample.
       const animNow=performance.now();
       const lastAnim=Number(group.userData.lastAnimUpdate)||0;
       const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
-      const animBlend=lastAnim?1-Math.exp(-animDt*18):1;
+      const animBlend=lastAnim?1-Math.exp(-animDt*22):1;
       const setLimbRotation=(limb,target)=>{
-        limb.rotation.x += (target-limb.rotation.x)*animBlend;
+        limb.rotation.z += (target-limb.rotation.z)*animBlend;
       };
-      setLimbRotation(rig.leftLeg,stride + jump*.18);
-      setLimbRotation(rig.rightLeg,-stride + jump*.18);
-      setLimbRotation(rig.leftArm,armSwing + actionSwing*.22);
-      setLimbRotation(rig.rightArm,-armSwing + actionSwing);
-      setLimbRotation(rig.torso,bodyLean + jump*.045);
-      setLimbRotation(rig.head,-bodyLean*.38 - jump*.06);
+      setLimbRotation(rig.leftLeg,stride + jump*.12);
+      setLimbRotation(rig.rightLeg,-stride + jump*.12);
+      setLimbRotation(rig.leftArm,armSwing + actionSwing*.16);
+      setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72);
+      setLimbRotation(rig.torso,bodyLean + jump*.035);
+      setLimbRotation(rig.head,-bodyLean*.32 - jump*.05);
       // A tiny idle breath keeps a stationary avatar from looking frozen.
       rig.torso.scale.y=1 + Math.sin(animNow*.0022)*.006;
       group.userData.lastAnimUpdate=animNow;
