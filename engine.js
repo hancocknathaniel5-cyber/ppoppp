@@ -2167,14 +2167,14 @@
       const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
-      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
-
-      if (!coldTaigaClimate && oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (!coldTaigaClimate && riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+      // Water biomes take priority over climate biomes, including taiga.
+      // This keeps river channels connected instead of letting taiga mask them.
+      if (oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
-      if (!coldTaigaClimate && lakeStrength > 0.55 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
+      if (lakeStrength > 0.55 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
-      if (temperatureBand !== 'cold' && shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
+      if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
       if (elevation > 31 && temperatureBand === 'cold' && localMoisture > 0.40) return 'grove';
