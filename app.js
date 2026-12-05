@@ -620,7 +620,8 @@ function startMiniTicker(tick) {
   }, 250);
 }
 
-function setupMinigame(game) {\n  // 4.26.0: deterministic arena setup; keep online clients building identical layouts.
+function setupMinigame(game) {
+  // 4.26.0: deterministic arena setup; keep online clients building identical layouts.
   if (!picoGame || !game) return;
 
   const random = createMinigameRandom(game.seed);
