@@ -1,4 +1,5 @@
 /*
+ * UPDATE ID: 4.26.0-arena-refresh — keep aligned with index.html <title> and script cache keys.
  * PicoCraft WebGPU renderer
  * Three.js r187 native NodeMaterials. This renderer is intentionally WebGPU-only.
  * No WebGL fallback is permitted.
