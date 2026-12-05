@@ -957,7 +957,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setDynamicLayer('animals', positions, [], uvs, animalMaterial, 15);
   }
 
-  const animalActors = new Map(), animalMaterials = new Map();
+  const animalActors = new Map(), animalMaterials = new Map(), villagerMaterials = new Map();
+  function villagerMaterial(hex) {
+    const key = Number(hex).toString(16);
+    if (!villagerMaterials.has(key)) villagerMaterials.set(key, new THREE.MeshBasicNodeMaterial({ color: Number(hex) }));
+    return villagerMaterials.get(key);
+  }
   function animalMaterialFor(type, color = null) {
     let customColor = null;
     if(Array.isArray(color)&&color.length>=3) {
@@ -1006,17 +1011,94 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       }
       return group;
     }
-    const [coat,detail]=animalMaterialFor(type),villager=type==='villager',cow=type==='cow';
-    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.48,.72,.38]:cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=villager?.93:.48;group.add(torso);
-    const head=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.38,.42,.38]:cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,villager?1.48:.77,.27);group.add(head);
-    if(cow||type==='pig'||villager){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:villager?.10:.23,cow?.18:villager?.19:.15,cow?.12:.10),detail);muzzle.position.set(0,cow?.69:villager?1.42:.72,cow?.49:villager?.25:.46);group.add(muzzle);}
+    if(type==='villager') {
+      const job=String(appearance.profession||'farmer');
+      const jobs={
+        farmer:{coat:0x68884a,trim:0x405c35,apron:0x8a6742,hat:0xc9a34d,accent:0xe6c66d},
+        librarian:{coat:0x85546a,trim:0x553749,apron:0x5c3c4b,hat:0x68465f,accent:0xd9c8a4},
+        toolsmith:{coat:0x667783,trim:0x3e4d59,apron:0x4a4540,hat:0x343b42,accent:0xb8c3c9},
+        builder:{coat:0xb47c3d,trim:0x754c2b,apron:0x566879,hat:0xe0b83e,accent:0xffe08a}
+      };
+      const palette=jobs[job]||jobs.farmer;
+      const coat=villagerMaterial(palette.coat),trim=villagerMaterial(palette.trim);
+      const skin=villagerMaterial(0xc58c68),skinShade=villagerMaterial(0x986346);
+      const apron=villagerMaterial(palette.apron),hat=villagerMaterial(palette.hat);
+      const accent=villagerMaterial(palette.accent),eye=villagerMaterial(0x30251e);
+      const addBox=(size,position,material=coat,parent=group)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(size[0],size[1],size[2]),material);
+        mesh.position.set(position[0],position[1],position[2]);parent.add(mesh);return mesh;
+      };
+      // Tunic and lower robe are separate so the silhouette reads at a distance.
+      addBox([.50,.70,.38],[0,.94,0],coat);
+      addBox([.53,.25,.40],[0,.52,0],trim);
+      addBox([.24,.08,.025],[0,.88,.205],accent);
+      addBox([.035,.035,.025],[0,.72,.216],accent);
+      // A profession-specific apron marks the job without a nameplate.
+      addBox([.31,.43,.035],[0,.82,.215],apron);
+      addBox([.17,.045,.02],[0,.62,.24],accent);
+      // Head, ears, broad nose and dark eyes give the villagers a clear face.
+      addBox([.39,.42,.38],[0,1.48,.025],skin);
+      addBox([.065,.11,.08],[0,1.41,.25],skinShade);
+      addBox([.055,.10,.045],[-.215,1.48,.025],skin);
+      addBox([.055,.10,.045],[.215,1.48,.025],skin);
+      addBox([.047,.055,.025],[-.095,1.55,.222],eye);
+      addBox([.047,.055,.025],[.095,1.55,.222],eye);
+      addBox([.075,.025,.025],[-.095,1.62,.224],skinShade);
+      addBox([.075,.025,.025],[.095,1.62,.224],skinShade);
+      // Arms pivot at the shoulders, allowing walking and a friendly wave.
+      const arms=[];
+      for(const side of [-1,1]) {
+        const pivot=new THREE.Group();
+        pivot.position.set(side*.31,1.20,.005);
+        group.add(pivot);
+        addBox([.16,.47,.17],[0,-.23,0],coat,pivot);
+        addBox([.16,.13,.17],[0,-.47,.015],skin,pivot);
+        arms.push(pivot);
+      }
+      const legs=[];
+      for(const side of [-1,1]) {
+        const leg=addBox([.19,.39,.20],[side*.14,.195,0],trim);
+        addBox([.20,.09,.26],[side*.14,.045,.035],skinShade);
+        legs.push(leg);
+      }
+      group.userData.legs=legs;
+      group.userData.arms=arms;
+      // Job headwear: farmer straw hat, librarian cap, toolsmith hood or builder helmet.
+      if(job==='farmer') {
+        addBox([.62,.075,.52],[0,1.72,.02],hat);
+        addBox([.39,.15,.38],[0,1.81,.02],accent);
+        addBox([.41,.035,.40],[0,1.76,.02],hat);
+      } else if(job==='librarian') {
+        addBox([.43,.10,.42],[0,1.73,.02],hat);
+        addBox([.34,.09,.34],[0,1.81,.02],accent);
+        addBox([.42,.035,.42],[0,1.76,.02],trim);
+        // Small square spectacles above the nose.
+        const glass=villagerMaterial(0x3a3330);
+        addBox([.12,.025,.025],[-.095,1.55,.245],glass);
+        addBox([.12,.025,.025],[.095,1.55,.245],glass);
+        addBox([.04,.025,.025],[0,1.55,.245],glass);
+      } else if(job==='toolsmith') {
+        addBox([.43,.12,.43],[0,1.75,.02],hat);
+        addBox([.34,.07,.35],[0,1.83,.02],trim);
+        addBox([.22,.035,.035],[0,1.69,.235],accent);
+      } else {
+        addBox([.58,.075,.48],[0,1.72,.02],hat);
+        addBox([.39,.16,.38],[0,1.81,.02],accent);
+        addBox([.43,.04,.41],[0,1.76,.02],hat);
+      }
+      return group;
+    }
+    const [coat,detail]=animalMaterialFor(type),cow=type==='cow';
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=cow?.48:.48;group.add(torso);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,cow?.77:.77,.27);group.add(head);
+    if(cow||type==='pig'){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:.23,cow?.18:.19,.10),detail);muzzle.position.set(0,cow?.69:.72,cow?.49:.46);group.add(muzzle);}
     const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
   }
   function setAnimalModels(actors){
     const active=new Set();
     for(let index=0;index<actors.length;index++){
       const actor=actors[index],key=String(actor.uid||index);
-      const appearanceKey=[actor.type,actor.model||'',Array.isArray(actor.color)?actor.color.join(','):''].join('|');
+      const appearanceKey=[actor.type,actor.model||'',actor.profession||'',Array.isArray(actor.color)?actor.color.join(','):''].join('|');
       active.add(key);
       let group=animalActors.get(key);
       if(!group||group.userData.appearanceKey!==appearanceKey){
@@ -1031,6 +1113,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       group.scale.setScalar(scale);
       const swing=Math.sin(Number(actor.walk)||0)*.55,legs=group.userData.legs||[];
       for(let leg=0;leg<legs.length;leg++)legs[leg].rotation.x=(leg===0||leg===3)?swing:-swing;
+      const arms=group.userData.arms||[];
+      if(arms.length) {
+        const wave=Number(actor.animTime)||0;
+        arms[0].rotation.x=actor.greet?-1.05+Math.sin(wave*7)*.42:swing*.72;
+        arms[0].rotation.z=actor.greet?-.20:0;
+        arms[1].rotation.x=actor.greet?.08:-swing*.72;
+        arms[1].rotation.z=0;
+      }
     }
     for(const [key,group]of animalActors)if(!active.has(key)){
       scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);
