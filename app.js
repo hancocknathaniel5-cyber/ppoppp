@@ -440,7 +440,7 @@ function startGame(gameOptions = null) {
       }
 
       applyEngineSkin();
-      if (!gameOptions && !worldRoomCode && window.PicoCraftQA) {
+      if (!gameOptions && !worldRoomCode && engineMode === "creative" && window.PicoCraftQA) {
         window.PicoCraftQA.attach(picoGame);
       }
       if (gameOptions) {
@@ -1632,6 +1632,12 @@ function applySettings() {
   $(id).addEventListener("input", () => {
     if (id === "hudScale") saveSettings();
   });
+});
+
+$("hudPosition").addEventListener("change", () => {
+  if (picoGame && typeof picoGame.setGraphicsSettings === "function") {
+    picoGame.setGraphicsSettings({ hudPosition: $("hudPosition").value, resetHudPosition: true });
+  }
 });
 
 $("resetSettings").addEventListener("click", () => {
