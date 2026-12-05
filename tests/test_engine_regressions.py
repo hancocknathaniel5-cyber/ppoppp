@@ -71,6 +71,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("function processChunkGeneration()", ENGINE)
         self.assertIn("const timeBudgetMs = scale >= 0.85 ? 4.0", ENGINE)
         self.assertIn("processChunkGeneration();", ENGINE)
+        self.assertIn("Generation queue: '", ENGINE)
+        self.assertIn("pendingGeneration: chunkGenerationQueue.length,", ENGINE)
         self.assertIn("if (!chunk.generationComplete) return 0;", ENGINE)
         self.assertIn("if (!chunk || !chunk.generationComplete) return COLLISION_UNLOADED;", ENGINE)
         self.assertIn("if (!chunk.needsMesh || !chunk.generationComplete) continue;", ENGINE)
