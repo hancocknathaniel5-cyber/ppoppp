@@ -6771,12 +6771,14 @@
         const y = light.y;
         const z = light.z;
         if (light.id === 12) {
-          // A bright two-tone cubic flame sits just above the wooden torch head.
-          const flicker = 0.94 + Math.sin(frameCounter * 0.42 + x * 2.7 + z * 3.9) * 0.06;
-          appendRemoteBox([x, y + 0.02, z, 0.18 * flicker, 0.28 * flicker, 0.18 * flicker, 0],
-            [1.0, 0.27, 0.035], positions, colors, uvs);
-          appendRemoteBox([x, y + 0.06, z, 0.085 * flicker, 0.17 * flicker, 0.085 * flicker, 0],
-            [1.0, 0.82, 0.24], positions, colors, uvs);
+          // Compact torch ember. The previous oversized orange cube could
+          // cover a large part of the first-person view when this is a held light.
+          const flicker = 0.96 + Math.sin(frameCounter * 0.42 + x * 2.7 + z * 3.9) * 0.04;
+          const flameScale = light.held ? 0.34 : 0.58;
+          appendRemoteBox([x, y + 0.025, z, 0.055 * flameScale * flicker, 0.105 * flameScale * flicker, 0.055 * flameScale * flicker, 0],
+            [1.0, 0.31, 0.045], positions, colors, uvs);
+          appendRemoteBox([x, y + 0.045, z, 0.028 * flameScale * flicker, 0.065 * flameScale * flicker, 0.028 * flameScale * flicker, 0],
+            [1.0, 0.84, 0.34], positions, colors, uvs);
         } else if (light.id === 144) {
           // Small hot flicker over each nearby lava source; actual light falloff
           // is supplied by the capped point-light pool in the WebGPU renderer.
