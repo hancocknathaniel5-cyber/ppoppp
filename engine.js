@@ -5398,7 +5398,7 @@
         <section id="pc-journey" class="pc-journey" aria-label="Frontier Journal">
           <div class="pc-journey-head"><strong>FRONTIER JOURNAL</strong><span id="pc-journey-rank">Rank 1</span></div>
           <div id="pc-journey-list"></div>
-          <div class="pc-journey-foot">Explore, build and help the village at your own pace.</div>
+          <div class="pc-journey-foot">Press R or Use near a villager to trade. Progress saves with this world.</div>
         </section>
         <div id="pc-crosshair" class="pc-crosshair">+</div>
         <div id="pc-message" class="pc-message"></div>
