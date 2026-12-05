@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.23.0-instant-streaming-mega-caves', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.24.0-living-world-journey', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.23.0-instant-streaming-mega-caves';
+  const VERSION = '4.24.0-living-world-journey';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -814,6 +814,36 @@
         rect(ox + 6, oy + 6, 4, 4, '#ffd35b');
         rect(ox + 1, oy + 1, 14, 1, '#969b9e');
         rect(ox + 1, oy + 14, 14, 1, '#292d30');
+      } else if ([110,131,132,133].includes(id)) {
+        // Oak door: four vertical boards, framed inset panels, a small glazed
+        // upper window, brass handle and dark iron hinges.
+        rect(ox,oy,16,16,'#674329');
+        rect(ox+1,oy,14,16,'#93643b');
+        rect(ox+3,oy,3,16,'#a87949');
+        rect(ox+7,oy,3,16,'#79502f');
+        rect(ox+11,oy,3,16,'#a06f40');
+        rect(ox+1,oy,1,16,'#4e321f');
+        rect(ox+14,oy,1,16,'#4e321f');
+        rect(ox+2,oy+1,12,1,'#c08c55');
+        rect(ox+2,oy+14,12,1,'#4c301e');
+        // Upper four-pane window with a thick wooden surround.
+        rect(ox+4,oy+2,8,4,'#4d3827');
+        rect(ox+5,oy+3,2,2,'#83b9c9');
+        rect(ox+9,oy+3,2,2,'#a8d7df');
+        rect(ox+7,oy+3,1,3,'#493522');
+        rect(ox+5,oy+5,6,1,'#d0a06a');
+        // Middle and lower recessed panels.
+        rect(ox+3,oy+7,10,3,'#573820');
+        rect(ox+4,oy+8,8,1,'#b17b46');
+        rect(ox+3,oy+11,10,3,'#573820');
+        rect(ox+4,oy+12,8,1,'#a87542');
+        rect(ox+2,oy+6,12,1,'#c18a51');
+        rect(ox+2,oy+10,12,1,'#59391f');
+        // Hinges and a bright handle on the latch side.
+        rect(ox+2,oy+3,1,2,'#343638');
+        rect(ox+2,oy+12,1,2,'#343638');
+        rect(ox+12,oy+8,2,2,'#d5a842');
+        rect(ox+12,oy+8,1,1,'#fff0a0');
       } else if (id === 18) {
         // Detailed bark tile: an irregular grain base with a tapered, split-cut
         // twig, alternating bark bands, a knot and a bright wood edge.
@@ -1354,6 +1384,19 @@
     let inventoryGrid = null;
     const animals = [];
     const villagerVillageKeys = new Set();
+    const JOURNEY_TRACK_DEFS = {
+      wood:    { label:'Woodcutter', task:'Gather logs', unit:'logs', base:10, step:5, reward:9, rewardBase:12, rewardStep:4 },
+      stone:   { label:'Stoneworker', task:'Mine stone', unit:'blocks', base:20, step:10, reward:35, rewardBase:1, rewardStep:1 },
+      ore:     { label:'Prospector', task:'Mine ore', unit:'ores', base:3, step:2, reward:69, rewardBase:1, rewardStep:1 },
+      explore: { label:'Naturalist', task:'Discover biomes', unit:'biomes', base:3, step:2, reward:12, rewardBase:4, rewardStep:2 },
+      cave:    { label:'Cave delver', task:'Mine underground', unit:'blocks', base:8, step:4, reward:145, rewardBase:1, rewardStep:1 },
+      village: { label:'Neighbour', task:'Trade with villagers', unit:'trades', base:2, step:1, reward:36, rewardBase:1, rewardStep:1 }
+    };
+    const journey = {
+      tracks: Object.fromEntries(Object.keys(JOURNEY_TRACK_DEFS).map(key => [key, { tier:0, progress:0 }])),
+      visitedBiomes: []
+    };
+    let journeyBiomeScanTimer = 0;
     let animalClock = 0;
     let lastAnimalAttack = 0;
     let lastPlayerAttack = 0;
@@ -1724,6 +1767,7 @@
     }
     let uiRoot = null;
     let debugOverlayElement = null;
+    let journeyPanelElement = null;
     let diagnosticsVisible = false;
     let lastDebugRefresh = 0;
     let engineErrorCount = 0;
@@ -3022,6 +3066,22 @@
       // the native WebGPU Standard material supplies the actual sunlight.
       const directionalShade = 0.88 + clamp(shade, 0.45, 1.0) * 0.12;
       const finalShade = clamp(variation * caveShade * directionalShade, 0.70, 1.08);
+      // The top of grass blends between dry gold-green, temperate meadow and
+      // deep wet green using continuous climate fields, not hard biome edges.
+      if (id === 1 && faceIndex === 2) {
+        const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+        const temperature = temperatureAt(x, z, surface);
+        const dry = smooth(clamp((0.48 - moisture) / 0.32, 0, 1));
+        const lush = smooth(clamp((moisture - 0.48) / 0.36, 0, 1));
+        const cold = smooth(clamp((0.42 - temperature) / 0.28, 0, 1));
+        const warm = smooth(clamp((temperature - 0.50) / 0.38, 0, 1));
+        const tint = [
+          0.98 + dry * 0.16 - lush * 0.18 + warm * 0.02,
+          1.02 + dry * 0.02 + lush * 0.10 - cold * 0.03,
+          0.91 - dry * 0.19 - lush * 0.10 + cold * 0.20
+        ];
+        return tint.map(channel => channel * finalShade);
+      }
       return [finalShade, finalShade, finalShade];
     }
 
@@ -4138,6 +4198,7 @@
         const recoverablePlacedBlock = !!(BLOCKS[harvestBlockId] &&
           (BLOCKS[harvestBlockId].solid || BLOCKS[harvestBlockId].placeable || harvestBlockId === 18));
         if (canHarvest && recoverablePlacedBlock) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
+        if (canHarvest) recordJourneyMining(harvestBlockId, hit);
         playBreakSound(current);
         if (!canHarvest) {
           const requiredName = requiredTier >= 3 ? 'Iron Pickaxe' : requiredTier === 2 ? 'Stone Pickaxe' : 'Wooden Pickaxe';
@@ -5334,6 +5395,11 @@
       uiRoot.className = 'pc-engine-ui';
       uiRoot.innerHTML = `
         <div id="pc-status" class="pc-status"><span class="pc-health">♥ 20</span><span class="pc-hunger">● 20</span><span class="pc-armor-status">◆ 0</span><span class="pc-biome">Plains</span><span class="pc-time">☀ 12:00</span><span class="pc-coords">0, 0, 0</span></div>
+        <section id="pc-journey" class="pc-journey" aria-label="Frontier Journal">
+          <div class="pc-journey-head"><strong>FRONTIER JOURNAL</strong><span id="pc-journey-rank">Rank 1</span></div>
+          <div id="pc-journey-list"></div>
+          <div class="pc-journey-foot">Explore, build and help the village at your own pace.</div>
+        </section>
         <div id="pc-crosshair" class="pc-crosshair">+</div>
         <div id="pc-message" class="pc-message"></div>
         <div id="pc-hotbar" class="pc-hotbar"></div>
@@ -5393,12 +5459,14 @@
       creativeGrid = uiRoot.querySelector('#pc-creative-grid');
       furnacePanel = uiRoot.querySelector('#pc-furnace-panel');
       statusElement = uiRoot.querySelector('#pc-status');
+      journeyPanelElement = uiRoot.querySelector('#pc-journey');
       biomeElement = uiRoot.querySelector('.pc-biome');
       messageElement = uiRoot.querySelector('#pc-message');
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
       joystick = uiRoot.querySelector('.pc-joystick');
       debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
+      refreshJourneyUI();
 
       const styleElement = document.createElement('style');
       styleElement.id = 'pc-engine-default-style';
@@ -5410,6 +5478,9 @@
         .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
         .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
         .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
+        .pc-journey{position:absolute;top:62px;left:14px;width:min(238px,calc(100vw - 28px));max-height:38vh;overflow:auto;padding:9px 10px 8px;background:rgba(11,24,17,.88);border:1px solid rgba(198,231,182,.34);border-radius:9px;box-shadow:0 5px 18px #0007;pointer-events:none;text-shadow:0 1px 2px #000;}
+        .pc-journey[hidden]{display:none!important}.pc-journey-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:1px;color:#d9edcf;margin-bottom:6px}.pc-journey-head span{color:#f3d48b;font-size:10px;letter-spacing:0}
+        .pc-journey-row{margin:5px 0 7px}.pc-journey-row-top{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-weight:700;color:#fff}.pc-journey-row-top small{font-size:9px;color:#d4decf;font-weight:500;white-space:nowrap}.pc-journey-bar{height:4px;margin-top:3px;background:#ffffff24;border-radius:5px;overflow:hidden}.pc-journey-fill{height:100%;background:linear-gradient(90deg,#84b95f,#d5ce73);border-radius:5px}.pc-journey-foot{font-size:9px;color:#b9c9b2;opacity:.88;margin-top:4px;line-height:1.35}
         .pc-hud-hidden #pc-status,.pc-hud-hidden #pc-hotbar,.pc-hud-hidden #pc-vitals,.pc-hud-hidden #pc-crosshair,.pc-hud-hidden #pc-breakbar{opacity:0!important;pointer-events:none!important;transition:opacity .15s ease;}
 
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
@@ -5687,6 +5758,83 @@
         if (armorStat) armorStat.textContent = 'Armor ' + armorPoints() + ' / 7';
       }
       updateBreakUI();
+      refreshJourneyUI();
+    }
+
+    function journeyGoal(key) {
+      const definition = JOURNEY_TRACK_DEFS[key], track = journey.tracks[key];
+      return definition.base + track.tier * definition.step;
+    }
+
+    function refreshJourneyUI() {
+      if (!journeyPanelElement) return;
+      journeyPanelElement.hidden = voidWorld || mode === 'creative';
+      if (journeyPanelElement.hidden) return;
+      const rank = 1 + Object.values(journey.tracks).reduce((sum, track) => sum + track.tier, 0);
+      const rankElement = journeyPanelElement.querySelector('#pc-journey-rank');
+      if (rankElement) rankElement.textContent = 'Rank ' + rank;
+      const list = journeyPanelElement.querySelector('#pc-journey-list');
+      if (!list) return;
+      list.innerHTML = Object.entries(JOURNEY_TRACK_DEFS).map(([key, definition]) => {
+        const track = journey.tracks[key], goal = journeyGoal(key);
+        const percent = clamp(track.progress / goal * 100, 0, 100);
+        const rewardAmount = definition.rewardBase + track.tier * definition.rewardStep;
+        const rewardName = BLOCKS[definition.reward] ? BLOCKS[definition.reward].name : 'Supplies';
+        return '<div class="pc-journey-row"><div class="pc-journey-row-top"><span>' +
+          definition.label + ' · ' + definition.task + '</span><small>' +
+          Math.min(track.progress, goal) + '/' + goal + ' ' + definition.unit +
+          '</small></div><div class="pc-journey-bar"><div class="pc-journey-fill" style="width:' +
+          percent.toFixed(1) + '%"></div></div><div class="pc-journey-row-top"><small>Reward: ' +
+          rewardAmount + ' ' + rewardName + '</small><small>Tier ' + (track.tier + 1) + '</small></div></div>';
+      }).join('');
+    }
+
+    function advanceJourneyTrack(key, amount = 1) {
+      if (voidWorld || mode === 'creative' || !JOURNEY_TRACK_DEFS[key]) return;
+      const definition = JOURNEY_TRACK_DEFS[key], track = journey.tracks[key];
+      const increment = Math.max(0, Math.floor(Number(amount) || 0));
+      if (!increment) return;
+      track.progress += increment;
+      while (track.progress >= journeyGoal(key)) {
+        const previousTier = track.tier;
+        track.progress -= journeyGoal(key);
+        track.tier++;
+        const rewardAmount = Math.min(64, definition.rewardBase + previousTier * definition.rewardStep);
+        addItem(definition.reward, rewardAmount);
+        showMessage(definition.label + ' contract complete · +' + rewardAmount + ' ' + BLOCKS[definition.reward].name);
+      }
+      refreshJourneyUI();
+      scheduleSave();
+    }
+
+    function recordJourneyBiome() {
+      if (voidWorld || mode === 'creative') return;
+      const x = Math.floor(player.x), z = Math.floor(player.z);
+      const biome = biomeAt(x, z, heightAt(x, z));
+      if (journey.visitedBiomes.includes(biome)) return;
+      journey.visitedBiomes.push(biome);
+      if (journey.visitedBiomes.length > 48) journey.visitedBiomes.shift();
+      advanceJourneyTrack('explore');
+      showMessage('Discovered biome: ' + biomeLabel(biome));
+      scheduleSave();
+    }
+
+    function updateJourneyDiscovery(dt) {
+      if (voidWorld || mode === 'creative') return;
+      journeyBiomeScanTimer += dt;
+      if (journeyBiomeScanTimer < 1.0) return;
+      journeyBiomeScanTimer = 0;
+      recordJourneyBiome();
+    }
+
+    function recordJourneyMining(blockId, hit) {
+      if (voidWorld || mode === 'creative') return;
+      if ([4,65,127].includes(blockId)) advanceJourneyTrack('wood');
+      if ([3,10,32,74,75,76,77,78].includes(blockId)) advanceJourneyTrack('stone');
+      if (isOreBlock(blockId)) advanceJourneyTrack('ore');
+      if (heightAt(hit.x, hit.z) - hit.y >= 12 && [2,3,10,32,67,68,74,75,76,77,78].includes(blockId)) {
+        advanceJourneyTrack('cave');
+      }
     }
 
     function escapeHTML(value) {
@@ -5860,6 +6008,7 @@
       return {
         type,
         profession: type === 'villager' ? 'farmer' : '',
+        greet: false,
         x,
         z,
         y: surface,
@@ -6128,6 +6277,19 @@
 
         if (animal.timer <= 0) {
           chooseAnimalTarget(animal);
+        }
+        if (animal.type === 'villager') {
+          const toPlayerX = player.x - animal.x, toPlayerZ = player.z - animal.z;
+          const playerDistance = Math.hypot(toPlayerX, toPlayerZ);
+          animal.greet = playerDistance < 5.2;
+          if (animal.greet) {
+            animal.targetX = animal.x;
+            animal.targetZ = animal.z;
+            animal.timer = Math.max(animal.timer, 0.45);
+            const desiredYaw = Math.atan2(toPlayerX, toPlayerZ);
+            const yawDelta = Math.atan2(Math.sin(desiredYaw - animal.yaw), Math.cos(desiredYaw - animal.yaw));
+            animal.yaw += clamp(yawDelta, -dt * 4.5, dt * 4.5);
+          }
         }
 
         // Gravity and landing: the feet are always kept above the block surface.
@@ -6609,6 +6771,7 @@
         uid: animal.id || animal.uid || (animal.type + '-' + index),
         type: animal.modEntity ? 'mod_entity' : animal.type,
         model: animal.model || '', color: animal.color || null, scale: animal.scale || 1,
+        profession: animal.profession || 'farmer', greet: !!animal.greet, animTime: animalClock,
         x: animal.x, y: animal.y, z: animal.z, yaw: animal.yaw || 0, walk: animal.walk || 0
       })));
     }
@@ -6845,6 +7008,7 @@
         playerStepAccumulator = playerStep * 3;
       }
       updateSurvival(dt);
+      updateJourneyDiscovery(dt);
       updateCactusContact(dt);
       updateBreaking(dt);
       updatePlacement(dt);
@@ -7166,6 +7330,7 @@
       villager.tradeCooldown = 12;
       playSound('pickup', offer.reward);
       showMessage(profession + ' trade complete: ' + offer.label);
+      advanceJourneyTrack('village');
       return true;
     }
 
@@ -7434,6 +7599,7 @@
         health,
         hunger,
         worldTime,
+        journey: { tracks: Object.fromEntries(Object.entries(journey.tracks).map(([key, track]) => [key, { ...track }])), visitedBiomes: journey.visitedBiomes.slice() },
         inventory,
         offhand: { ...offhandSlot },
         craftingGrid,
@@ -7528,6 +7694,19 @@
         } catch (_) { data = null; }
       }
       if (!data || data.seed !== seed) return false;
+      if (data.journey && typeof data.journey === 'object') {
+        if (data.journey.tracks && typeof data.journey.tracks === 'object') {
+          for (const key of Object.keys(JOURNEY_TRACK_DEFS)) {
+            const saved = data.journey.tracks[key];
+            if (!saved || typeof saved !== 'object') continue;
+            journey.tracks[key].tier = clamp(Math.floor(Number(saved.tier) || 0), 0, 999);
+            journey.tracks[key].progress = clamp(Math.floor(Number(saved.progress) || 0), 0, journeyGoal(key) - 1);
+          }
+        }
+        journey.visitedBiomes = Array.isArray(data.journey.visitedBiomes)
+          ? data.journey.visitedBiomes.filter(name => typeof name === 'string').slice(0, 48)
+          : [];
+      }
       if (!options.skipSavedEdits && Array.isArray(data.edits)) {
         edits.clear();
         for (const entry of data.edits) {
