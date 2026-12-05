@@ -1,0 +1,17 @@
+[package]
+name = "picocraft-rust-starter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+picocraft-mod-sdk = { path = "../rust-sdk" }
+
+[profile.release]
+panic = "abort"
+opt-level = "z"
+lto = true
+codegen-units = 1

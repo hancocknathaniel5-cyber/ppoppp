@@ -1,0 +1,88 @@
+{
+  "sourceModels": [
+    "model-sword.bbmodel",
+    "model-pickaxe.bbmodel",
+    "model-axe.bbmodel",
+    "model-shovel.bbmodel"
+  ],
+  "itemIdMaterials": {
+    "19": "wood",
+    "20": "stone",
+    "21": "iron",
+    "25": "wood",
+    "26": "stone",
+    "27": "iron",
+    "58": "wood",
+    "59": "stone",
+    "60": "iron",
+    "61": "wood",
+    "62": "stone",
+    "63": "iron",
+    "146": "diamond",
+    "147": "diamond",
+    "148": "diamond",
+    "149": "diamond"
+  },
+  "palettes": {
+    "wood": {
+      "head": [
+        0.62,
+        0.4,
+        0.21
+      ],
+      "handle": [
+        0.48,
+        0.29,
+        0.13
+      ]
+    },
+    "stone": {
+      "head": [
+        0.55,
+        0.57,
+        0.59
+      ],
+      "handle": [
+        0.48,
+        0.29,
+        0.13
+      ]
+    },
+    "iron": {
+      "head": [
+        0.8,
+        0.83,
+        0.87
+      ],
+      "handle": [
+        0.48,
+        0.29,
+        0.13
+      ]
+    },
+    "gold": {
+      "head": [
+        1,
+        0.73,
+        0.16
+      ],
+      "handle": [
+        0.48,
+        0.29,
+        0.13
+      ]
+    },
+    "diamond": {
+      "head": [
+        0.2,
+        0.88,
+        0.83
+      ],
+      "handle": [
+        0.48,
+        0.29,
+        0.13
+      ]
+    }
+  }
+}

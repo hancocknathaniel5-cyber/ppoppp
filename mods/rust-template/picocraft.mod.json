@@ -1,0 +1,10 @@
+{
+  "format": "picocraft-wasm-mod",
+  "abiVersion": 2,
+  "id": "example.rust-starter",
+  "name": "Rust Starter",
+  "version": "2.0.0",
+  "author": "PicoCraft",
+  "description": "Registers a block, a small wandering entity and a deterministic world structure.",
+  "capabilities": ["logging", "content.blocks", "entities.register", "worldgen.structures"]
+}

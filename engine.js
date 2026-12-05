@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.16.0-inventory-and-control-qol';
+  const VERSION = '4.21.0-rust-entity-worldgen-preview';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -166,7 +166,12 @@
     141: { name: 'Dead Bush', solid: false, placeable: true, model: 'plant', color: [0.56, 0.39, 0.22] },
     142: { name: 'Lily Pad', solid: false, placeable: true, model: 'plant', color: [0.22, 0.51, 0.27] },
     143: { name: 'Small Flower Mix', solid: false, placeable: true, model: 'plant', color: [0.88, 0.58, 0.72] },
-    144: { name: 'Lava', solid: false, placeable: true, liquid: true, color: [1.00, 0.28, 0.055] }
+    144: { name: 'Lava', solid: false, placeable: true, liquid: true, color: [1.00, 0.28, 0.055] },
+    145: { name: 'Diamond', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    146: { name: 'Diamond Pickaxe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    147: { name: 'Diamond Sword', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    148: { name: 'Diamond Axe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' }
   };
 
   const registeredMods = new Map();
@@ -177,6 +182,17 @@
     if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255);
     return [0.62,0.62,0.66];
   }
+  function modTextSeed(value) {
+    let hash = 2166136261;
+    const text = String(value || '');
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash | 0;
+  }
+  const MOD_ENTITY_BEHAVIOURS = new Set(['wander','follow_player','avoid_player','guard','stationary']);
+  const MOD_ENTITY_MODELS = new Set(['orb','quadruped','humanoid']);
   function registerMod(definition) {
     if (modRegistryLocked) throw new Error('Stop the current world before changing its mod set.');
     if (!definition || typeof definition !== 'object') throw new TypeError('A mod must export a definition object.');
@@ -199,8 +215,17 @@
       idsByName.set(name.toLowerCase(),blockId);
     }
     const resolveItem=value=>{
-      if (Number.isInteger(Number(value)) && Number(value)>0) return Number(value);
+      if (Number.isInteger(Number(value)) && Number(value)>0 && BLOCKS[Number(value)]) return Number(value);
       return idsByName.get(String(value||'').toLowerCase()) || 0;
+    };
+    const resolveBlock=value=>{
+      const custom=resolveItem(value);
+      if(custom)return custom;
+      const name=String(value||'').trim().toLowerCase();
+      for(const [blockId,block] of Object.entries(BLOCKS)) {
+        if(blockId!=='0' && block && String(block.name||'').toLowerCase()===name) return Number(blockId);
+      }
+      return 0;
     };
     const recipes=[];
     for (const recipe of (Array.isArray(definition.recipes)?definition.recipes:[])) {
@@ -228,14 +253,79 @@
         maxY:Number.isFinite(Number(feature.maxY))?clamp(Number(feature.maxY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MAX_Y
       });
     }
+
+    // ABI v2 entities use a small built-in behaviour set. Mods describe their
+    // entities; the engine owns collision, navigation, scheduling and rendering.
+    const entities=[];
+    for(const source of (Array.isArray(definition.entities)?definition.entities:[]).slice(0,12)) {
+      if(!source || typeof source!=='object') continue;
+      const entityTypeId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(entityTypeId)) continue;
+      const spawn=source.spawn && typeof source.spawn==='object' ? source.spawn : {};
+      const model=MOD_ENTITY_MODELS.has(String(source.model||'')) ? String(source.model) : 'quadruped';
+      const behaviour=MOD_ENTITY_BEHAVIOURS.has(String(source.behaviour||source.behavior||'')) ? String(source.behaviour||source.behavior) : 'wander';
+      const minY=Number.isFinite(Number(spawn.minY))?clamp(Number(spawn.minY),WORLD_MIN_Y+1,WORLD_MAX_Y):WORLD_MIN_Y+1;
+      const maxY=Number.isFinite(Number(spawn.maxY))?clamp(Number(spawn.maxY),minY,WORLD_MAX_Y):WORLD_MAX_Y;
+      const groupMin=clamp(Math.floor(Number(spawn.groupMin)||1),1,2);
+      const groupMax=clamp(Math.floor(Number(spawn.groupMax)||groupMin),groupMin,3);
+      entities.push({
+        id:id+':'+entityTypeId, typeId:entityTypeId,
+        name:String(source.name||entityTypeId).slice(0,48),
+        model, behaviour, color:normalizeModColor(source.color),
+        scale:clamp(Number(source.scale)||1,0.35,1.5),
+        radius:clamp(Number(source.radius)||0.23,0.12,0.55),
+        height:clamp(Number(source.height)||0.9,0.45,1.8),
+        health:clamp(Math.floor(Number(source.health)||6),1,40),
+        speed:clamp(Number(source.speed)||0.48,0.12,1.2),
+        seedSalt:modTextSeed(id+':'+entityTypeId),
+        spawn:{
+          biomes:Array.isArray(spawn.biomes)?spawn.biomes.map(String).slice(0,12):[],
+          chance:clamp(Number(spawn.chance)||0,0,0.12),
+          minY,maxY,groupMin,groupMax
+        }
+      });
+    }
+
+    // Structures are immutable block-offset templates. A seeded region grid
+    // chooses anchors; every chunk independently places only its own slice.
+    const structures=[];
+    for(const source of (Array.isArray(definition.structures)?definition.structures:[]).slice(0,12)) {
+      if(!source || typeof source!=='object' || !Array.isArray(source.blocks) || !source.blocks.length) continue;
+      const structureId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(structureId)) continue;
+      const blocks=[];
+      for(const item of source.blocks.slice(0,64)) {
+        if(!item || typeof item!=='object') continue;
+        const blockId=resolveBlock(item.block);
+        const x=Math.floor(Number(item.x)||0), y=Math.floor(Number(item.y)||0), z=Math.floor(Number(item.z)||0);
+        if(!blockId || !BLOCKS[blockId] || Math.abs(x)>8 || Math.abs(y)>8 || Math.abs(z)>8) continue;
+        blocks.push({x,y,z,blockId});
+      }
+      if(!blocks.length) continue;
+      const radius=blocks.reduce((value,item)=>Math.max(value,Math.abs(item.x),Math.abs(item.z)),0);
+      structures.push({
+        id:id+':'+structureId,
+        seedSalt:modTextSeed(id+':'+structureId),
+        gridSize:clamp(Math.floor(Number(source.gridSize)||64),32,128),
+        chance:clamp(Number(source.chance)||0,0,0.25),
+        biomes:Array.isArray(source.biomes)?source.biomes.map(String).slice(0,12):[],
+        blocks,radius
+      });
+    }
+
     const record=Object.freeze({
       id, name:String(definition.name||id).slice(0,60),
       version:String(definition.version||'1.0.0').slice(0,24),
-      blocks:allocated, recipes, worldFeatures,
+      blocks:allocated, recipes, worldFeatures, entities, structures,
       onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null
     });
     registeredMods.set(id,record);
-    return {id:record.id,name:record.name,version:record.version,blocks:allocated.map(block=>({...block})),recipes:recipes.length,worldFeatures:worldFeatures.length};
+    return {
+      id:record.id,name:record.name,version:record.version,
+      blocks:allocated.map(block=>({...block})),
+      recipes:recipes.length,worldFeatures:worldFeatures.length,
+      entities:entities.length,structures:structures.length
+    };
   }
   async function loadMod(url) {
     if(typeof url!=='string'||!url.trim()) throw new TypeError('loadMod requires a module URL.');
@@ -434,6 +524,7 @@
       34: '#777a7d', 35: '#bfc5cc', 36: '#e7ba39', 37: '#bd7245',
       98: '#8a603c', 99: '#946a3e', 100: '#80603b', 101: '#d8a83d', 102: '#e8b85b',
       134: '#9aa5ae', 135: '#3e83b5',
+      145: '#35d5d0', 146: '#35d5d0', 147: '#35d5d0', 148: '#35d5d0', 149: '#35d5d0',
       136: '#4d8c3d', 137: '#397b46', 138: '#d83c36', 139: '#e8e4cf',
       140: '#5d91d1', 141: '#8b6940', 142: '#40864e', 143: '#d98bb5',
       103: '#777d83', 104: '#8b7659', 105: '#8b8e91', 106: '#a18a64', 107: '#9a805c',
@@ -634,20 +725,20 @@
         rect(ox + 3, oy + 4, 10, 8, '#a87941');
         rect(ox + 4, oy + 5, 8, 6, '#d0a05b');
         rect(ox + 6, oy + 6, 4, 4, '#80512d');
-      } else if ([19,20,21,25,26,27,58,59,60,61,62,63].includes(id)) {
+      } else if ([19,20,21,25,26,27,58,59,60,61,62,63,146,147,148,149].includes(id)) {
         // Clear, classic pixel-art tool silhouettes: dark wooden handle,
         // shaped head/blade, and restrained highlights (no rounded blobs).
-        const tier = ([19,25,58,61].includes(id) ? 1 : [20,26,59,62].includes(id) ? 2 : 3);
+        const tier = ([19,25,58,61].includes(id) ? 1 : [20,26,59,62].includes(id) ? 2 : [146,147,148,149].includes(id) ? 4 : 3);
         const wood = '#80512e';
         const woodLight = '#b27b45';
         const woodDark = '#51331f';
-        const head = tier === 1 ? '#c28a4b' : tier === 2 ? '#858d94' : '#cbd3da';
-        const headLight = tier === 1 ? '#e0b36b' : tier === 2 ? '#c0c6ca' : '#ffffff';
-        const headDark = tier === 1 ? '#80552e' : tier === 2 ? '#555d64' : '#78838d';
-        const isSword = id >= 25 && id <= 27;
-        const isPick = id >= 19 && id <= 21;
-        const isAxe = id >= 58 && id <= 60;
-        const isShovel = id >= 61 && id <= 63;
+        const head = tier === 1 ? '#c28a4b' : tier === 2 ? '#858d94' : tier === 4 ? '#35d5d0' : '#cbd3da';
+        const headLight = tier === 1 ? '#e0b36b' : tier === 2 ? '#c0c6ca' : tier === 4 ? '#bafff7' : '#ffffff';
+        const headDark = tier === 1 ? '#80552e' : tier === 2 ? '#555d64' : tier === 4 ? '#137d88' : '#78838d';
+        const isSword = (id >= 25 && id <= 27) || id === 147;
+        const isPick = (id >= 19 && id <= 21) || id === 146;
+        const isAxe = (id >= 58 && id <= 60) || id === 148;
+        const isShovel = (id >= 61 && id <= 63) || id === 149;
         if (isSword) {
           // Diagonal blade with a distinct guard, grip and pommel.
           for (let k = 0; k < 8; k++) rect(ox + 3 + k, oy + 2 + k, 2, 2, head);
@@ -724,10 +815,23 @@
         rect(ox + 1, oy + 1, 14, 1, '#969b9e');
         rect(ox + 1, oy + 14, 14, 1, '#292d30');
       } else if (id === 18) {
-        // Tapered stick with alternating bark pixels and a cut end.
-        rect(ox+7,oy+2,3,12,'#684326'); rect(ox+6,oy+3,2,10,'#a87945');
-        rect(ox+8,oy+2,1,11,'#d0a06a'); rect(ox+6,oy+2,4,2,'#d8b27d');
-        rect(ox+6,oy+13,3,1,'#4e321e');
+        // Detailed bark tile: an irregular grain base with a tapered, split-cut
+        // twig, alternating bark bands, a knot and a bright wood edge.
+        rect(ox,oy,16,16,'#654329');
+        for (let py=1;py<16;py+=3) {
+          rect(ox+1,oy+py,14,1,'#79502f');
+          if (py%2) rect(ox+3,oy+py+1,2,1,'#8e6038');
+          else rect(ox+10,oy+py+1,3,1,'#4b321f');
+        }
+        const twig=[[6,1],[6,2],[5,3],[6,4],[7,5],[7,6],[8,7],[8,8],[9,9],[9,10],[10,11],[10,12],[11,13],[11,14]];
+        for(const [tx,ty] of twig){
+          rect(ox+tx-1,oy+ty,4,2,'#432b1a');
+          rect(ox+tx,oy+ty,2,2,'#a97845');
+          rect(ox+tx,oy+ty,1,1,'#d1a16a');
+        }
+        rect(ox+4,oy+2,2,1,'#e0bc88'); rect(ox+5,oy+3,1,1,'#f0d09a');
+        rect(ox+9,oy+8,2,2,'#5b3922'); rect(ox+10,oy+8,1,1,'#c18a51');
+        rect(ox+11,oy+14,3,1,'#d6b17c'); rect(ox+12,oy+15,2,1,'#3f291a');
       } else if (id === 35 || id === 36 || id === 37) {
         const metal = id === 35 ? '#d7dde2' : id === 36 ? '#ffe06a' : '#e2925c';
         const shade = id === 35 ? '#7e8992' : id === 36 ? '#a8791e' : '#884a32';
@@ -794,6 +898,15 @@
           if (r > 0.83) rect(ox + x, oy + y, 1, 1, id === 67 ? '#80674d' : '#b0aea5');
           else if (r < 0.12) rect(ox + x, oy + y, 1, 1, id === 67 ? '#30271f' : '#5d5c57');
         }
+      } else if (id === 145) {
+        // A faceted cyan diamond item, distinct from diamond ore seams.
+        rect(ox+5,oy+1,6,2,'#d7fffb');
+        rect(ox+3,oy+3,10,3,'#8ef4ec');
+        rect(ox+2,oy+6,12,4,'#39c9ca');
+        rect(ox+4,oy+10,8,3,'#168f9c');
+        rect(ox+6,oy+13,4,2,'#0e6475');
+        rect(ox+5,oy+3,2,6,'#efffff');
+        rect(ox+9,oy+5,2,5,'#b4fff7');
       } else if (id === 69) {
         // Emerald shard: crisp green facets for the Bedwars currency icon.
         rect(ox + 5, oy + 2, 6, 2, '#b8ffcf');
@@ -908,8 +1021,11 @@
         rect(ox + 3, oy + 11, 10, 3, '#b88750');
         rect(ox + 11, oy + 7, 2, 2, '#e5c46b');
       } else if (id === 129) {
-          rect(ox+3,oy+8,4,3,'#e98ab8'); rect(ox+8,oy+6,5,4,'#f2b4d1');
-          rect(ox+6,oy+10,3,3,'#d66e9f');
+          // Petal tile has transparent gaps so only the blossom shapes remain.
+          ctx.clearRect(ox,oy,tile,tile);
+          rect(ox+2,oy+6,4,3,'#f5c2d8'); rect(ox+5,oy+4,3,3,'#e98ab8');
+          rect(ox+9,oy+5,5,3,'#f7d0e0'); rect(ox+7,oy+9,4,3,'#d66e9f');
+          rect(ox+3,oy+11,3,2,'#d978a5'); rect(ox+11,oy+10,3,3,'#f2b4d1');
         } else if (id === 130) {
           for (let py=0;py<16;py++) for(let px=0;px<16;px++) {
             const r=rnd(px,py,id); if(r>0.72) rect(ox+px,oy+py,1,1,'#e7a14a');
@@ -921,7 +1037,7 @@
       // Fine deterministic pixel grain adds material variation without
       // external downloads, extra dependencies or runtime texture generation.
       if (id <= 17 || (id >= 28 && id <= 34) || (id >= 65 && id <= 68) ||
-          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || (id >= 123 && id <= 130) || id === 144) {
+          (id >= 74 && id <= 86) || (id >= 92 && id <= 96) || ((id >= 123 && id <= 130) && id !== 129) || id === 144) {
         for (let py = 0; py < 16; py++) {
           for (let px = 0; px < 16; px++) {
             const grain = rnd(px + 19, py + 37, id + 211);
@@ -936,7 +1052,7 @@
     // areas as a single flat colour. The deterministic pattern stays identical
     // across clients and world reloads.
     for (let id = 1; id <= 255; id++) {
-      if (id === 11 || id === 31 || id === 64 || (id >= 116 && id <= 122) || id === 87) continue;
+      if (id === 11 || id === 31 || id === 64 || (id >= 116 && id <= 122) || id === 87 || id === 129) continue;
       const col = (id - 1) % cols, row = Math.floor((id - 1) / cols);
       const ox = col * tile, oy = row * tile;
       const count = (id === 1 || id === 3 || id === 74 || id === 2 || id === 5 || id === 33) ? 34 : 20;
@@ -1148,12 +1264,38 @@
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
     const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
+    const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
+    const activeModEntities = activeModRecords.flatMap(mod => mod.entities || []);
+    const activeModStructures = activeModRecords.flatMap(mod => mod.structures || []);
+    const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken', 'entity.spawned', 'entity.damaged', 'entity.despawned']);
+    const modEventListeners = new Map();
+    function emitModEvent(name, detail = {}) {
+      if (!MOD_EVENT_NAMES.includes(name)) return;
+      const listeners = modEventListeners.get(name);
+      if (!listeners || !listeners.size) return;
+      const event = Object.freeze({ ...detail, type: name, worldSeed: seed });
+      for (const listener of Array.from(listeners)) {
+        try { listener(event); }
+        catch (error) { console.warn('[PicoCraft mod event:' + name + '] Listener failed:', error); }
+      }
+    }
+    function subscribeModEvent(name, callback) {
+      if (!MOD_EVENT_NAMES.includes(name)) throw new Error('Unsupported PicoCraft mod event: ' + name);
+      if (typeof callback !== 'function') throw new TypeError('Mod event listener must be a function.');
+      let listeners = modEventListeners.get(name);
+      if (!listeners) { listeners = new Set(); modEventListeners.set(name, listeners); }
+      listeners.add(callback);
+      return () => {
+        listeners.delete(callback);
+        if (!listeners.size) modEventListeners.delete(name);
+      };
+    }
     const texturePackPreset = ['classic','lush','sunlit','deepstone'].includes(options.texturePackPreset) ? options.texturePackPreset : 'classic';
     let renderDistance = clamp(Number(options.renderDistance) || 16, 1, 16);
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
     let fieldOfView = clamp(Number(options.fieldOfView) || 70, 60, 100);
     let fogMode = ['off', 'light', 'balanced', 'dense'].includes(options.fogMode) ? options.fogMode : 'balanced';
-    let textureFilter = ['pixel', 'smooth', 'enhanced'].includes(options.textureFilter) ? options.textureFilter : 'enhanced';
+    let textureFilter = 'pixel';
     let brightnessMode = ['adaptive', 'balanced', 'darker'].includes(options.brightnessMode) ? options.brightnessMode : 'adaptive';
     let colorProfile = ['natural', 'muted', 'vibrant'].includes(options.colorProfile) ? options.colorProfile : 'natural';
     let renderScale = clamp(Number(options.renderScale) || 100, 65, 115) / 100;
@@ -1381,13 +1523,13 @@
     const ITEM_CATEGORIES = {
       blocks: new Set([1,2,3,4,5,6,7,9,10,11,17,28,29,30,31,32,33,34,45,46,47,48,49,50,51,52,53,54,55,56,57,65,66,67,68,70,71,72,73,144]),
       nature: new Set([1,4,5,6,28,30,31,33,45,46,47,48,49,50,51,52,53,54,55,56,57,64,65,66,67,68,70,71,72,73]),
-      ores: new Set([8,13,14,15,16,35,36,37,79,80,81,82,83,84,85,86]),
-      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63,134,135]),
+      ores: new Set([8,13,14,15,16,35,36,37,79,80,81,82,83,84,85,86,145]),
+      tools: new Set([18,19,20,21,25,26,27,58,59,60,61,62,63,134,135,146,147,148,149]),
       food: new Set([22,23,24,38,39,40]),
       gear: new Set([41,42,43,44])
     };
     function isUnstackable(id) {
-      return (id >= 19 && id <= 21) || (id >= 25 && id <= 27) || (id >= 41 && id <= 44) || (id >= 58 && id <= 63);
+      return (id >= 19 && id <= 21) || (id >= 25 && id <= 27) || (id >= 41 && id <= 44) || (id >= 58 && id <= 63) || (id >= 146 && id <= 149);
     }
     function armorPoints() {
       return (equippedArmor.head.id ? 1 : 0) + (equippedArmor.chest.id ? 3 : 0) +
@@ -1584,12 +1726,47 @@
       eventHandlers.push(() => target.removeEventListener(type, handler, opts));
     }
 
+    // Broad ocean basins are generated from a low-frequency field. The
+    // separate archipelago field raises coherent groups of islands inside those
+    // basins; it never creates one-block "islands" from height noise.
+    function oceanFieldAt(x, z) {
+      return valueNoise(x * 0.0032, z * 0.0032, seed ^ 0x6a91);
+    }
+
+    function islandStrengthAt(x, z) {
+      const basin = oceanFieldAt(x, z);
+      const archipelago = valueNoise(x * 0.0088, z * 0.0088, seed ^ 0x6a94);
+      const islandDetail = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a95);
+      const islandField = archipelago * 0.82 + islandDetail * 0.18;
+      const offshoreZone = smooth(clamp((0.37 - basin) / 0.16, 0, 1));
+      return smooth(clamp((islandField - 0.70) / 0.12, 0, 1)) * offshoreZone;
+    }
+
+    function oceanPotentialAt(x, z) {
+      if (Math.hypot(x, z) <= 42) return false;
+      return oceanFieldAt(x, z) < 0.315 && islandStrengthAt(x, z) < 0.20;
+    }
+
+    // Reject isolated low columns. A true ocean cell belongs to a broad,
+    // connected basin and has several ocean neighbours around its sides.
+    function oceanSupportAt(x, z) {
+      if (!oceanPotentialAt(x, z)) return false;
+      let supportingNeighbors = 0;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          if (oceanPotentialAt(x + dx, z + dz)) supportingNeighbors++;
+        }
+      }
+      return supportingNeighbors >= 3;
+    }
+
     function riverStrengthAt(x, z) {
-      // Retain the 4.4.0 river contour so existing seed-based landforms remain
-      // aligned, while 4.5.0 turns low sections of this channel into waterways.
-      const riverField = valueNoise(x * 0.0105, z * 0.0105, seed ^ 0x4ab1);
-      const widthNoise = valueNoise(x * 0.023, z * 0.023, seed ^ 0x4ab2);
-      const width = 0.030 + widthNoise * 0.024;
+      // A low-frequency contour makes broad, meandering channels. Width noise
+      // changes the banks gradually instead of making narrow vertical cuts.
+      const riverField = valueNoise(x * 0.0082, z * 0.0082, seed ^ 0x4ab1);
+      const widthNoise = valueNoise(x * 0.018, z * 0.018, seed ^ 0x4ab2);
+      const width = 0.048 + widthNoise * 0.027;
       return clamp((width - Math.abs(riverField - 0.5)) / width, 0, 1);
     }
 
@@ -1599,68 +1776,233 @@
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
 
-    function heightAt(x, z) {
-      // Keep the 4.4.0 surface formula stable for existing world seeds. The
-      // expanded negative-Y range adds depth below this familiar surface.
+    // Terrain fields are pure functions of world coordinates and seed.
+    // A small bounded LRU avoids recalculating multi-octave noise for columns
+    // queried repeatedly by neighbouring chunks, coast checks and structures.
+    const TERRAIN_CACHE_LIMIT = 4096;
+    const rawHeightCache = new Map();
+    const waterLevelCache = new Map();
+    const shorelineCache = new Map();
+    const biomeCache = new Map();
+
+    function rememberTerrainValue(cache, key, value) {
+      if (cache.size >= TERRAIN_CACHE_LIMIT) {
+        const oldestKey = cache.keys().next().value;
+        cache.delete(oldestKey);
+      }
+      cache.set(key, value);
+      return value;
+    }
+
+    function rawHeightAtUncached(x, z) {
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
       const hills = (valueNoise(x * 0.026, z * 0.026, seed ^ 0x51f2) - 0.5) * 13;
       const detail = (valueNoise(x * 0.092, z * 0.092, seed ^ 0x61a7) - 0.5) * 3.2;
       const ridgeNoise = valueNoise(x * 0.014, z * 0.014, seed ^ 0x33b1);
       const ridge = 1 - Math.abs(ridgeNoise * 2 - 1);
       const mountainLift = smooth(clamp((ridge - 0.58) / 0.36, 0, 1)) * 10;
-      const riverCut = riverStrengthAt(x, z) * 5.2;
-      const basin = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
-      const oceanShelf = basin < 0.29 ? 5 + Math.floor((0.29 - basin) * 23) : 0;
-      return clamp(Math.floor(15 + continent + hills + detail + mountainLift - riverCut - oceanShelf), 3, 38);
+
+      const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
+      const islandStrength = islandStrengthAt(x, z);
+      const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
+      const islandLift = Math.round(islandStrength * (22 + islandVariation * 10));
+      const landSurface = baseSurface + islandLift;
+
+      const distanceFromSpawn = Math.hypot(x, z);
+      const temperature = temperatureAt(x, z, landSurface);
+      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
+
+      // Ocean floors are deliberately far below sea level. The support test
+      // prevents isolated holes from becoming water columns or seabed divots.
+      if (!coldTaigaClimate && oceanSupportAt(x, z) && distanceFromSpawn > 42) {
+        const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
+        const oceanBed = -24 - Math.floor(depthNoise * 24);
+        return Math.max(WORLD_MIN_Y + 4, oceanBed);
+      }
+
+      // Rivers get a real channel bed and gently sloped banks. The centre of
+      // the channel is consistently below its waterline, even where the
+      // surrounding land is hilly.
+      const riverStrength = riverStrengthAt(x, z);
+      if (distanceFromSpawn > 35 && riverStrength > 0.46 &&
+          temperature < 0.78 && moisture > 0.18) {
+        const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
+        const riverBlend = smooth(clamp((riverStrength - 0.40) / 0.20, 0, 1));
+        return Math.floor(landSurface + (riverBed - landSurface) * riverBlend);
+      }
+
+      // Keep lakes and mangrove wetlands as distinct, shallow water features.
+      const lakeStrength = lakeStrengthAt(x, z);
+      if (!coldTaigaClimate && lakeStrength > 0.70 && distanceFromSpawn > 32 &&
+          temperature < 0.80 && moisture > 0.22 && landSurface < 28) {
+        const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
+        const lakeBlend = smooth(clamp((lakeStrength - 0.50) / 0.25, 0, 1));
+        return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
+      }
+
+      if (temperature > 0.68 && moisture > 0.78 && landSurface < 24) {
+        const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
+        const mangroveBlend = smooth(clamp((moisture - 0.70) / 0.20, 0, 1));
+        return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
+      }
+
+      // A dry low column is land, not a random hole below the surrounding
+      // surface. Only the explicitly shaped river/lake/ocean systems go below
+      // this natural-land floor.
+      return Math.max(14, landSurface);
     }
 
-    // Broad climate fields create connected regions without storing a biome map.
-    // Elevation adds mountain ranges; climate adds jungle, swamp, taiga, birch woodland,
-    // savanna and badlands while keeping every column deterministic across chunk edges.
-    function biomeAt(x, z, knownElevation) {
+    // Temperature is a world climate field, cooled by elevation. These three
+    // bands are shared by biome selection and shoreline rules.
+    function temperatureAt(x, z, knownElevation) {
+      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      const base = valueNoise(x * 0.0040, z * 0.0040, seed ^ 0x2f11);
+      const altitudeCooling = clamp(Math.max(0, elevation - 22) * 0.0045, 0, 0.18);
+      return clamp(base - altitudeCooling, 0, 1);
+    }
+
+    function temperatureBandAt(x, z, knownElevation) {
+      const temperature = temperatureAt(x, z, knownElevation);
+      return temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
+    }
+
+    // Return the actual water level produced by natural terrain generation.
+    // Kept independent of biomeAt() so coast detection cannot recurse.
+    function rawHeightAt(x, z) {
+      const key = key2(x, z);
+      if (rawHeightCache.has(key)) return rawHeightCache.get(key);
+      return rememberTerrainValue(rawHeightCache, key, rawHeightAtUncached(x, z));
+    }
+
+    function naturalWaterLevelAtUncached(x, z) {
+      const elevation = rawHeightAt(x, z);
+      const distanceFromSpawn = Math.hypot(x, z);
+      if (distanceFromSpawn < 28) return null;
+
+      const temperature = temperatureAt(x, z, elevation);
+      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
+      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
+
+      if (!coldTaigaClimate && oceanSupportAt(x, z) &&
+          elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
+        return WATER_BIOME_LEVELS.ocean;
+      }
+      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.55 &&
+          elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+          temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
+      if (!coldTaigaClimate && lakeStrengthAt(x, z) > 0.70 &&
+          elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
+          temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
+      if (temperatureBand === 'hot' && moisture > 0.78 &&
+          elevation < WATER_BIOME_LEVELS.mangrove_swamp) return WATER_BIOME_LEVELS.mangrove_swamp;
+      return null;
+    }
+
+    // Beaches only exist beside generated water. The shoreline is flattened to
+    // that water's surface level, rather than appearing as a sunken sand strip.
+    function naturalWaterLevelAt(x, z) {
+      const key = key2(x, z);
+      if (waterLevelCache.has(key)) return waterLevelCache.get(key);
+      return rememberTerrainValue(waterLevelCache, key, naturalWaterLevelAtUncached(x, z));
+    }
+
+    function shorelineWaterLevelAtUncached(x, z, knownElevation) {
+      const elevation = rawHeightAt(x, z);
+      if (temperatureBandAt(x, z, elevation) === 'cold') return null;
+      const ownWaterLevel = naturalWaterLevelAt(x, z);
+      if (ownWaterLevel !== null && elevation < ownWaterLevel) return null;
+
+      // A two-block coast band lets an island have an actual sandy shoreline
+      // instead of a single pixel-thin ring. Use the nearest water cells so
+      // different water levels do not get averaged into a strange shoreline.
+      const nearbyWater = [];
+      for (let dz = -2; dz <= 2; dz++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          const distanceSquared = dx * dx + dz * dz;
+          if (distanceSquared > 5) continue;
+          const nx = x + dx, nz = z + dz;
+          const level = naturalWaterLevelAt(nx, nz);
+          if (level === null || rawHeightAt(nx, nz) >= level) continue;
+          nearbyWater.push({ level, distanceSquared });
+        }
+      }
+      if (!nearbyWater.length) return null;
+
+      nearbyWater.sort((a, b) => a.distanceSquared - b.distanceSquared || a.level - b.level);
+      const nearestDistance = nearbyWater[0].distanceSquared;
+      const nearestLevels = nearbyWater
+        .filter(entry => entry.distanceSquared === nearestDistance)
+        .map(entry => entry.level)
+        .sort((a, b) => a - b);
+      const shorelineLevel = nearestLevels[Math.floor(nearestLevels.length / 2)];
+      if (elevation < shorelineLevel - 3 || elevation > shorelineLevel + 5) return null;
+      return shorelineLevel;
+    }
+
+    function shorelineWaterLevelAt(x, z, knownElevation) {
+      const key = key2(x, z);
+      if (shorelineCache.has(key)) return shorelineCache.get(key);
+      return rememberTerrainValue(shorelineCache, key, shorelineWaterLevelAtUncached(x, z, knownElevation));
+    }
+
+    // Shared surface-height query: coastal land columns use the adjacent
+    // waterline, so player spawn, structures, vegetation and terrain agree.
+    function heightAt(x, z) {
+      const raw = rawHeightAt(x, z);
+      const shoreline = shorelineWaterLevelAt(x, z, raw);
+      return shoreline === null ? raw : shoreline;
+    }
+
+    // Broad climate fields use deterministic cold, warm and hot temperature bands.
+    function biomeAtUncached(x, z, knownElevation) {
       const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return 'plains';
 
-      const temperature = valueNoise(x * 0.0040, z * 0.0040, seed ^ 0x2f11);
+      const temperature = temperatureAt(x, z, elevation);
+      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const oceanField = valueNoise(x * 0.0038, z * 0.0038, seed ^ 0x6a91);
       const riverStrength = riverStrengthAt(x, z);
       const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
+      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      // Water sub-biomes are evaluated before climate regions, so rivers can
-      // naturally pass through forests, plains and mountain foothills.
-      // Cold taiga climate must win over the water-biome overrides. Previously
-      // these columns could be labelled as rivers and filled vertically to sea level.
-      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
-      if (!coldTaigaClimate && oceanField < 0.315 && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (!coldTaigaClimate && riverStrength > 0.69 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
+      if (!coldTaigaClimate && oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
+      if (!coldTaigaClimate && riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return 'river';
       if (!coldTaigaClimate && lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return 'lake';
-      if (elevation <= 11 && elevation >= 6 && oceanField < 0.37 && distanceFromSpawn > 38) return 'beach';
+      if (temperatureBand !== 'cold' && shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
-      if (elevation > 31 && temperature < 0.43 && localMoisture > 0.40) return 'grove';
+      if (elevation > 31 && temperatureBand === 'cold' && localMoisture > 0.40) return 'grove';
       if (temperature < 0.25) return 'snowy';
-      if (temperature < 0.42 && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
-      if (temperature < 0.42 && localMoisture > 0.48) return 'taiga';
-      if (temperature > 0.44 && temperature < 0.64 && localMoisture > 0.73 && climateDetail > 0.55) return 'dark_forest';
+      if (temperatureBand === 'cold' && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
+      if (temperatureBand === 'cold' && localMoisture > 0.48) return 'taiga';
+      if (temperatureBand === 'warm' && temperature > 0.44 && temperature < 0.64 && localMoisture > 0.73 && climateDetail > 0.55) return 'dark_forest';
       if (elevation > 22 && elevation < 36 && temperature > 0.40 && temperature < 0.72 && localMoisture > 0.37 && localMoisture < 0.67) return 'meadow';
-      if (temperature > 0.43 && temperature < 0.68 && localMoisture > 0.48 && climateDetail > 0.76) return 'flower_forest';
-      if (temperature > 0.68 && localMoisture > 0.78) return 'mangrove_swamp';
-      if (temperature > 0.72 && moisture < 0.28) return 'badlands';
-      if (temperature > 0.68 && moisture < 0.43) return 'savanna';
-      if (temperature > 0.68 && moisture > 0.69) return 'jungle';
-      if (localMoisture > 0.76 && temperature > 0.34 && temperature < 0.69) return 'swamp';
-      if (temperature > 0.73 && moisture < 0.58) return 'desert';
-      if (temperature > 0.55 && temperature < 0.69 && moisture > 0.57) return 'cherry';
-      if (temperature > 0.39 && temperature < 0.61 && moisture > 0.39 && moisture < 0.66) return 'autumn';
-      if (temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
+      if (temperatureBand !== 'cold' && temperature > 0.43 && temperature < 0.68 && localMoisture > 0.48 && climateDetail > 0.76) return 'flower_forest';
+      if (temperatureBand === 'hot' && localMoisture > 0.78) return 'mangrove_swamp';
+      if (temperatureBand === 'hot' && moisture < 0.28) return 'badlands';
+      if (temperatureBand === 'hot' && moisture < 0.43) return 'savanna';
+      if (temperatureBand === 'hot' && moisture > 0.69) return 'jungle';
+      if (localMoisture > 0.76 && temperatureBand === 'warm') return 'swamp';
+      if (temperatureBand === 'hot' && temperature > 0.73 && moisture < 0.58) return 'desert';
+      if (temperatureBand === 'warm' && temperature > 0.55 && moisture > 0.57) return 'cherry';
+      if (temperatureBand === 'warm' && temperature > 0.39 && temperature < 0.61 && moisture > 0.39 && moisture < 0.66) return 'autumn';
+      if (temperatureBand === 'warm' && temperature > 0.40 && temperature < 0.61 && moisture > 0.58) return 'birch';
       if (localMoisture > 0.59) return 'forest';
       return 'plains';
+    }
+
+    function biomeAt(x, z, knownElevation) {
+      const key = key2(x, z);
+      if (biomeCache.has(key)) return biomeCache.get(key);
+      return rememberTerrainValue(biomeCache, key, biomeAtUncached(x, z, knownElevation));
     }
 
     function caveBiomeAt(x, z) {
@@ -1769,6 +2111,7 @@
         vertexCount: 0,
         waterBuffer: null,
         waterVertexCount: 0,
+        waterSimulationSeeded: false,
         waterColorOffset: 0,
         waterUvOffset: 0,
         needsMesh: true,
@@ -1792,12 +2135,14 @@
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const x = baseX + lx;
           const z = baseZ + lz;
-          const top = heightAt(x, z);
-          const biome = biomeAt(x, z, top);
+          const naturalTop = heightAt(x, z);
+          const biome = biomeAt(x, z, naturalTop);
+          const shorelineLevel = biome === 'beach' ? shorelineWaterLevelAt(x, z, naturalTop) : null;
+          const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;
           const riverStrength = riverStrengthAt(x, z);
-          const beach = top <= 10;
+          const beach = biome === 'beach';
           const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
-          const isShore = biome === 'beach' || top <= 10;
+          const isShore = biome === 'beach';
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
             if (y === WORLD_MIN_Y || (y < WORLD_MIN_Y + 3 && hash3(x, y, z, seed ^ 0x7bed) > 0.48)) id = 7;
@@ -1808,7 +2153,6 @@
               else if (biome === 'badlands') id = 29;
               else if (biome === 'swamp' && hash2(x, z, seed ^ 0x77a1) > 0.62) id = 67;
               else if (isWaterBiome(biome) || isShore || biome === 'desert') id = 6;
-              else if (biome === 'cherry' && hash2(x,z,seed ^ 0x81d0) > 0.76) id = 129;
               else id = 1;
             } else if (y >= top - 3) {
               if (biome === 'badlands') id = 29;
@@ -1936,10 +2280,21 @@
             const inOcean = biome === 'ocean';
             if (inOcean && top <= 9) {
               const reef = hash2(x, z, seed ^ 0x0cea);
-              if (reef > 0.91) chunk.blocks[chunkIndex(lx, top + 1, lz)] = 88 + Math.floor(hash2(x, z, seed ^ 0x0ceb) * 4);
-              else if (reef > 0.77) {
-                chunk.blocks[chunkIndex(lx, top + 1, lz)] = 94;
-                if (reef > 0.85) chunk.blocks[chunkIndex(lx, top + 2, lz)] = 95;
+              if (reef > 0.91) {
+                chunk.blocks[chunkIndex(lx, top + 1, lz)] = 88 + Math.floor(hash2(x, z, seed ^ 0x0ceb) * 4);
+              } else if (reef > 0.77) {
+                const waterDepth = waterLevel - top;
+                if (reef > 0.85 && waterDepth >= 3) {
+                  // Kelp grows upward from the seabed as connected underwater segments.
+                  const kelpHeight = Math.min(2 + Math.floor(hash2(x, z, seed ^ 0x0cec) * 4), Math.max(1, waterDepth - 1));
+                  for (let segment = 0; segment < kelpHeight; segment++) {
+                    const kelpY = top + 1 + segment;
+                    const kelpIndex = chunkIndex(lx, kelpY, lz);
+                    if (isWaterBlock(chunk.blocks[kelpIndex])) chunk.blocks[kelpIndex] = 95;
+                  }
+                } else {
+                  chunk.blocks[chunkIndex(lx, top + 1, lz)] = 94;
+                }
               }
               if (reef > 0.985 && top + 1 <= WORLD_MAX_Y) chunk.blocks[chunkIndex(lx, top + 1, lz)] = 92;
             }
@@ -1963,41 +2318,90 @@
       // Clouds are rendered as smooth, high-altitude 3D cumulus forms by
       // renderer-webgpu.js. Do not store block-shaped cloud voxels in chunks.
 
-      // Biome-aware trees are seeded in world coordinates, so chunk seams stay aligned.
-      for (let z = baseZ - 3; z < baseZ + CHUNK_SIZE + 3; z++) {
-        for (let x = baseX - 3; x < baseX + CHUNK_SIZE + 3; x++) {
-          const top = heightAt(x, z);
-          const biome = biomeAt(x, z, top);
-          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' || biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' || (x * x + z * z < 11 * 11)) continue;
-          const treeChance = biome === 'jungle' ? 0.958 :
-            biome === 'dark_forest' ? 0.945 : biome === 'old_growth_taiga' ? 0.965 :
-            biome === 'flower_forest' ? 0.974 : biome === 'grove' ? 0.984 :
-            biome === 'cherry' ? 0.968 : biome === 'autumn' ? 0.972 :
-            biome === 'forest' ? 0.978 : biome === 'birch' ? 0.980 :
-            (biome === 'snowy' || biome === 'taiga') ? 0.984 :
-            biome === 'swamp' ? 0.986 : biome === 'savanna' ? 0.991 : 0.996;
-          if (hash2(x, z, seed ^ 0x7f31) < treeChance) continue;
-          if (top <= 10 || top > 27) continue;
-          const trunkBase = biome === 'jungle' ? 7 : (biome === 'snowy' || biome === 'taiga' || biome === 'cherry') ? 5 : biome === 'birch' ? 5 : biome === 'savanna' ? 4 : 3;
-          const trunkHeight = trunkBase + Math.floor(hash2(x, z, seed ^ 0x23a1) * 3);
+
+      // Biome-aware trees use stable world-coordinate rolls and species-specific
+      // silhouettes. The wider halo keeps crowns and branches seamless at chunks.
+      for (let z = baseZ - 5; z < baseZ + CHUNK_SIZE + 5; z++) {
+        for (let x = baseX - 5; x < baseX + CHUNK_SIZE + 5; x++) {
+          const top = heightAt(x,z), biome = biomeAt(x,z,top);
+          if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' ||
+              biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' ||
+              (x*x+z*z < 11*11)) continue;
+          const treeChance = biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
+            biome === 'old_growth_taiga' ? .965 : biome === 'flower_forest' ? .974 :
+            biome === 'grove' ? .984 : biome === 'cherry' ? .968 :
+            biome === 'autumn' ? .972 : biome === 'forest' ? .978 :
+            biome === 'birch' ? .980 : (biome === 'snowy' || biome === 'taiga') ? .984 :
+            biome === 'swamp' ? .986 : biome === 'savanna' ? .991 : .996;
+          if (hash2(x,z,seed ^ 0x7f31) < treeChance || top <= 10 || top > 27) continue;
+
+          const variant = Math.floor(hash2(x,z,seed ^ 0x5ca7)*3);
+          const conifer = biome === 'snowy' || biome === 'taiga' ||
+            biome === 'old_growth_taiga' || biome === 'grove';
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 : (biome === 'snowy' || biome === 'taiga' || biome === 'old_growth_taiga' || biome === 'grove') ? 33 : biome === 'birch' ? 66 : 5;
-          for (let y = top + 1; y <= top + trunkHeight; y++) {
-            putLocalGenerated(chunk, x, y, z, trunkId);
-          }
-          const crownY = top + trunkHeight;
-          for (let dy = -2; dy <= 2; dy++) {
-            const radius = biome === 'snowy' || biome === 'taiga'
-              ? (dy === 2 ? 0 : dy === 1 ? 1 : dy === 0 ? 2 : dy === -1 ? 1 : 0)
-              : biome === 'jungle' ? (dy === 2 ? 2 : dy === 1 ? 3 : 3)
-              : (dy === 2 ? 1 : 2);
-            for (let dz = -radius; dz <= radius; dz++) {
-              for (let dx = -radius; dx <= radius; dx++) {
-                if (Math.abs(dx) === radius && Math.abs(dz) === radius && hash2(x + dx, z + dz, seed) > 0.45) continue;
-                putLocalGenerated(chunk, x + dx, crownY + dy, z + dz,
-                leafId);
-              }
+          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
+            conifer ? 33 : biome === 'birch' ? 66 : 5;
+          const h = hash2(x,z,seed ^ 0x23a1);
+          const trunkHeight = biome === 'jungle' ? 8+Math.floor(h*4) :
+            conifer ? 7+Math.floor(h*4) : biome === 'cherry' ? 5+Math.floor(h*3) :
+            biome === 'birch' ? 6+Math.floor(h*3) : biome === 'savanna' ? 4+Math.floor(h*3) :
+            4+Math.floor(h*3);
+          for (let y=top+1;y<=top+trunkHeight;y++) putLocalGenerated(chunk,x,y,z,trunkId);
+          const crownY=top+trunkHeight;
+          const leafLayer=(cx,cy,cz,rx,rz,sparse=.16)=>{
+            for(let dz=-rz;dz<=rz;dz++) for(let dx=-rx;dx<=rx;dx++){
+              const edge=(dx*dx)/(rx*rx+.25)+(dz*dz)/(rz*rz+.25);
+              if(edge>1.18 || (edge>.72 && hash2(cx+dx,cz+dz,seed ^ (0x4c19+cy*17))<sparse)) continue;
+              putLocalGenerated(chunk,cx+dx,cy,cz+dz,leafId);
             }
+          };
+          const branch=(dx,dz,branchY,length)=>{
+            for(let n=1;n<=length;n++){
+              putLocalGenerated(chunk,x+Math.sign(dx)*n,branchY+(n>1?1:0),z+Math.sign(dz)*n,trunkId);
+            }
+          };
+
+          if(conifer){
+            const profile=variant===1
+              ? [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,2],[-4,3],[-5,2],[-6,1]]
+              : [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,3],[-4,2],[-5,1]];
+            for(const [dy,r] of profile) leafLayer(x,crownY+dy,z,r,r,.12);
+          }else if(biome==='cherry'){
+            for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+              if(hash2(x+dx,z+dz,seed ^ 0x5ca8)>.38) branch(dx,dz,crownY-2,variant===1?3:2);
+            }
+            leafLayer(x,crownY+1,z,variant===1?2:1,variant===1?2:1,.10);
+            leafLayer(x,crownY,z,3,variant===0?2:3,.12);
+            leafLayer(x,crownY-1,z,3,variant===0?2:3,.16);
+            leafLayer(x,crownY-2,z,2,2,.22);
+            for(const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]){
+              if(hash2(x+dx,z+dz,seed ^ 0x5ca9)>.45) leafLayer(x+dx,crownY-1,z+dz,2,2,.18);
+            }
+          }else if(biome==='jungle'){
+            for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) branch(dx,dz,crownY-2,2);
+            leafLayer(x,crownY+1,z,2,2,.10); leafLayer(x,crownY,z,3,3,.12);
+            leafLayer(x,crownY-1,z,3,3,.16); leafLayer(x,crownY-2,z,2,2,.22);
+          }else if(biome==='birch'){
+            leafLayer(x,crownY+2,z,1,1,.08); leafLayer(x,crownY+1,z,2,2,.12);
+            leafLayer(x,crownY,z,2,2,.16); leafLayer(x,crownY-1,z,1,2,.22);
+          }else if(biome==='savanna'){
+            const dx=variant===0?1:variant===1?-1:0, dz=variant===2?1:0;
+            branch(dx||1,dz,crownY-2,3);
+            leafLayer(x+dx*2,crownY+1,z+dz*2,2,2,.10);
+            leafLayer(x+dx*2,crownY,z+dz*2,3,2,.14);
+            leafLayer(x+dx*2,crownY-1,z+dz*2,3,2,.18);
+          }else if(variant===0){
+            leafLayer(x,crownY+1,z,1,1,.08); leafLayer(x,crownY,z,2,2,.16);
+            leafLayer(x,crownY-1,z,2,2,.18); leafLayer(x,crownY-2,z,1,2,.24);
+          }else if(variant===1){
+            leafLayer(x,crownY+1,z,2,2,.10); leafLayer(x,crownY,z,3,3,.12);
+            leafLayer(x,crownY-1,z,3,3,.16); leafLayer(x,crownY-2,z,3,2,.20);
+            branch(1,0,crownY-2,1); branch(-1,0,crownY-2,1);
+          }else{
+            for(const [dx,dz] of [[0,0],[2,0],[-2,0],[0,2],[0,-2]]){
+              leafLayer(x+dx,crownY+(dx===0&&dz===0?0:1),z+dz,dx===0&&dz===0?2:1,dx===0&&dz===0?2:1,.12);
+            }
+            leafLayer(x,crownY-1,z,2,2,.20); branch(1,0,crownY-2,2);
           }
         }
       }
@@ -2177,7 +2581,7 @@
         else if (biome==='swamp' || biome==='mangrove_swamp') { if (roll>0.978) plant=140; }
         else if (biome==='flower_forest') { if (roll>0.84) plant=roll>0.94?139:roll>0.89?138:143; }
         else if (biome==='meadow') { if (roll>0.79) plant=roll>0.93?139:roll>0.87?138:143; }
-        else if (biome==='cherry') { if (roll>0.86) plant=143; }
+        else if (biome==='cherry') { if (roll>0.86) plant=roll>0.975?143:129; }
         else if (biome==='forest' || biome==='dark_forest' || biome==='birch' || biome==='taiga' || biome==='old_growth_taiga' || biome==='grove') {
           if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
         } else if (roll>0.94) plant=136;
@@ -2210,6 +2614,27 @@
                 break;
               }
             }
+          }
+        }
+      }
+
+      // Third-party structures use deterministic region anchors. Adjacent chunks
+      // calculate the same anchor and only place their own block slice, avoiding
+      // seams when a structure crosses a 16x16 chunk boundary.
+      for (const structure of activeModStructures) {
+        const grid=structure.gridSize, radius=structure.radius;
+        const minCellX=floorDiv(baseX-radius,grid), maxCellX=floorDiv(baseX+CHUNK_SIZE-1+radius,grid);
+        const minCellZ=floorDiv(baseZ-radius,grid), maxCellZ=floorDiv(baseZ+CHUNK_SIZE-1+radius,grid);
+        for(let cellZ=minCellZ;cellZ<=maxCellZ;cellZ++) for(let cellX=minCellX;cellX<=maxCellX;cellX++) {
+          const anchorX=cellX*grid+Math.floor(hash2(cellX,cellZ,seed^structure.seedSalt^0x51a7)*grid);
+          const anchorZ=cellZ*grid+Math.floor(hash2(cellZ,cellX,seed^structure.seedSalt^0x51a8)*grid);
+          const anchorTop=heightAt(anchorX,anchorZ);
+          const biome=biomeAt(anchorX,anchorZ,anchorTop);
+          if(structure.biomes.length&&!structure.biomes.includes(biome)) continue;
+          if(isWaterBiome(biome)||hash2(anchorX,anchorZ,seed^structure.seedSalt^0x51a9)>structure.chance) continue;
+          const anchorY=anchorTop+1;
+          for(const block of structure.blocks) {
+            putLocalGenerated(chunk,anchorX+block.x,anchorY+block.y,anchorZ+block.z,block.blockId);
           }
         }
       }
@@ -2330,9 +2755,9 @@
       return heightAt(bx, bz) + 1;
     }
 
-    function animalCanOccupy(x, z, feetY) {
-      const radius = 0.23;
-      const height = 0.88;
+    function animalCanOccupy(x, z, feetY, dimensions = null) {
+      const radius = dimensions && Number.isFinite(Number(dimensions.radius)) ? clamp(Number(dimensions.radius),0.12,0.55) : 0.23;
+      const height = dimensions && Number.isFinite(Number(dimensions.height)) ? clamp(Number(dimensions.height),0.45,1.8) : 0.88;
       const samples = [
         [-radius, -radius], [radius, -radius],
         [-radius, radius], [radius, radius], [0, 0]
@@ -2389,6 +2814,9 @@
       if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) dirtyNeighbour(chunks.get(key2(cx, cz + 1)));
       worldDirty = true;
       scheduleSave();
+      emitModEvent('block.changed', { x, y, z, previousBlock: old, block: id, remote: !!applyingRemoteBlock });
+      if (old !== 0 && id === 0) emitModEvent('block.broken', { x, y, z, block: old, remote: !!applyingRemoteBlock });
+      else if (old === 0 && id !== 0) emitModEvent('block.placed', { x, y, z, block: id, remote: !!applyingRemoteBlock });
       if (!applyingRemoteBlock && onBlockChange) {
         try { onBlockChange({ x, y, z, block: id }); } catch (error) { console.warn('[PicoCraft] Block sync callback failed.', error); }
       }
@@ -2400,6 +2828,7 @@
       waterTickTimer += dt;
       if (waterTickTimer < 0.12) return;
       waterTickTimer = 0;
+      seedNearbyRenderedChunkWater();
       if (!waterFrontier.size) return;
 
       let changes = 0;
@@ -2480,8 +2909,10 @@
       }
     }
 
+    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130; }
+
     function isOpaque(id) {
-      if (!id || isWaterBlock(id)) return false;
+      if (!id || isWaterBlock(id) || isLeafBlock(id)) return false;
       const def = BLOCKS[id];
       // Lava is visually opaque for face culling, but remains non-solid for
       // player movement so it behaves like a liquid volume.
@@ -2491,7 +2922,7 @@
     function faceColor(id, shade, x, y, z, faceIndex) {
       const variation = 0.94 + hash3(x * 3 + faceIndex, y, z, seed) * 0.06;
       const surface = heightAt(x, z);
-      const caveShade = y < surface - 3 ? 0.82 : 1.0;
+      const caveShade = y < surface - 3 ? 0.96 : 1.0;
       // Mild baked face contrast and cave tint are combined with per-corner AO;
       // the native WebGPU Standard material supplies the actual sunlight.
       const directionalShade = 0.88 + clamp(shade, 0.45, 1.0) * 0.12;
@@ -2580,6 +3011,43 @@
 
     const MESH_Y_LAYERS_PER_FRAME = 20;
 
+    function seedRenderedChunkWater(chunk) {
+      if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
+      const baseX = chunk.cx * CHUNK_SIZE;
+      const baseZ = chunk.cz * CHUNK_SIZE;
+      // Wait until the whole chunk is inside the simulation radius. Otherwise
+      // cells rejected here could be forgotten before the player reaches them.
+      if (Math.max(Math.abs(baseX - player.x), Math.abs(baseX + CHUNK_SIZE - 1 - player.x)) > WATER_ACTIVE_DISTANCE ||
+          Math.max(Math.abs(baseZ - player.z), Math.abs(baseZ + CHUNK_SIZE - 1 - player.z)) > WATER_ACTIVE_DISTANCE) return;
+
+      for (let z = 0; z < CHUNK_SIZE; z++) {
+        for (let x = 0; x < CHUNK_SIZE; x++) {
+          const wx = baseX + x, wz = baseZ + z;
+          const top = heightAt(wx, wz);
+          const biome = biomeAt(wx, wz, top);
+          if (!isWaterBiome(biome)) continue;
+          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
+          for (let y = waterLevel; y > top; y--) {
+            const id = chunk.blocks[chunkIndex(x, y, z)];
+            const above = y >= WORLD_MAX_Y ? 0 : chunk.blocks[chunkIndex(x, y + 1, z)];
+            if (isWaterBlock(id) && !isWaterBlock(above)) {
+              // Seed only each column's top water cell. Lower water remains
+              // stable until a surface flow actually reaches it.
+              queueWaterCell(wx, y, wz);
+              break;
+            }
+          }
+        }
+      }
+      chunk.waterSimulationSeeded = true;
+    }
+
+    function seedNearbyRenderedChunkWater() {
+      for (const chunk of chunks.values()) {
+        if (chunk.threeSynced && !chunk.waterSimulationSeeded) seedRenderedChunkWater(chunk);
+      }
+    }
+
     function rebuildChunkMesh(chunk) {
       if (!threeRendererActive || !threeRenderer) return false;
       if (!chunk.meshBuild) {
@@ -2621,7 +3089,7 @@
       }
 
       const layerBudget = chunk.meshUrgent
-        ? WORLD_HEIGHT
+        ? Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)
         : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
@@ -2674,8 +3142,64 @@
               continue;
             }
 
+            if (id === 94) {
+              // Seagrass is a cluster of short, tapered fronds rooted on the seabed.
+              const tileUV = blockUV(id);
+              const baseY = y + 0.015;
+              const fronds = [
+                [[wx+.50,baseY,wz+.50],[wx+.54,y+.54,wz+.49],[wx+.36,y+.62,wz+.48],[wx+.34,baseY,wz+.49]],
+                [[wx+.50,baseY,wz+.50],[wx+.60,y+.70,wz+.54],[wx+.49,y+.78,wz+.58],[wx+.48,baseY,wz+.51]],
+                [[wx+.50,baseY,wz+.50],[wx+.42,y+.66,wz+.62],[wx+.30,y+.58,wz+.58],[wx+.48,baseY,wz+.51]],
+                [[wx+.50,baseY,wz+.50],[wx+.69,y+.48,wz+.43],[wx+.58,y+.58,wz+.38],[wx+.49,baseY,wz+.49]]
+              ];
+              for (const frond of fronds) {
+                appendQuad(positions,colors,uvs,frond,tileUV,[.91,1.0,.88]);
+                appendQuad(positions,colors,uvs,[frond[1],frond[0],frond[3],frond[2]],tileUV,[.72,.88,.72]);
+              }
+              continue;
+            }
+
+            if (id === 95) {
+              // Kelp is a slender, gently bending two-ribbon stalk. Stacked
+              // segments join into a continuous column instead of cube faces.
+              const tileUV = blockUV(id);
+              const baseY = y + .005;
+              const topY = y + .995;
+              const phase = hash2(wx,wz,seed ^ 0x95a1) * Math.PI * 2;
+              const bendX = Math.sin(y * .58 + phase) * .045;
+              const bendZ = Math.cos(y * .52 + phase) * .045;
+              const width = .105;
+              const ribbonA = [
+                [wx+.5-width,baseY,wz+.5],
+                [wx+.5+width,baseY,wz+.5],
+                [wx+.5+width+bendX,topY,wz+.5+bendZ],
+                [wx+.5-width+bendX,topY,wz+.5+bendZ]
+              ];
+              const ribbonB = [
+                [wx+.5,baseY,wz+.5-width],
+                [wx+.5,baseY,wz+.5+width],
+                [wx+.5+bendX,topY,wz+.5+width+bendZ],
+                [wx+.5+bendX,topY,wz+.5-width+bendZ]
+              ];
+              for (const ribbon of [ribbonA,ribbonB]) {
+                appendQuad(positions,colors,uvs,ribbon,tileUV,[.78,1.0,.78]);
+                appendQuad(positions,colors,uvs,[ribbon[1],ribbon[0],ribbon[3],ribbon[2]],tileUV,[.58,.82,.62]);
+              }
+              continue;
+            }
+
             if (id === 142) {
               appendMeshBox(wx,y,wz,.04,.025,.04,.96,.075,.96,142,positions,colors,uvs);
+              continue;
+            }
+
+            if (id === 129) {
+              // Pink petals are a thin, alpha-cut scatter on top of grass,
+              // rather than a full-height block buried in the terrain layer.
+              const petalUV=blockUV(id),py=y+0.018;
+              appendQuad(positions,colors,uvs,[
+                [wx,py,wz+1],[wx+1,py,wz+1],[wx+1,py,wz],[wx,py,wz]
+              ],petalUV,[1.0,0.96,1.0]);
               continue;
             }
 
@@ -2838,7 +3362,12 @@
             for (let f = 0; f < FACE_DATA.length; f++) {
               const face = FACE_DATA[f];
               const neighbor = getLoadedBlock(wx + face.d[0], y + face.d[1], wz + face.d[2]);
-              if (isOpaque(neighbor) || neighbor === 87 || (isGlass && neighbor === 11)) continue;
+              // Cut-out foliage must not hide an opaque neighbour: the alpha gaps
+              // in a leaf tile would otherwise expose the missing face behind it.
+              // Connected leaf clusters still cull their shared internal faces.
+              if (isOpaque(neighbor) || neighbor === 87 ||
+                  (isLeafBlock(id) && isLeafBlock(neighbor)) ||
+                  (isGlass && neighbor === 11)) continue;
               const color = isGlass ? [0.92, 0.98, 1.0] : faceColor(id, face.s, wx, y, wz, f);
               for (let i = 0; i < 6; i++) {
                 const corner = order[i];
@@ -2878,6 +3407,7 @@
       chunk.meshBuild = null;
       chunk.needsMesh = false;
       chunk.meshUrgent = false;
+      seedRenderedChunkWater(chunk);
       return true;
     }
 
@@ -3100,24 +3630,75 @@
     }
 
     function spawnItemDrop(id, amount, x = player.x, y = player.y + 0.35, z = player.z, networkId = null) {
-      if (!id || amount <= 0 || !BLOCKS[id] || mode === 'creative') return null;
+      if (!id || amount <= 0 || !BLOCKS[id]) return null;
       const drop = { uid: networkId || ('drop-' + String(options.localPlayerId || 'local') + '-' + Date.now().toString(36) + '-' + (++dropSequence).toString(36)), id, count: Math.min(64, amount),
         x: Number(x), y: Number(y), z: Number(z), vx: (Math.random() - .5) * 1.8, vy: 2.2, vz: (Math.random() - .5) * 1.8, age: 0 };
       itemDrops.push(drop);
       if (typeof options.onItemDrop === 'function' && !networkId) { try { options.onItemDrop({ uid: drop.uid, id: drop.id, count: drop.count, x: drop.x, y: drop.y, z: drop.z }); } catch (_) {} }
       return drop;
     }
+    function dropSelectedItem(dropStack = false) {
+      if (paused || inventoryOpen || dead) return false;
+      const slot = inventory[selectedSlot];
+      if (!slot || !slot.id || slot.count <= 0 || !BLOCKS[slot.id]) {
+        showMessage('Nothing to drop');
+        return false;
+      }
+      const id = slot.id;
+      const amount = dropStack ? slot.count : 1;
+      const direction = getDirection();
+      const drop = spawnItemDrop(id, amount,
+        player.x + direction[0] * 0.55,
+        player.y + 0.72,
+        player.z + direction[2] * 0.55);
+      if (!drop) return false;
+      slot.count -= amount;
+      if (slot.count <= 0) inventory[selectedSlot] = { id: 0, count: 0 };
+      updateUI();
+      if (inventoryOpen) populateRecipes();
+      scheduleSave();
+      playSound('pickup', id);
+      showMessage('Dropped ' + amount + ' × ' + BLOCKS[id].name);
+      return true;
+    }
+
     function setRemoteItemDrop(drop) {
       if (!drop || !drop.uid || !Number.isFinite(Number(drop.id))) return;
       if (itemDrops.some(d => d.uid === String(drop.uid))) return;
       spawnItemDrop(Number(drop.id), Math.max(1, Math.min(64, Number(drop.count) || 1)), Number(drop.x) || 0, Number(drop.y) || 0, Number(drop.z) || 0, String(drop.uid));
     }
     function removeItemDrop(uid) { itemDrops = itemDrops.filter(d => d.uid !== String(uid)); }
+    function addDroppedItems(id, amount) {
+      if (mode !== 'creative') return addItem(id, amount);
+      if (!BLOCKS[id] || amount <= 0) return false;
+      let remaining = Math.floor(amount);
+      const maxStack = itemMaxStack(id);
+      for (const slot of inventory) {
+        if (slot.id === id && slot.count < maxStack && remaining > 0) {
+          const take = Math.min(maxStack - slot.count, remaining);
+          slot.count += take;
+          remaining -= take;
+        }
+      }
+      for (const slot of inventory) {
+        if ((!slot.id || slot.count <= 0) && remaining > 0) {
+          const take = Math.min(maxStack, remaining);
+          slot.id = id;
+          slot.count = take;
+          remaining -= take;
+        }
+      }
+      updateUI();
+      if (inventoryOpen) populateRecipes();
+      scheduleSave();
+      return remaining === 0;
+    }
+
     function confirmItemPickup(uid) {
       const index = itemDrops.findIndex(d => d.uid === String(uid));
       if (index < 0) return false;
       const d = itemDrops[index];
-      if (!canAddItem(d.id, d.count) || !addItem(d.id, d.count)) { d.pending = false; return false; }
+      if (!canAddItem(d.id, d.count) || !addDroppedItems(d.id, d.count)) { d.pending = false; return false; }
       playSound('pickup', d.id); itemDrops.splice(index, 1); return true;
     }
     function denyItemPickup(uid) { const d = itemDrops.find(entry => entry.uid === String(uid)); if (d) d.pending = false; }
@@ -3137,7 +3718,7 @@
             if (typeof options.onItemPickup === 'function') {
               d.pending = true;
               try { options.onItemPickup({ uid:d.uid }); } catch (_) { d.pending = false; }
-            } else if (addItem(d.id, d.count)) { playSound('pickup', d.id); itemDrops.splice(i,1); }
+            } else if (addDroppedItems(d.id, d.count)) { playSound('pickup', d.id); itemDrops.splice(i,1); }
           }
         }
         if (d.age > 600) itemDrops.splice(i,1);
@@ -3297,9 +3878,12 @@
       if (heldId === 27) damageAmount = 4;
       if (heldId === 58 || heldId === 59) damageAmount = 2;
       if (heldId === 60) damageAmount = 3;
+      if (heldId === 147) damageAmount = 5;
+      if (heldId === 148) damageAmount = 4;
 
       animal.health = Math.max(0, animal.health - damageAmount);
       animal.hurtTimer = 0.18;
+      if(animal.modEntity) emitModEvent('entity.damaged',{entityId:animal.modEntityId,health:animal.health,damage:damageAmount,x:animal.x,y:animal.y,z:animal.z});
 
       const awayX = animal.x - player.x;
       const awayZ = animal.z - player.z;
@@ -3313,6 +3897,7 @@
       if (animal.health <= 0) {
         const index = animals.indexOf(animal);
         if (index >= 0) animals.splice(index, 1);
+        if(animal.modEntity) emitModEvent('entity.despawned',{entityId:animal.modEntityId,x:animal.x,y:animal.y,z:animal.z,reason:'defeated'});
 
         const drops = { pig:22, cow:23, sheep:24 };
         if (drops[animal.type]) {
@@ -3343,7 +3928,10 @@
         60: { kind: 'axe', tier: 3, name: 'Iron Axe' },
         61: { kind: 'shovel', tier: 1, name: 'Wooden Shovel' },
         62: { kind: 'shovel', tier: 2, name: 'Stone Shovel' },
-        63: { kind: 'shovel', tier: 3, name: 'Iron Shovel' }
+        63: { kind: 'shovel', tier: 3, name: 'Iron Shovel' },
+        146: { kind: 'pickaxe', tier: 4, name: 'Diamond Pickaxe' },
+        148: { kind: 'axe', tier: 4, name: 'Diamond Axe' },
+        149: { kind: 'shovel', tier: 4, name: 'Diamond Shovel' }
       };
       return tools[id] || null;
     }
@@ -3375,9 +3963,9 @@
       let speed = 1;
       if (kind && tool && tool.kind === kind) {
         const speeds = {
-          pickaxe: [0, 1.65, 2.45, 3.35],
-          axe: [0, 1.75, 2.65, 3.60],
-          shovel: [0, 1.85, 2.75, 3.75]
+          pickaxe: [0, 1.65, 2.45, 3.35, 4.25],
+          axe: [0, 1.75, 2.65, 3.60, 4.45],
+          shovel: [0, 1.85, 2.75, 3.75, 4.65]
         };
         speed = speeds[kind][tool.tier] || 1;
       }
@@ -3406,12 +3994,14 @@
         setBlock(hit.x, doorLowerY + 1, hit.z, AIR);
       }
       if (setBlock(hit.x, hit.y, hit.z, AIR, true) || isDoorPart) {
-        const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : current;
+        const drop = isDoorPart ? 110 : current === 3 ? 10 : current === 74 ? 75 : (current === 15 || current === 82) ? 145 : current;
         const harvestBlockId = isDoorPart ? 110 : current;
         const requiredTier = minimumPickaxeTier(harvestBlockId);
         const tool = heldToolInfo();
         const canHarvest = requiredTier === 0 || (tool && tool.kind === 'pickaxe' && tool.tier >= requiredTier);
-        if (canHarvest && BLOCKS[harvestBlockId] && (BLOCKS[harvestBlockId].solid || isDoorPart)) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
+        const recoverablePlacedBlock = !!(BLOCKS[harvestBlockId] &&
+          (BLOCKS[harvestBlockId].solid || BLOCKS[harvestBlockId].placeable || harvestBlockId === 18));
+        if (canHarvest && recoverablePlacedBlock) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
         playBreakSound(current);
         if (!canHarvest) {
           const requiredName = requiredTier >= 3 ? 'Iron Pickaxe' : requiredTier === 2 ? 'Stone Pickaxe' : 'Wooden Pickaxe';
@@ -3525,14 +4115,18 @@
       { name: 'Wooden Pickaxe', pattern: [[9,9,9], [0,18,0], [0,18,0]], output: { id: 19, count: 1 } },
       { name: 'Stone Pickaxe', pattern: [[10,10,10], [0,18,0], [0,18,0]], output: { id: 20, count: 1 } },
       { name: 'Iron Pickaxe', pattern: [[35,35,35], [0,18,0], [0,18,0]], output: { id: 21, count: 1 } },
+      { name: 'Diamond Pickaxe', pattern: [[145,145,145], [0,18,0], [0,18,0]], output: { id: 146, count: 1 } },
       { name: 'Wooden Axe', pattern: [[9,9], [9,18], [0,18]], output: { id: 58, count: 1 } },
       { name: 'Stone Axe', pattern: [[10,10], [10,18], [0,18]], output: { id: 59, count: 1 } },
       { name: 'Iron Axe', pattern: [[35,35], [35,18], [0,18]], output: { id: 60, count: 1 } },
+      { name: 'Diamond Axe', pattern: [[145,145], [145,18], [0,18]], output: { id: 148, count: 1 } },
       { name: 'Wooden Shovel', pattern: [[9], [18], [18]], output: { id: 61, count: 1 } },
       { name: 'Stone Shovel', pattern: [[10], [18], [18]], output: { id: 62, count: 1 } },
       { name: 'Iron Shovel', pattern: [[35], [18], [18]], output: { id: 63, count: 1 } },
+      { name: 'Diamond Shovel', pattern: [[145], [18], [18]], output: { id: 149, count: 1 } },
       { name: 'Stone Sword', pattern: [[10], [10], [18]], output: { id: 26, count: 1 } },
       { name: 'Iron Sword', pattern: [[35], [35], [18]], output: { id: 27, count: 1 } },
+      { name: 'Diamond Sword', pattern: [[145], [145], [18]], output: { id: 147, count: 1 } },
       { name: 'Torches', pattern: [[8], [18]], output: { id: 12, count: 4 } },
       { name: 'Furnace', pattern: [[10,10,10], [10,0,10], [10,10,10]], output: { id: 34, count: 1 } },
       { name: 'Iron Helmet', pattern: [[35,35,35], [35,0,35]], output: { id: 41, count: 1 } },
@@ -4177,6 +4771,13 @@
       const selected = inventory[selectedSlot];
       const blockId = selected && selected.id > 0 && selected.count > 0 ? selected.id : 0;
       if (!blockId || !BLOCKS[blockId]) return;
+      const selectedDefinition = BLOCKS[blockId];
+      // Inventory items are not world blocks. Only solid blocks and explicitly
+      // placeable non-solid objects (plants, torches, controls, etc.) may be placed.
+      if (!selectedDefinition.solid && !selectedDefinition.placeable && blockId !== 134 && blockId !== 135) {
+        if (blockId === 18) showMessage('Sticks are crafting items and cannot be placed');
+        return;
+      }
       const hit = raycast(MAX_RAY_DISTANCE, blockId === 134);
       if (!hit) return;
 
@@ -4637,6 +5238,7 @@
             <button type="button" data-action="interact" aria-label="Interact with door or block">Use</button>
             <button type="button" data-action="sneak" aria-label="Sneak">Sneak</button>
             <button type="button" data-action="inventory" aria-label="Open inventory">Bag</button>
+            <button type="button" data-action="drop" aria-label="Drop selected item">Drop</button>
             <button type="button" data-action="attack" aria-label="Attack player" style="display:none">Hit</button>
             <button type="button" data-action="fly" aria-label="Toggle flight" style="display:none">Fly</button>
           </div>
@@ -4811,6 +5413,7 @@
           if (action === 'break') { ensureAudio(); beginBreaking(); }
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
           if (action === 'inventory') toggleInventory();
+          if (action === 'drop') dropSelectedItem(false);
           if (action === 'attack') tryAttackRemotePlayer();
           if (action === 'interact') interactEngineeringBlock();
           if (action === 'fly' && mode === 'creative') toggleCreativeFlight();
@@ -4992,22 +5595,23 @@
       const isSwing = kind === 'swing';
       const isHit = kind === 'hit';
       const isPlace = kind === 'place';
+      const isBreak = kind === 'break';
       const profiles = {
-        wood: [150, 90, 'noise'],
-        stone: [245, 115, 'noise'],
-        coal: [310, 115, 'noise'],
-        iron: [390, 140, 'noise'],
-        gold: [520, 170, 'tone'],
-        diamond: [920, 230, 'tone'],
-        copper: [350, 130, 'noise'],
-        dirt: [115, 70, 'noise'],
-        sand: [190, 55, 'noise'],
-        leaves: [620, 160, 'noise'],
-        glass: [880, 260, 'tone'],
-        pickup: [980, 90, 'tone'],
-        swing: [170, 65, 'noise'],
-        hit: [125, 115, 'noise'],
-        default: [210, 95, 'noise']
+        wood: [178, 105, 1050, 0.075],
+        stone: [218, 125, 760, 0.085],
+        coal: [265, 120, 850, 0.075],
+        iron: [345, 145, 1450, 0.065],
+        gold: [480, 165, 1900, 0.055],
+        diamond: [720, 205, 2300, 0.05],
+        copper: [310, 135, 1250, 0.07],
+        dirt: [132, 85, 520, 0.09],
+        sand: [165, 75, 680, 0.075],
+        leaves: [420, 115, 2100, 0.07],
+        glass: [760, 180, 2600, 0.035],
+        pickup: [680, 125, 1800, 0.025],
+        swing: [205, 90, 1250, 0.055],
+        hit: [118, 135, 560, 0.11],
+        default: [205, 105, 850, 0.075]
       };
       let material = 'default';
       if ([4, 9, 17, 18, 19, 20, 21].includes(blockId)) material = 'wood';
@@ -5022,42 +5626,82 @@
       else if (blockId === 2 || blockId === 1) material = 'dirt';
       else if (blockId === 11) material = 'glass';
       const profile = profiles[isPickup ? 'pickup' : isSwing ? 'swing' : isHit ? 'hit' : material];
+      const variation = 0.91 + Math.random() * 0.18;
+      const base = profile[0] * variation * (isStep ? 0.68 : isPlace ? 0.88 : 1);
+      const duration = isStep ? 0.105 : isPickup ? 0.19 : isSwing ? 0.12 : isHit ? 0.19 : profile[1] / 1000;
+      const toneVolume = isStep ? 0.035 : isPickup ? 0.085 : isSwing ? 0.045 : isHit ? 0.12 : isBreak ? 0.085 : isPlace ? 0.07 : 0.10;
+      const brightMaterial = ['glass', 'gold', 'diamond'].includes(material);
+      
+      // A soft body tone gives each material a recognisable weight.
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
-      const base = profile[0] * (isStep ? 0.62 : isPlace ? 0.9 : 1) * (0.96 + Math.random() * 0.08);
-      oscillator.type = ['glass', 'gold', 'diamond'].includes(material) ? 'sine' : 'triangle';
+      oscillator.type = brightMaterial || isPickup ? 'sine' : 'triangle';
       oscillator.frequency.setValueAtTime(base, now);
-      oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, base * 0.48), now + (isStep ? 0.07 : 0.16));
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(42, base * (isPickup ? 1.38 : 0.52)), now + duration);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(isStep ? 0.055 : isPickup ? 0.10 : isSwing ? 0.065 : isHit ? 0.15 : 0.12, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isStep ? 0.09 : isPickup ? 0.13 : isSwing ? 0.08 : isHit ? 0.16 : 0.20));
+      gain.gain.linearRampToValueAtTime(toneVolume, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
       oscillator.connect(gain);
       gain.connect(audioMaster);
       oscillator.start(now);
-      oscillator.stop(now + (isStep ? 0.10 : 0.22));
+      oscillator.stop(now + duration + 0.015);
 
-      if (!['glass', 'gold', 'diamond'].includes(material) && !isStep) {
-        const length = Math.max(1, Math.floor(ctx.sampleRate * 0.10));
-        const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-        const noise = ctx.createBufferSource();
-        const filter = ctx.createBiquadFilter();
-        const noiseGain = ctx.createGain();
-        noise.buffer = buffer;
-        filter.type = 'lowpass';
-        filter.frequency.value = material === 'leaves' ? 1300 : 900;
-        noiseGain.gain.setValueAtTime(0.0001, now);
-        noiseGain.gain.linearRampToValueAtTime(0.055, now + 0.005);
-        noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-        noise.connect(filter);
-        filter.connect(noiseGain);
-        noiseGain.connect(audioMaster);
-        noise.start(now);
-        noise.stop(now + 0.12);
+      // A quiet low thump makes wood, stone and dirt feel less like electronic beeps.
+      if (!brightMaterial && !isPickup && !isSwing) {
+        const thump = ctx.createOscillator();
+        const thumpGain = ctx.createGain();
+        thump.type = 'sine';
+        thump.frequency.setValueAtTime(Math.max(48, base * 0.42), now);
+        thump.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+        thumpGain.gain.setValueAtTime(0.0001, now);
+        thumpGain.gain.linearRampToValueAtTime(isStep ? 0.025 : 0.045, now + 0.004);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
+        thump.connect(thumpGain);
+        thumpGain.connect(audioMaster);
+        thump.start(now);
+        thump.stop(now + 0.09);
+      }
+
+      // Filtered noise supplies the crack, scrape or soft rustle on top.
+      const noiseLength = Math.max(1, Math.floor(ctx.sampleRate * 0.12));
+      const buffer = ctx.createBuffer(1, noiseLength, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < noiseLength; i++) {
+        const fade = 1 - i / noiseLength;
+        data[i] = (Math.random() * 2 - 1) * fade * fade;
+      }
+      const noise = ctx.createBufferSource();
+      const filter = ctx.createBiquadFilter();
+      const noiseGain = ctx.createGain();
+      noise.buffer = buffer;
+      filter.type = brightMaterial ? 'highpass' : 'lowpass';
+      filter.frequency.value = profile[2];
+      filter.Q.value = 0.65;
+      noiseGain.gain.setValueAtTime(0.0001, now);
+      noiseGain.gain.linearRampToValueAtTime(profile[3] * (isStep ? 0.72 : 1), now + 0.004);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + (isStep ? 0.075 : 0.12));
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(audioMaster);
+      noise.start(now);
+      noise.stop(now + 0.13);
+
+      // Pickups get a gentle two-note sparkle instead of a single piercing beep.
+      if (isPickup) {
+        const chime = ctx.createOscillator();
+        const chimeGain = ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(base * 1.48, now + 0.035);
+        chime.frequency.exponentialRampToValueAtTime(base * 1.22, now + 0.17);
+        chimeGain.gain.setValueAtTime(0.0001, now);
+        chimeGain.gain.linearRampToValueAtTime(0.035, now + 0.045);
+        chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.20);
+        chime.connect(chimeGain);
+        chimeGain.connect(audioMaster);
+        chime.start(now + 0.035);
+        chime.stop(now + 0.21);
       }
     }
-
     function updateFootsteps(dt, moved) {
       if (!moved || !onGround || paused || inventoryOpen || dead) {
         footstepTimer = Math.min(footstepTimer, 0.08);
@@ -5157,6 +5801,49 @@
       animalSpawnTimer = 4 + Math.random() * 4;
     }
 
+    function spawnModEntitiesNearby() {
+      if(voidWorld||!activeModEntities.length||animals.length>=MAX_ANIMALS) return 0;
+      let spawned=0;
+      const nearbyChunks=Array.from(chunks.values()).filter(chunk=>
+        Math.hypot(chunk.cx*CHUNK_SIZE+8-player.x,chunk.cz*CHUNK_SIZE+8-player.z)<=38
+      );
+      for(const entity of activeModEntities) {
+        for(const chunk of nearbyChunks) {
+          if(animals.length>=MAX_ANIMALS) return spawned;
+          const spawnKey=entity.id+'@'+chunk.cx+','+chunk.cz;
+          if(animals.some(animal=>animal.spawnKey===spawnKey)) continue;
+          const rule=entity.spawn;
+          if(hash2(chunk.cx,chunk.cz,seed^entity.seedSalt^0x7e11)>rule.chance) continue;
+          const groupSize=rule.groupMin+Math.floor(hash2(chunk.cx,chunk.cz,seed^entity.seedSalt^0x7e12)*(rule.groupMax-rule.groupMin+1));
+          let inGroup=0;
+          for(let index=0;index<groupSize&&animals.length<MAX_ANIMALS;index++) {
+            const x=chunk.cx*CHUNK_SIZE+Math.floor(hash2(chunk.cx+index,chunk.cz,seed^entity.seedSalt^0x7e13)*CHUNK_SIZE)+0.5;
+            const z=chunk.cz*CHUNK_SIZE+Math.floor(hash2(chunk.cz-index,chunk.cx,seed^entity.seedSalt^0x7e14)*CHUNK_SIZE)+0.5;
+            const bx=Math.floor(x),bz=Math.floor(z),top=heightAt(bx,bz),biome=biomeAt(bx,bz,top);
+            if(rule.biomes.length&&!rule.biomes.includes(biome)) continue;
+            if(top<rule.minY||top>rule.maxY||isWaterBiome(biome)) continue;
+            const ground=animalGroundY(x,z,top+1);
+            const groundBlock=getLoadedBlock(bx,ground-1,bz);
+            if(!groundBlock||!BLOCKS[groundBlock]||!BLOCKS[groundBlock].solid||isWaterBlock(groundBlock)) continue;
+            if(Math.hypot(x-player.x,z-player.z)<7||!animalCanOccupy(x,z,ground,entity)) continue;
+            const animal=createAnimal('mod_entity',x,z,ground);
+            Object.assign(animal,{
+              modEntity:true,modEntityId:entity.id,displayName:entity.name,
+              behaviour:entity.behaviour,model:entity.model,color:entity.color,
+              scale:entity.scale,radius:entity.radius,height:entity.height,
+              health:entity.health,speed:entity.speed,spawnKey,
+              id:spawnKey+':'+index,homeX:x,homeZ:z,targetX:x,targetZ:z
+            });
+            animals.push(animal);
+            emitModEvent('entity.spawned',{entityId:entity.id,name:entity.name,x,y:ground,z,spawnKey});
+            inGroup++;spawned++;
+          }
+          if(inGroup) break;
+        }
+      }
+      return spawned;
+    }
+
     function updateAnimalSpawning(dt) {
       animalSpawnTimer -= dt;
 
@@ -5174,17 +5861,15 @@
       }
 
       if (animalSpawnTimer <= 0 && animals.length < MAX_ANIMALS) {
-        // Spawn small herds rather than isolated animals.
+        // Spawn small herds rather than isolated animals, then sample each
+        // nearby chunk for deterministic mod-entity spawn candidates.
         const groupSize = 2 + Math.floor(Math.random() * 2);
         let spawned = 0;
-
         for (let i = 0; i < groupSize && animals.length < MAX_ANIMALS; i++) {
           if (trySpawnAnimal(false, player.x, player.z)) spawned++;
         }
-
-        animalSpawnTimer = spawned > 0
-          ? 9 + Math.random() * 7
-          : 4 + Math.random() * 4;
+        spawned += spawnModEntitiesNearby();
+        animalSpawnTimer = spawned > 0 ? 9 + Math.random() * 7 : 4 + Math.random() * 4;
       }
 
       // Remove animals that have travelled far away. New herds can then
@@ -5195,11 +5880,47 @@
           animal.x - player.x,
           animal.z - player.z
         );
-        if (distance > 60) animals.splice(i, 1);
+        if (distance > 60) {
+          if(animal.modEntity) emitModEvent('entity.despawned',{entityId:animal.modEntityId,x:animal.x,y:animal.y,z:animal.z,reason:'distance'});
+          animals.splice(i, 1);
+        }
       }
     }
 
     function chooseAnimalTarget(animal, avoidAngle) {
+      if(animal.modEntity) {
+        const dx=player.x-animal.x,dz=player.z-animal.z,distance=Math.hypot(dx,dz)||1;
+        if(animal.behaviour==='stationary') {
+          animal.targetX=animal.x;animal.targetZ=animal.z;animal.timer=3.0;return;
+        }
+        if(animal.behaviour==='follow_player') {
+          const angle=Math.atan2(dz,dx);
+          if(distance>2.2) {
+            animal.targetX=player.x-Math.cos(angle)*1.65;
+            animal.targetZ=player.z-Math.sin(angle)*1.65;
+          } else { animal.targetX=animal.x;animal.targetZ=animal.z; }
+          animal.timer=0.55;return;
+        }
+        if(animal.behaviour==='avoid_player'&&distance<15) {
+          const angle=Math.atan2(-dz,-dx);
+          animal.targetX=animal.x+Math.cos(angle)*5;
+          animal.targetZ=animal.z+Math.sin(angle)*5;
+          animal.timer=1.1;return;
+        }
+        if(animal.behaviour==='guard'&&Math.hypot(animal.x-animal.homeX,animal.z-animal.homeZ)>4) {
+          animal.targetX=animal.homeX;animal.targetZ=animal.homeZ;animal.timer=1.2;return;
+        }
+        const angle=(Number.isFinite(avoidAngle)?avoidAngle:hash2(Math.floor(animal.x*7),Math.floor(animal.z*9),seed^animal.modEntityId.length)*Math.PI*2);
+        const distanceToWalk=animal.behaviour==='guard'?1.5:2.5;
+        animal.targetX=animal.behaviour==='guard'
+          ? animal.homeX+Math.cos(angle)*distanceToWalk
+          : animal.x+Math.cos(angle)*distanceToWalk;
+        animal.targetZ=animal.behaviour==='guard'
+          ? animal.homeZ+Math.sin(angle)*distanceToWalk
+          : animal.z+Math.sin(angle)*distanceToWalk;
+        animal.timer=animal.behaviour==='guard'?2.4:2.0;
+        return;
+      }
       const randomAngle = hash2(
         Math.floor(animal.x * 11 + animalClock * 3),
         Math.floor(animal.z * 13 - animalClock),
@@ -5244,7 +5965,7 @@
 
         // For a step-up, test the space at the top of the block.
         const testY = rise > 0.12 ? groundY : animal.y;
-        if (!animalCanOccupy(nx, nz, testY)) continue;
+        if (!animalCanOccupy(nx, nz, testY, animal)) continue;
 
         const alignment = Math.cos(offset);
         const score = alignment - Math.abs(rise) * 0.30 - Math.max(0, drop - 0.8) * 0.25;
@@ -5534,9 +6255,16 @@
       const handX = entry.x + .43*Math.cos(a) + .08 + side * .34;
       const handY = entry.y + .91;
       const handZ = entry.z - .43*Math.sin(a);
-      const wood = [0.39,0.24,0.12];
-      const metal = (id===20||id===21||id===26||id===27||id===59||id===60||id===62||id===63) ?
-        (id===21||id===27||id===60||id===63 ? [0.78,0.82,0.87] : [0.52,0.56,0.60]) : [0.62,0.40,0.21];
+      const wood = [0.48,0.29,0.13];
+      const requestedMaterial = String(entry.material || '').toLowerCase();
+      const materialPalette = {
+        wood:[0.62,0.40,0.21], stone:[0.55,0.57,0.59], iron:[0.80,0.83,0.87],
+        gold:[1.00,0.73,0.16], diamond:[0.20,0.88,0.83]
+      };
+      const materialName = requestedMaterial || (id===19||id===25||id===58||id===61 ? 'wood' :
+        id===20||id===26||id===59||id===62 ? 'stone' :
+        id===21||id===27||id===60||id===63 ? 'iron' : 'wood');
+      const metal = materialPalette[materialName] || materialPalette.iron;
       const sword = id>=25 && id<=27;
       const pick = id>=19 && id<=21;
       const axe = id>=58 && id<=60;
@@ -5563,89 +6291,106 @@
     function renderRemotePlayers() {
       if (!remotePlayers.size && !itemDrops.length) {
         nameTagLayer.style.display='none';
-        if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', [], [], []);
+        if (threeRenderer) {
+          threeRenderer.setGeometryLayer('remotePlayers', [], [], []);
+          threeRenderer.setPlayerActorLayer('remote', []);
+        }
         return;
       }
       nameTagLayer.style.display=remotePlayers.size ? 'block' : 'none';
-      const positions=[], colors=[], uvs=[];
-      for (const d of itemDrops) { const b=BLOCKS[d.id]; const c=b && b.color ? b.color : [.85,.78,.45]; const bob=Math.sin(performance.now()*.006 + d.age*3)*.045; appendRemoteBox([d.x,d.y+bob,d.z,.24,.24,.24, d.age*1.3],c,positions,colors,uvs); }
+      const positions=[], colors=[], uvs=[], actors=[];
+      for (const d of itemDrops) {
+        const b=BLOCKS[d.id], c=b && b.color ? b.color : [.85,.78,.45];
+        const bob=Math.sin(performance.now()*.006 + d.age*3)*.045;
+        appendRemoteBox([d.x,d.y+bob,d.z,.24,.24,.24,d.age*1.3],c,positions,colors,uvs);
+      }
       const now = performance.now() * .001;
-      for (const entry of remotePlayers.values()) {
-        const skin = entry.skin || [0.82,0.62,0.46];
-        const shirt = entry.shirt || [0.20,0.48,0.72];
-        const pants = [0.20,0.24,0.34];
+      for (const [playerKey,entry] of remotePlayers.entries()) {
+        const skin = entry.skin || [.82,.62,.46];
+        const shirt = entry.shirt || [.20,.48,.72];
         const x=entry.x, y=entry.y, z=entry.z, a=entry.yaw;
-        const speed = Number(entry.velocity) || 0;
-        const moving = speed > 0.045;
-        const animDt = entry.lastAnimTime ? Math.max(0, Math.min(.05, now - entry.lastAnimTime)) : 0;
-        entry.lastAnimTime = now;
-        entry.walkPhase = (entry.walkPhase || 0) + (moving ? Math.min(7, speed) * animDt * 2.8 : 0);
-        const stride = moving ? Math.sin(entry.walkPhase) * .23 : 0;
-        const armSwing = moving ? Math.sin(entry.walkPhase + Math.PI) * .20 : 0;
-        const bob = moving ? Math.abs(Math.sin(entry.walkPhase)) * .035 : 0;
-        appendRemoteBox([x,y+1.48+bob,z,.48,.48,.34,a],skin,positions,colors,uvs);
-        appendRemoteBox([x,y+1.70+bob,z,.50,.16,.36,a],[.16,.12,.09],positions,colors,uvs);
-        appendRemoteBox([x,y+.91+bob,z,.62,.72,.34,a],shirt,positions,colors,uvs);
-        appendRemoteBox([x-.12*Math.cos(a),y+1.50+bob,z+.12*Math.sin(a),.055,.065,.035,a],[.08,.08,.07],positions,colors,uvs);
-        appendRemoteBox([x+.12*Math.cos(a),y+1.50+bob,z-.12*Math.sin(a),.055,.065,.035,a],[.08,.08,.07],positions,colors,uvs);
-        // Arms and legs swing opposite each other while walking.
-        appendRemoteBox([x-.40*Math.cos(a),y+.92+bob+armSwing,z+.40*Math.sin(a),.22,.70,.25,a+armSwing*.35],shirt,positions,colors,uvs);
-        appendRemoteBox([x+.40*Math.cos(a),y+.92+bob-armSwing,z-.40*Math.sin(a),.22,.70,.25,a-armSwing*.35],shirt,positions,colors,uvs);
-        appendRemoteBox([x-.17*Math.cos(a),y+.36+stride,z+.17*Math.sin(a),.25,.68,.28,a+stride*.45],pants,positions,colors,uvs);
-        appendRemoteBox([x+.17*Math.cos(a),y+.36-stride,z-.17*Math.sin(a),.25,.68,.28,a-stride*.45],pants,positions,colors,uvs);
-        appendHeldTool(entry,positions,colors,uvs);
-        if (entry.offhand) appendHeldTool(entry,positions,colors,uvs,entry.offhand,-1);
+        const rawSpeed = Math.max(0, Number(entry.velocity) || 0);
+        const animDt = entry.lastAnimTime ? Math.max(0, Math.min(.05, now-entry.lastAnimTime)) : 0;
+        entry.lastAnimTime=now;
+        const speedBlend = 1 - Math.exp(-animDt * 8);
+        entry.animSpeed = Number.isFinite(entry.animSpeed)
+          ? entry.animSpeed + (rawSpeed - entry.animSpeed) * speedBlend
+          : rawSpeed;
+        const movingTarget = entry.animSpeed > .07 ? 1 : 0;
+        entry.walkBlend = (entry.walkBlend || 0) + (movingTarget - (entry.walkBlend || 0)) * (1 - Math.exp(-animDt * 12));
+        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*2.8;
+        const stride=Math.sin(entry.walkPhase)*.14*entry.walkBlend;
+        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.085*entry.walkBlend;
+        const bob=Math.abs(Math.sin(entry.walkPhase))*.012*entry.walkBlend;
+        const skinKey = String(entry.skinName || 'classic');
+        actors.push({
+          id:playerKey,x,y,z,yaw:a,skin:skinKey,skinColor:skin,stride,armSwing,bob,
+          shirtColor:entry.shirtColor||shirt,pantsColor:entry.pantsColor||null,
+          held:Number(entry.held)||0,offhand:Number(entry.offhand)||0,
+          mainMaterial:String(entry.material||''),offhandMaterial:String(entry.offhandMaterial||''),
+          mainIsBlock:!!(BLOCKS[Number(entry.held)]&&BLOCKS[Number(entry.held)].solid),
+          offhandIsBlock:!!(BLOCKS[Number(entry.offhand)]&&BLOCKS[Number(entry.offhand)].solid)
+        });
         const clipX=currentMVP[0]*x+currentMVP[4]*(y+2.05)+currentMVP[8]*z+currentMVP[12];
         const clipY=currentMVP[1]*x+currentMVP[5]*(y+2.05)+currentMVP[9]*z+currentMVP[13];
         const clipW=currentMVP[3]*x+currentMVP[7]*(y+2.05)+currentMVP[11]*z+currentMVP[15];
-        if (clipW>0.08) {
+        if (clipW>.08) {
           const sx=(clipX/clipW*.5+.5)*(canvas.clientWidth||canvas.width);
           const sy=(.5-clipY/clipW*.5)*(canvas.clientHeight||canvas.height);
           entry.tag.style.display=(sx>=-80&&sx<=(canvas.clientWidth||canvas.width)+80&&sy>=-40&&sy<=(canvas.clientHeight||canvas.height)+20)?'block':'none';
           entry.tag.style.left=sx+'px'; entry.tag.style.top=sy+'px';
         } else entry.tag.style.display='none';
       }
-      if (threeRenderer) threeRenderer.setGeometryLayer('remotePlayers', positions, colors, uvs);
+      if (threeRenderer) {
+        threeRenderer.setGeometryLayer('remotePlayers',positions,colors,uvs);
+        threeRenderer.setPlayerActorLayer('remote',actors);
+      }
     }
-
+    let localAvatarLastPosition = null;
+    let localAvatarWalkPhase = 0;
+    let localAvatarLastFrameTime = 0;
+    let localAvatarMovementBlend = 0;
     function renderLocalAvatar() {
-      if (cameraViewMode === 0) {
-        if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar', [], [], []);
+      // Travel distance controls cadence, while a time-based blend smooths
+      // small collision and frame-step changes so the arms do not chatter.
+      const currentPosition = { x: player.x, z: player.z };
+      const now = performance.now();
+      const animDt = localAvatarLastFrameTime
+        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.05)
+        : 0;
+      localAvatarLastFrameTime = now;
+      let movedDistance = 0;
+      if (localAvatarLastPosition) {
+        movedDistance = Math.hypot(
+          currentPosition.x - localAvatarLastPosition.x,
+          currentPosition.z - localAvatarLastPosition.z
+        );
+        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 2.8;
+        else movedDistance = 0;
+      }
+      localAvatarLastPosition = currentPosition;
+      const movingTarget = movedDistance > 0.0015 ? 1 : 0;
+      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
+      if (!threeRenderer || cameraViewMode === 0) {
+        if (threeRenderer) threeRenderer.setPlayerActorLayer('local', []);
         return;
       }
-      const positions = [], colors = [], uvs = [];
-      const now = performance.now() * 0.006;
-      const moving = keys.has('w') || keys.has('a') || keys.has('s') || keys.has('d') ||
-        keys.has('arrowup') || keys.has('arrowdown') || keys.has('arrowleft') || keys.has('arrowright');
-      const stride = moving ? Math.sin(now) * .23 : 0;
-      const armSwing = moving ? Math.sin(now + Math.PI) * .20 : 0;
-      const bob = moving ? Math.abs(Math.sin(now)) * .035 : Math.sin(now * .35) * .006;
-      const palettes = {
-        classic: { skin:[.82,.62,.46], shirt:[.20,.48,.72], pants:[.20,.24,.34] },
-        forest: { skin:[.69,.49,.34], shirt:[.23,.43,.25], pants:[.18,.25,.19] },
-        ember: { skin:[.84,.63,.49], shirt:[.68,.23,.19], pants:[.30,.18,.16] },
-        ocean: { skin:[.75,.62,.49], shirt:[.18,.39,.65], pants:[.16,.22,.35] },
-        violet: { skin:[.77,.66,.82], shirt:[.42,.27,.61], pants:[.24,.19,.34] },
-        monochrome: { skin:[.72,.72,.72], shirt:[.31,.33,.35], pants:[.20,.21,.23] }
-      };
-      const palette = palettes[String(options.playerSkin || 'classic')] || palettes.classic;
-      const skin = palette.skin, shirt = palette.shirt, pants = palette.pants;
-      const shirtLight = shirt.map(value => Math.min(1, value * 1.18 + .07));
-      // Distinct head, hair, face, collar, torso, sleeves and legs give the
-      // third-person body a recognisable voxel-player silhouette.
-      appendRemoteBox([player.x,player.y+1.49+bob,player.z,.48,.48,.34,yaw],skin,positions,colors,uvs);
-      appendRemoteBox([player.x,player.y+1.70+bob,player.z,.50,.15,.36,yaw],[.16,.12,.09],positions,colors,uvs);
-      appendRemoteBox([player.x-.12*Math.cos(yaw),player.y+1.51+bob,player.z+.12*Math.sin(yaw),.055,.065,.035,yaw],[.08,.08,.07],positions,colors,uvs);
-      appendRemoteBox([player.x+.12*Math.cos(yaw),player.y+1.51+bob,player.z-.12*Math.sin(yaw),.055,.065,.035,yaw],[.08,.08,.07],positions,colors,uvs);
-      appendRemoteBox([player.x,player.y+.91+bob,player.z,.62,.72,.34,yaw],shirt,positions,colors,uvs);
-      appendRemoteBox([player.x,player.y+1.23+bob,player.z,.63,.12,.35,yaw],shirtLight,positions,colors,uvs);
-      appendRemoteBox([player.x-.17*Math.cos(yaw),player.y+.28+stride,player.z+.17*Math.sin(yaw),.23,.70,.29,yaw],pants,positions,colors,uvs);
-      appendRemoteBox([player.x+.17*Math.cos(yaw),player.y+.28-stride,player.z-.17*Math.sin(yaw),.23,.70,.29,yaw],pants,positions,colors,uvs);
-      appendRemoteBox([player.x-.40*Math.cos(yaw),player.y+.99+armSwing,player.z+.40*Math.sin(yaw),.22,.62,.25,yaw+armSwing*.35],shirt,positions,colors,uvs);
-      appendRemoteBox([player.x+.40*Math.cos(yaw),player.y+.99-armSwing,player.z-.40*Math.sin(yaw),.22,.62,.25,yaw-armSwing*.35],shirt,positions,colors,uvs);
-      if (threeRenderer) threeRenderer.setGeometryLayer('localAvatar',positions,colors,uvs);
+      const stride = Math.sin(localAvatarWalkPhase) * .14 * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * .085 * localAvatarMovementBlend;
+      const bob = Math.abs(Math.sin(localAvatarWalkPhase)) * .012 * localAvatarMovementBlend;
+      const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
+        ? Number(inventory[selectedSlot].id) || 0 : 0;
+      const offHeldId = Number(offhandSlot.id) || 0;
+      threeRenderer.setPlayerActorLayer('local', [{
+        id:'local', x:player.x, y:player.y, z:player.z, yaw,
+        skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
+        held:mainHeldId,offhand:offHeldId,
+        mainMaterial:BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].material||'',
+        offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||'',
+        mainIsBlock:!!(BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].solid),
+        offhandIsBlock:!!(BLOCKS[offHeldId]&&BLOCKS[offHeldId].solid)
+      }]);
     }
-
     function renderLocalHeldItem() {
       // The WebGPU view model renders both hands and held items as 3D meshes.
     }
@@ -5696,7 +6441,9 @@
     function renderAnimals() {
       if (!threeRenderer || !threeRenderer.setAnimalModels) return;
       threeRenderer.setAnimalModels(animals.map((animal,index)=>({
-        uid: animal.id || animal.uid || (animal.type + '-' + index), type: animal.type,
+        uid: animal.id || animal.uid || (animal.type + '-' + index),
+        type: animal.modEntity ? 'mod_entity' : animal.type,
+        model: animal.model || '', color: animal.color || null, scale: animal.scale || 1,
         x: animal.x, y: animal.y, z: animal.z, yaw: animal.yaw || 0, walk: animal.walk || 0
       })));
     }
@@ -6074,6 +6821,10 @@
         heldItems: {
           mainId: mainHeldId,
           offhandId: offHeldId,
+          mainMaterial: BLOCKS[mainHeldId] && BLOCKS[mainHeldId].material || '',
+          offhandMaterial: BLOCKS[offHeldId] && BLOCKS[offHeldId].material || '',
+          mainIsBlock: !!(BLOCKS[mainHeldId] && BLOCKS[mainHeldId].solid),
+          offhandIsBlock: !!(BLOCKS[offHeldId] && BLOCKS[offHeldId].solid),
           firstPerson: cameraViewMode === 0,
           action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
           actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
@@ -6304,6 +7055,7 @@
       if (!event.repeat && (key === 'e' || key === 'i')) toggleInventory();
       if (!event.repeat && key === 'r') { if (dead) respawn(); else if (!tradeWithNearbyVillager()) showMessage('No villager nearby.'); }
       if (!event.repeat && key === 'v') interactEngineeringBlock();
+      if (!event.repeat && key === 'x' && !inventoryOpen) dropSelectedItem(!!event.shiftKey);
       if (!event.repeat && key === 'f' && mode === 'creative') toggleCreativeFlight();
       if (!event.repeat && key === 'g' && !inventoryOpen) { const selected = inventory[selectedSlot]; inventory[selectedSlot] = { ...offhandSlot }; offhandSlot = { ...selected }; updateUI(); scheduleSave(); showMessage('Offhand swapped'); }
       if (key === ' ') ensureAudio();
@@ -6345,7 +7097,7 @@
       lastPlayerAttack = now;
       playSound('swing', 0);
       const heldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0;
-      const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5 };
+      const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5, 147: 9, 148: 6 };
       const damageAmount = damageByWeapon[heldId] || 1;
       if (typeof options.onPlayerAttack === 'function') {
         try { options.onPlayerAttack({ id: nearest.id, name: nearest.name, damage: damageAmount, weapon: heldId }); }
@@ -6725,6 +7477,36 @@
     });
     const ready = Promise.all([worldReady, rendererReady]).then(() => true);
 
+    function setQABotActor(pose) {
+      if (!threeRenderer || typeof threeRenderer.setGeometryLayer !== 'function') return false;
+      if (!pose || pose.visible === false) {
+        threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []);
+        return true;
+      }
+      const px=Number(pose.x), py=Number(pose.y), pz=Number(pose.z), yawValue=Number(pose.yaw)||0;
+      if (![px,py,pz,yawValue].every(Number.isFinite)) return false;
+      const positions=[], colors=[];
+      const faces=[[0,1,3,0,3,2],[4,6,7,4,7,5],[0,4,5,0,5,1],[2,3,7,2,7,6],[0,2,6,0,6,4],[1,5,7,1,7,3]];
+      const addBox=(cx,cy,cz,sx,sy,sz)=>{
+        const x0=cx-sx/2,x1=cx+sx/2,y0=cy-sy/2,y1=cy+sy/2,z0=cz-sz/2,z1=cz+sz/2;
+        const corners=[[x0,y0,z0],[x1,y0,z0],[x0,y1,z0],[x1,y1,z0],[x0,y0,z1],[x1,y0,z1],[x0,y1,z1],[x1,y1,z1]];
+        for(const face of faces) for(const index of face){
+          const point=corners[index],lx=point[0],lz=point[2];
+          positions.push(px+lx*Math.cos(yawValue)+lz*Math.sin(yawValue),py+point[1],pz-lx*Math.sin(yawValue)+lz*Math.cos(yawValue));
+          colors.push(1,1,1);
+        }
+      };
+      const walk=clamp(Number(pose.walk)||0,-1,1), swing=Math.sin(Number(pose.animationTime)||0)*0.18*Math.abs(walk);
+      addBox(0,1.12,0,.52,.70,.30);
+      addBox(0,1.68,0,.46,.46,.46);
+      addBox(-.36,1.12+swing,0,.18,.66,.18);
+      addBox(.36,1.12-swing,0,.18,.66,.18);
+      addBox(-.14,.40-swing,0,.22,.72,.24);
+      addBox(.14,.40+swing,0,.22,.72,.24);
+      threeRenderer.setGeometryLayer('picocraft-qa-bot',positions,colors,[]);
+      return true;
+    }
+
     function getState() {
       return {
         version: VERSION,
@@ -6753,6 +7535,7 @@
       if (!running) return;
       running = false;
       modRegistryLocked = false;
+      modEventListeners.clear();
       if (animationFrame) global.cancelAnimationFrame(animationFrame);
       if (saveTimer) clearTimeout(saveTimer);
       save().catch(() => {});
@@ -6760,6 +7543,7 @@
       eventHandlers.forEach(remove => { try { remove(); } catch (_) {} });
       threeRendererDisposed = true;
       if (threeRenderer) {
+        try { threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []); } catch (_) {}
         try { threeRenderer.dispose(); } catch (_) {}
         threeRenderer = null;
       }
@@ -6788,6 +7572,17 @@
       openFurnace,
       setPaused,
       getState,
+      getModContentSummary() {
+        return {
+          abiVersion: 2,
+          registeredEntityTypes: activeModEntities.length,
+          registeredStructures: activeModStructures.length,
+          spawnedModEntities: animals.reduce((count,animal)=>count+(animal.modEntity?1:0),0),
+          activeModIds: Array.from(activeModIds)
+        };
+      },
+      events: Object.freeze({ on: subscribeModEvent, names: MOD_EVENT_NAMES.slice() }),
+      setQABotActor,
       setRemotePlayers,
       setRemoteItemDrop,
       removeItemDrop,
@@ -6825,9 +7620,9 @@
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
         if (['off', 'light', 'balanced', 'dense'].includes(nextSettings.fogMode)) fogMode = nextSettings.fogMode;
-        if (['pixel', 'smooth', 'enhanced'].includes(nextSettings.textureFilter)) {
-          textureFilter = nextSettings.textureFilter;
-          applyBlockTextureFilter(textureFilter);
+        if (nextSettings.textureFilter === 'pixel') {
+          textureFilter = 'pixel';
+          applyBlockTextureFilter('pixel');
         }
         if (['adaptive', 'balanced', 'darker'].includes(nextSettings.brightnessMode)) brightnessMode = nextSettings.brightnessMode;
         if (['natural', 'muted', 'vibrant'].includes(nextSettings.colorProfile)) colorProfile = nextSettings.colorProfile;
@@ -6873,6 +7668,7 @@
         scheduleSave();
       },
       setSelectedSlot: selectSlot,
+      dropSelectedItem,
       addItem,
       removeItems,
       countItems,
@@ -6938,6 +7734,9 @@
         catch (error) { console.error('[PicoCraft mod:' + mod.id + '] onWorldReady failed:', error); }
       });
     }
+    ready.then(() => {
+      if (running) emitModEvent('world.ready', { version: VERSION, worldType: voidWorld ? 'void' : 'normal' });
+    }).catch(() => {});
     return api;
   }
 
@@ -6961,12 +7760,18 @@
   global.PicoCraft = {
     version: VERSION,
     modApiVersion: 2,
+    modAbiVersion: 2,
     create,
     inspectGraphicsSupport,
     registerMod,
     loadMod,
     getMods() {
-      return Array.from(registeredMods.values(), mod => ({id:mod.id,name:mod.name,version:mod.version,blocks:mod.blocks.map(block=>({...block})),recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length}));
+      return Array.from(registeredMods.values(), mod => ({
+        id:mod.id,name:mod.name,version:mod.version,
+        blocks:mod.blocks.map(block=>({...block})),
+        recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length,
+        entities:(mod.entities||[]).length,structures:(mod.structures||[]).length
+      }));
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -30,11 +30,23 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: |
+          node --check app.js
+          node --check qa-bot.js
+          node --check mod-runtime.js
+          node --check mod-worker.js
           node --check engine.js
           node --check renderer-webgpu.js
           node --check three/three.webgpu.js
           node --check three/three.tsl.js
           node --check three/three.core.js
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build Rust mod template
+        run: cargo build --manifest-path mods/rust-template/Cargo.toml --target wasm32-unknown-unknown --release
+      - name: Verify the compiled Rust mod ABI
+        run: node tests/test_rust_wasm.mjs
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -47,11 +59,11 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.7.0-webgpu-preview.zip index.html engine.js renderer-webgpu.js three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/4.7-webgpu-migration.md PicoCraft-4.7.0-README.txt
+          zip -r dist/PicoCraft-4.21.0-rust-entity-worldgen-preview.zip index.html app.js engine.js renderer-webgpu.js mod-runtime.js mod-worker.js qa-bot.js assets/models mods three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/modding-roadmap.md
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: PicoCraft-4.7.0-webgpu-preview
-          path: dist/PicoCraft-4.7.0-webgpu-preview.zip
+          name: PicoCraft-4.21.0-rust-entity-worldgen-preview
+          path: dist/PicoCraft-4.21.0-rust-entity-worldgen-preview.zip
           if-no-files-found: error

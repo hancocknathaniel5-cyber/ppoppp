@@ -1,10 +1,12 @@
 import pathlib
+import json
 import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
 PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "app.js").read_text(encoding="utf-8")
 HOST = (ROOT / "win.py").read_text(encoding="utf-8")
 RENDERER = (ROOT / "renderer-webgpu.js").read_text(encoding="utf-8")
 WEBGPU_BUNDLE = (ROOT / "three" / "three.webgpu.js").read_text(encoding="utf-8")
@@ -55,18 +57,17 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_chunk_work_adapts_to_recent_frame_time(self):
         self.assertIn("let chunkWorkScale = 1;", ENGINE)
-        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
-        self.assertIn("let generationBudget = 1;", ENGINE)
-        self.assertIn("Pausing all", ENGINE)
+        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
         self.assertIn("chunkPrepareTimer >= 0.075", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
-        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 12;", ENGINE)
-        self.assertIn("chunkWorkScale < 0.45 ? 8 : 24", ENGINE)
-        self.assertIn("let meshBudget = urgentProcessed ? 0 : 1;", ENGINE)
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 20;", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
 
-    def test_engine_version_reflects_three_renderer_release(self):
-        self.assertIn("4.7.1-webgpu-secure", ENGINE)
+    def test_engine_version_reflects_chunk_performance_release(self):
+        self.assertIn("4.21.0-rust-entity-worldgen-preview", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
@@ -76,7 +77,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
         self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
         self.assertIn("threeRenderer.setGeometryLayer('remotePlayers'", ENGINE)
-        self.assertIn("threeRenderer.setAnimalLayer(", ENGINE)
+        self.assertIn("threeRenderer.setAnimalModels(", ENGINE)
         self.assertIn("threeRenderer.setLineLayer('breakingCracks'", ENGINE)
         self.assertIn("await renderer.init()", RENDERER)
         self.assertIn("renderer._getFallback = null", RENDERER)
@@ -104,9 +105,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.navigator.gpu", ENGINE)
         self.assertIn("Trusted HTTPS", ENGINE)
         self.assertIn("WebGPU is unavailable", ENGINE)
-        self.assertIn("await picoGame.ready;", PAGE)
-        self.assertIn("WebGPU ready", PAGE)
-        self.assertIn("no WebGL fallback", PAGE)
+        self.assertIn("await picoGame.ready;", APP)
+        self.assertIn("WebGPU ready", APP)
+        self.assertIn("no WebGL fallback", APP)
 
     def test_engine_contains_no_webgl_context_or_gl_commands(self):
         self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"](?:webgl2?|experimental-webgl)")
@@ -175,7 +176,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("data.inventory.slice(0, 36)", ENGINE)
 
     def test_creative_empty_hand_cannot_place_catalogue_fallback(self):
-        self.assertIn("const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;", ENGINE)
+        self.assertIn("const selected = inventory[selectedSlot];", ENGINE)
+        self.assertIn("const blockId = selected && selected.id > 0 && selected.count > 0 ? selected.id : 0;", ENGINE)
         self.assertNotIn("itemSlots[selectedSlot]", ENGINE)
 
     def test_touch_hold_actions_survive_until_last_pointer_release(self):
@@ -186,9 +188,10 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_extra_shader_effects_are_available_and_disableable(self):
         self.assertIn("function setEffects(", RENDERER)
         self.assertIn("solidMaterial.dithering = effects.terrainDither;", RENDERER)
-        self.assertIn("waterMaterial.color.setHex(effects.waterTint ? 0x1b6396 : 0x254c68);", RENDERER)
+        self.assertIn("waterMaterial.color.setHex(effects.waterTint ? 0x2d7eb8 : 0x32627e);", RENDERER)
         self.assertIn("waterMaterial.shininess", RENDERER)
-        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", RENDERER)
+        self.assertIn("scene.fog = fog;", RENDERER)
+        self.assertIn("fog.color.setRGB", RENDERER)
         self.assertIn("renderer._getFallback = null", RENDERER)
         for control in ["shaderTerrainDither", "shaderWaterTint"]:
             self.assertIn(f'id="{control}"', PAGE)
@@ -197,7 +200,7 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_webgpu_chunk_visibility_is_bounded_by_render_distance(self):
         self.assertIn("picocraftChunkKey", RENDERER)
         self.assertIn("mesh.visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;", RENDERER)
-        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", RENDERER)
+        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 16);", RENDERER)
         self.assertIn("if (!threeRendererActive || !threeRenderer) return false;", ENGINE)
 
     def test_pause_and_visibility_cancel_queued_touch_actions(self):
@@ -208,8 +211,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
 
     def test_torches_can_be_targeted_for_mining(self):
-        self.assertIn("if (id && !isWaterBlock(id))", ENGINE)
-        self.assertNotIn("id !== 12 && !isWaterBlock(id)", ENGINE)
+        self.assertIn("if (id && (includeWater || !isWaterBlock(id)))", ENGINE)
+        self.assertNotIn("id !== 12 &&", ENGINE)
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
@@ -217,7 +220,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('"max_world_y": 60', HOST)
 
     def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
-        self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
+        self.assertIn("MAX_OUTBOUND_MESSAGES = 16 if LOW_RESOURCE_PROFILE else 64", HOST)
+        self.assertIn("queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)", HOST)
         self.assertIn("send_queue.put_nowait(packet)", HOST)
         self.assertIn("def websocket_sender(", HOST)
         self.assertIn("sender.start()", HOST)
@@ -229,8 +233,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("dead.append(pid)", HOST)
 
     def test_newer_block_ids_can_be_shown_in_held_and_offhand_slots(self):
-        self.assertEqual(HOST.count('min(130, int(p.get("held", 0)))'), 2)
-        self.assertEqual(HOST.count('min(130, int(p.get("offhand", 0)))'), 2)
+        self.assertEqual(HOST.count('min(149, int(p.get("held", 0)))'), 2)
+        self.assertEqual(HOST.count('min(149, int(p.get("offhand", 0)))'), 2)
 
 
     def test_animation_loop_recovers_from_update_and_render_errors(self):
@@ -243,7 +247,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.requestAnimationFrame(frame)", body)
 
     def test_water_biome_height_limits_match_their_water_surfaces(self):
-        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11 });", ENGINE)
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
         self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
@@ -258,9 +262,9 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_camera_toggle_has_in_game_controls_and_non_reserved_shortcut(self):
         self.assertIn("function cycleCameraView()", ENGINE)
-        self.assertIn("key === 'c')) cycleCameraView()", ENGINE)
+        self.assertIn("key === 'f5' || key === 'c')) cycleCameraView()", ENGINE)
         self.assertIn('id="cameraButton"', PAGE)
-        self.assertIn('$("cameraButton").addEventListener("click"', PAGE)
+        self.assertIn('$("cameraButton").addEventListener("click"', APP)
 
     def test_f3_diagnostics_and_water_queue_stress_check_are_available(self):
         self.assertIn('id="pc-debug-overlay"', ENGINE)
@@ -268,7 +272,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Water queue prioritises nearby sources under load", ENGINE)
         self.assertIn("function reportEngineError(", ENGINE)
         self.assertIn('id="debugButton"', PAGE)
-        self.assertIn('$("debugButton").addEventListener("click"', PAGE)
+        self.assertIn('$("debugButton").addEventListener("click"', APP)
 
     def test_windows_host_requires_tls_for_secure_context_testing(self):
         self.assertIn("import ssl", HOST)
@@ -281,10 +285,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("LOW_RESOURCE_PROFILE", HOST)
         self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
 
-    def test_stability_build_packages_current_release_notes(self):
+    def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.7.0-README.txt", workflow)
-        self.assertIn("PicoCraft-4.7.0-webgpu-preview.zip", workflow)
+        self.assertIn("PicoCraft-4.21.0-rust-entity-worldgen-preview.zip", workflow)
+        for required_file in ["index.html", "app.js", "engine.js", "mod-runtime.js", "mod-worker.js", "qa-bot.js", "mods", "docs/modding-roadmap.md"]:
+            self.assertIn(required_file, workflow)
 
     def test_torches_and_lanterns_have_non_cube_models(self):
         self.assertIn("if (id === 12)", ENGINE)
@@ -312,16 +317,42 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("light.intensity = Math.max(0, Number(source.intensity) || 24) * flicker;", RENDERER)
 
     def test_night_ambient_is_lowered_so_local_torches_are_visible(self):
-        self.assertIn("const daylightFactor = Math.pow(daylight, 1.35);", RENDERER)
-        self.assertIn("skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;", RENDERER)
+        self.assertIn("const daylightFactor = smoothstep(0.015, 0.98, daylight);", RENDERER)
+        self.assertIn("skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;", RENDERER)
         self.assertIn("cam.y + sunHeight * 0.22 * sunOrbDistance", RENDERER)
         self.assertIn("sunOrb.visible = sunHeight > -0.035;", RENDERER)
 
 
     def test_player_style_updates_local_and_remote_avatar_palettes(self):
-        self.assertIn("playerSkin: getPlayerSkin()", PAGE)
+        self.assertIn("playerSkin", ENGINE)
         self.assertIn("options.playerSkin || 'classic'", ENGINE)
-        self.assertIn("const palettes = {", ENGINE)
+        self.assertIn("const palette = {", RENDERER)
+        self.assertIn("setPlayerActorLayer('local'", ENGINE)
+        self.assertIn("setPlayerActorLayer('remote'", ENGINE)
+
+    def test_blockbench_tools_are_loaded_as_real_cube_models(self):
+        model_data = json.loads((ROOT / "assets" / "models" / "blockbench-tools.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(model_data["models"]), {"sword", "pickaxe", "axe", "shovel"})
+        self.assertEqual(len(model_data["models"]["pickaxe"]), 6)
+        self.assertEqual(len(model_data["models"]["shovel"]), 8)
+        self.assertIn("buildBlockbenchTool(kind, id, group, materialOverride)", RENDERER)
+        self.assertIn("blockbench-tools.json", RENDERER)
+
+    def test_blockbench_player_rig_is_used_for_local_and_remote_players(self):
+        rig = json.loads((ROOT / "assets" / "models" / "player-rig.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rig["parts"]), 6)
+        self.assertIn("function setPlayerActorLayer(", RENDERER)
+        self.assertIn("setPlayerActorLayer('local'", ENGINE)
+        self.assertIn("setPlayerActorLayer('remote'", ENGINE)
+        self.assertIn("new THREE.TextureLoader().load", RENDERER)
+        self.assertIn("attachHeldItem(rig.rightArm", RENDERER)
+        self.assertIn("held:mainHeldId", ENGINE)
+
+    def test_model_assets_are_included_in_companion_and_preview_packages(self):
+        builder = (ROOT / "tools" / "build_companion.py").read_text(encoding="utf-8")
+        workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
+        self.assertIn('shutil.copytree(assets_source, OUT / "assets")', builder)
+        self.assertIn("assets/models", workflow)
 
     def test_lush_caves_scan_real_cave_floor_and_ceiling_cells(self):
         self.assertIn("const minCaveY = WORLD_MIN_Y + 10;", ENGINE)
@@ -330,17 +361,167 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("trackLocalLight(x, sampleY, z, 124)", ENGINE)
 
     def test_client_multiplayer_requires_secure_websocket(self):
-        self.assertIn('const protocol = "wss://";', PAGE)
-        self.assertIn('location.protocol !== "https:"', PAGE)
+        self.assertIn('const protocol = "wss://";', APP)
+        self.assertIn('location.protocol !== "chrome-extension:" && location.protocol !== "https:"', APP)
 
     def test_block_actions_use_short_input_delay_and_urgent_mesh_updates(self):
-        self.assertIn("const PLACE_DELAY = 0.025;", ENGINE)
+        self.assertIn("const PLACE_DELAY = 0;", ENGINE)
         self.assertIn("const PLACE_REPEAT_DELAY = 0.14;", ENGINE)
         self.assertIn("markChunkMeshDirty(chunk, true)", ENGINE)
 
     def test_current_minigame_roster_contains_the_preserved_core_modes(self):
         for game in ["parkour", "bedwars", "skyblock", "oneblock", "pvp", "spleef", "hide_seek"]:
             self.assertIn(f'data-minigame="{game}"', PAGE)
+
+    def test_leaf_alpha_cutouts_do_not_remove_opaque_neighbour_faces(self):
+        self.assertIn("function isLeafBlock(id)", ENGINE)
+        self.assertIn("isWaterBlock(id) || isLeafBlock(id)", ENGINE)
+        self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
+
+    def test_player_walk_animation_swings_limbs_side_to_side(self):
+        self.assertIn("setLimbRotation(rig.leftLeg,stride)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightLeg,-stride)", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftArm,armSwing)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightArm,-armSwing)", RENDERER)
+        self.assertIn("rig.leftLeg.rotation.z=0", RENDERER)
+        self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
+
+    def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
+        for block_id in [145,146,147,148,149]:
+            self.assertIn(str(block_id) + ": { name: 'Diamond", ENGINE)
+        for tool_id in [146,147,148,149]:
+            self.assertIn("output: { id: " + str(tool_id) + ", count: 1 }", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Pickaxe'", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Axe'", ENGINE)
+        self.assertIn("tier: 4, name: 'Diamond Shovel'", ENGINE)
+        self.assertIn("id === 145", ENGINE)
+        self.assertIn("id===147", RENDERER)
+
+    def test_items_can_be_dropped_and_recollected_in_both_modes(self):
+        self.assertIn("function dropSelectedItem(dropStack = false)", ENGINE)
+        self.assertIn("key === 'x' && !inventoryOpen", ENGINE)
+        self.assertIn("dropSelectedItem(!!event.shiftKey)", ENGINE)
+        self.assertIn('data-action="drop"', ENGINE)
+        self.assertIn("function addDroppedItems(id, amount)", ENGINE)
+        self.assertIn("1 <= item_id <= 149", HOST)
+
+    def test_held_inventory_items_use_item_specific_models(self):
+        self.assertIn("if(id===35||id===36||id===37)", RENDERER)
+        self.assertIn("new CORE.OctahedronGeometry", RENDERER)
+        self.assertIn("buildHeldItem(id,heldRoot,materialName,!!isBlock)", RENDERER)
+        self.assertIn("mainIsBlock", ENGINE)
+
+
+    def test_sticks_are_inventory_items_not_placeable_blocks(self):
+        stick = re.search(r"18: \{ name: 'Stick'[^\n]*\}", ENGINE)
+        self.assertIsNotNone(stick)
+        self.assertIn("!selectedDefinition.solid && !selectedDefinition.placeable", ENGINE)
+        self.assertIn("harvestBlockId === 18", ENGINE)
+        self.assertIn("function dropSelectedItem", ENGINE)
+
+    def test_cherry_petals_are_surface_decorations_above_grass(self):
+        self.assertNotIn("biome === 'cherry' && hash2(x,z,seed ^ 0x81d0)", ENGINE)
+        self.assertIn("plant=roll>0.975?143:129", ENGINE)
+        self.assertIn("const petalUV=blockUV(id),py=y+0.018", ENGINE)
+        self.assertIn("id !== 129", ENGINE)
+
+    def test_tree_generation_has_deterministic_species_and_shape_variants(self):
+        self.assertIn("const variant = Math.floor(hash2(x,z,seed ^ 0x5ca7)*3)", ENGINE)
+        self.assertIn("if(conifer)", ENGINE)
+        self.assertIn("else if(biome==='cherry')", ENGINE)
+        self.assertIn("else if(biome==='jungle')", ENGINE)
+        self.assertIn("else if(biome==='savanna')", ENGINE)
+
+    def test_local_avatar_walk_cycle_uses_smoothed_travel_distance(self):
+        self.assertIn("let localAvatarWalkPhase = 0", ENGINE)
+        self.assertIn("movedDistance * 2.8", ENGINE)
+        self.assertIn("localAvatarMovementBlend", ENGINE)
+        self.assertIn("* .085 * localAvatarMovementBlend", ENGINE)
+        self.assertNotIn("movedDistance * 10.5", ENGINE)
+        self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
+
+    def test_world_temperature_bands_control_biomes_and_exclude_cold_beaches(self):
+        self.assertIn("function temperatureAt(", ENGINE)
+        self.assertIn("function temperatureBandAt(", ENGINE)
+        self.assertIn("return temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';", ENGINE)
+        self.assertIn("temperatureBand === 'hot'", ENGINE)
+        self.assertIn("temperatureBand !== 'cold' && shorelineWaterLevelAt", ENGINE)
+
+    def test_beaches_are_real_shorelines_at_the_adjacent_water_level(self):
+        self.assertIn("function naturalWaterLevelAt(", ENGINE)
+        self.assertIn("function shorelineWaterLevelAt(", ENGINE)
+        self.assertIn("const shoreline = shorelineWaterLevelAt(x, z, raw);", ENGINE)
+        self.assertIn("return shoreline === null ? raw : shoreline;", ENGINE)
+        self.assertIn("const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;", ENGINE)
+        self.assertIn("const isShore = biome === 'beach';", ENGINE)
+        self.assertNotIn("const isShore = biome === 'beach' || top <= 10;", ENGINE)
+
+    def test_kelp_and_seagrass_use_dedicated_aquatic_models(self):
+        self.assertIn("if (id === 94)", ENGINE)
+        self.assertIn("if (id === 95)", ENGINE)
+        self.assertIn("const waterDepth = waterLevel - top;", ENGINE)
+        self.assertIn("const kelpHeight = Math.min(", ENGINE)
+        self.assertIn("Math.max(1, waterDepth - 1)", ENGINE)
+        self.assertIn("if (isWaterBlock(chunk.blocks[kelpIndex]))", ENGINE)
+        self.assertIn("const ribbonA = [", ENGINE)
+        self.assertIn("const fronds = [", ENGINE)
+
+    def test_rendered_chunks_seed_surface_water_into_the_nearby_simulation(self):
+        self.assertIn("waterSimulationSeeded: false", ENGINE)
+        self.assertIn("function seedRenderedChunkWater(", ENGINE)
+        self.assertIn("function seedNearbyRenderedChunkWater(", ENGINE)
+        self.assertIn("seedRenderedChunkWater(chunk);", ENGINE)
+        self.assertIn("seedNearbyRenderedChunkWater();", ENGINE)
+        self.assertIn("chunk.threeSynced && !chunk.waterSimulationSeeded", ENGINE)
+        self.assertIn("queueWaterCell(wx, y, wz);", ENGINE)
+
+    def test_remote_walk_speed_and_limb_angles_are_smoothed(self):
+        self.assertIn("entry.animSpeed", ENGINE)
+        self.assertIn("entry.walkBlend", ENGINE)
+        self.assertIn("Math.min(7,entry.animSpeed)*animDt*2.8", ENGINE)
+        self.assertIn("Math.exp(-animDt * 8)", ENGINE)
+        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
+
+
+
+    def test_oceans_are_supported_basins_with_deep_floors_and_island_lifts(self):
+        self.assertIn("function islandStrengthAt(", ENGINE)
+        self.assertIn("function oceanPotentialAt(", ENGINE)
+        self.assertIn("function oceanSupportAt(", ENGINE)
+        self.assertIn("return supportingNeighbors >= 3;", ENGINE)
+        self.assertIn("const oceanBed = -24 - Math.floor(", ENGINE)
+        self.assertIn("const islandLift = Math.round(islandStrength *", ENGINE)
+        self.assertIn("oceanSupportAt(x, z)", ENGINE)
+
+    def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
+        self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
+        self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
+        self.assertIn("riverStrength > 0.55", ENGINE)
+        self.assertIn("const riverBlend = smooth(", ENGINE)
+
+    def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
+        self.assertIn("return Math.max(14, landSurface);", ENGINE)
+        self.assertIn("for (let dz = -2; dz <= 2; dz++)", ENGINE)
+        self.assertIn("if (distanceSquared > 5) continue;", ENGINE)
+        self.assertIn("elevation > shorelineLevel + 5", ENGINE)
+
+
+    def test_terrain_fields_use_bounded_seed_local_caches(self):
+        self.assertIn("const TERRAIN_CACHE_LIMIT = 4096;", ENGINE)
+        self.assertIn("const rawHeightCache = new Map();", ENGINE)
+        self.assertIn("const waterLevelCache = new Map();", ENGINE)
+        self.assertIn("const shorelineCache = new Map();", ENGINE)
+        self.assertIn("const biomeCache = new Map();", ENGINE)
+        self.assertIn("function rememberTerrainValue(cache, key, value)", ENGINE)
+        self.assertIn("cache.delete(oldestKey);", ENGINE)
+        self.assertIn("function rawHeightAtUncached(", ENGINE)
+        self.assertIn("function naturalWaterLevelAtUncached(", ENGINE)
+        self.assertIn("function shorelineWaterLevelAtUncached(", ENGINE)
+        self.assertIn("function biomeAtUncached(", ENGINE)
+
+    def test_urgent_chunk_mesh_rebuilds_are_sliced_to_avoid_frame_spikes(self):
+        self.assertIn("Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)", ENGINE)
+        self.assertNotIn("? WORLD_HEIGHT\n        :", ENGINE)
 
 if __name__ == "__main__":
     unittest.main()

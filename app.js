@@ -283,6 +283,7 @@ function startGame(gameOptions = null) {
     return;
   }
 
+  if (window.PicoCraftQA) window.PicoCraftQA.detach();
   if (picoGame) {
     picoGame.stop();
     picoGame = null;
@@ -343,6 +344,10 @@ function startGame(gameOptions = null) {
         for (const modId of Object.keys(MOD_ENTRYPOINTS).sort()) {
           if (!alreadyLoaded.has(modId)) await window.PicoCraft.loadMod(MOD_ENTRYPOINTS[modId]);
         }
+        if (!worldRoomCode && window.PicoCraftModRuntime) {
+          const wasmModIds = await window.PicoCraftModRuntime.loadEnabled();
+          contentLoadout.enabledMods = Array.from(new Set(contentLoadout.enabledMods.concat(wasmModIds)));
+        }
       }
       picoGame = window.PicoCraft.create({
         canvas: $("gv"),
@@ -361,7 +366,7 @@ function startGame(gameOptions = null) {
         fogMode: savedGameSettings.fogMode || "balanced",
         brightnessMode: savedGameSettings.brightnessMode || "adaptive",
         colorProfile: savedGameSettings.colorProfile || "natural",
-        textureFilter: savedGameSettings.textureFilter || "enhanced",
+        textureFilter: "pixel",
         renderScale: savedGameSettings.renderScale || 100,
         waterWaves: savedGameSettings.shaderWaterWaves !== false,
         waterShimmer: savedGameSettings.shaderWaterShimmer !== false,
@@ -433,6 +438,9 @@ function startGame(gameOptions = null) {
       }
 
       applyEngineSkin();
+      if (!gameOptions && !worldRoomCode && window.PicoCraftQA) {
+        window.PicoCraftQA.attach(picoGame);
+      }
       if (gameOptions) {
         const gameAtLoad = picoGame;
         gameAtLoad.ready.then(() => {
@@ -1349,6 +1357,7 @@ $("exitButton").addEventListener("click", async () => {
   $("pauseOverlay").querySelector("#pauseSave").style.display = "";
   await saveCurrentWorld();
 
+  if (window.PicoCraftQA) window.PicoCraftQA.detach();
   if (picoGame) {
     picoGame.stop();
     picoGame = null;
@@ -1494,7 +1503,7 @@ function loadSettings() {
     $("fogMode").value = saved.fogMode || "balanced";
     $("brightnessMode").value = ["adaptive", "balanced", "darker"].includes(saved.brightnessMode) ? saved.brightnessMode : "adaptive";
     $("colorProfile").value = ["natural", "muted", "vibrant"].includes(saved.colorProfile) ? saved.colorProfile : "natural";
-    $("textureFilter").value = saved.textureFilter || "enhanced";
+    $("textureFilter").value = "pixel";
     $("renderScale").value = saved.renderScale || 100;
     $("fieldOfView").value = saved.fieldOfView || 70;
     $("lookSensitivity").value = saved.lookSensitivity || 4;
@@ -1574,7 +1583,7 @@ function applySettings() {
       fogMode: $("fogMode").value,
       brightnessMode: $("brightnessMode").value,
       colorProfile: $("colorProfile").value,
-      textureFilter: $("textureFilter").value,
+      textureFilter: "pixel",
       renderScale: Number($("renderScale").value),
       fieldOfView: Number($("fieldOfView").value),
       lookSensitivity: Number($("lookSensitivity").value),

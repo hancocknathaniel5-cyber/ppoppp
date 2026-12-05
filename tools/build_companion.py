@@ -40,6 +40,10 @@ def main():
             raise SystemExit(f"Missing required Three.js module: {source}")
         shutil.copy2(source, three_out / name)
 
+    assets_source = ROOT / "assets"
+    if assets_source.is_dir():
+        shutil.copytree(assets_source, OUT / "assets")
+
     mods_source = ROOT / "mods"
     if mods_source.is_dir():
         shutil.copytree(mods_source, OUT / "mods")

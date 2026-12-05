@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" shape-rendering="crispEdges">
+<rect width="64" height="64" fill="#ffffff"/>
+<!-- Head front: UV rectangle 0,14 to 11,24 -->
+<rect x="2" y="19" width="2" height="2" fill="#263c59"/>
+<rect x="7" y="19" width="2" height="2" fill="#263c59"/>
+<rect x="4" y="22" width="3" height="1" fill="#8d5544"/>
+<!-- Small shirt badge / tie on the front torso UV island -->
+<rect x="7" y="36" width="1" height="2" fill="#c59b4c"/>
+<rect x="6" y="38" width="3" height="5" fill="#c59b4c"/>
+<rect x="7" y="43" width="1" height="2" fill="#c59b4c"/>
+<!-- Sleeve cuff accents -->
+<rect x="10" y="49" width="5" height="1" fill="#d2b06a"/>
+<rect x="15" y="49" width="5" height="1" fill="#d2b06a"/>
+<!-- Trouser seam accents -->
+<rect x="11" y="31" width="1" height="6" fill="#a5a9ae"/>
+<rect x="31" y="37" width="1" height="6" fill="#a5a9ae"/>
+</svg>
