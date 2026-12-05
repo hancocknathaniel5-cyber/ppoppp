@@ -11,6 +11,7 @@ HOST = (ROOT / "win.py").read_text(encoding="utf-8")
 RENDERER = (ROOT / "renderer-webgpu.js").read_text(encoding="utf-8")
 WEBGPU_BUNDLE = (ROOT / "three" / "three.webgpu.js").read_text(encoding="utf-8")
 TSL_BUNDLE = (ROOT / "three" / "three.tsl.js").read_text(encoding="utf-8")
+FOREST_MOD = (ROOT / "mods" / "forest-life.js").read_text(encoding="utf-8")
 
 
 class EngineRegressionChecks(unittest.TestCase):
@@ -92,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.24.1-living-world-journey", ENGINE)
+        self.assertIn("4.25.0-biome-controls-qol", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.24.1-living-world-journey', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.0-biome-controls-qol', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -156,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.24.1-living-world-journey-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.25.0-biome-controls-qol-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -627,6 +628,42 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_urgent_chunk_mesh_rebuilds_are_sliced_to_avoid_frame_spikes(self):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
         self.assertNotIn("? WORLD_HEIGHT\n        :", ENGINE)
+
+
+    def test_savanna_trees_use_distinct_acacia_leaf_blocks(self):
+        self.assertIn("150: { name: 'Acacia Leaves'", ENGINE)
+        self.assertIn("[5,33,66,128,130,150].includes(id)", ENGINE)
+        self.assertIn("150: ['#4b642b','#687d35','#899746','#b6bd63']", ENGINE)
+        self.assertIn("biome === 'savanna' ? 150", ENGINE)
+        self.assertIn("id === 150", ENGINE)
+
+    def test_underground_caves_report_their_own_biome(self):
+        self.assertIn("function biomeAtPlayer(x, y, z)", ENGINE)
+        self.assertIn("lush_caves: 'Lush Caves'", ENGINE)
+        self.assertIn("dripstone_caves: 'Dripstone Caves'", ENGINE)
+        self.assertIn("biomeLabel(biomeAtPlayer(player.x, player.y, player.z))", ENGINE)
+        self.assertIn("isCaveVoxel(bx, feetY, bz, surfaceTop)", ENGINE)
+
+    def test_natural_caves_keep_a_thicker_surface_roof(self):
+        self.assertIn("y > surfaceTop - 8", ENGINE)
+        self.assertIn("y >= top - 16 && isCaveEntrance(x, y, z, top)", ENGINE)
+
+    def test_surface_lava_springs_are_limited_to_rocky_biomes(self):
+        self.assertIn("const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';", ENGINE)
+        self.assertIn("surfaceLava && volcanicSurfaceBiome", ENGINE)
+
+    def test_sprint_can_be_toggled_or_held_and_persists_as_a_setting(self):
+        self.assertIn("let sprintMode = ['hold', 'toggle'].includes(options.sprintMode) ? options.sprintMode : 'toggle';", ENGINE)
+        self.assertIn("function isSprinting()", ENGINE)
+        self.assertIn("if (sprintMode === 'toggle') sprintToggled = !sprintToggled;", ENGINE)
+        self.assertIn("const sprinting = isSprinting() && !sneaking;", ENGINE)
+        self.assertIn('id="sprintMode"', PAGE)
+        self.assertIn('sprintMode: $("sprintMode").value', APP)
+        self.assertIn('sprintMode: ["hold", "toggle"].includes(savedGameSettings.sprintMode)', APP)
+
+    def test_default_loadout_keeps_optional_cave_flora_off(self):
+        self.assertIn('const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","stoneworks"];', APP)
+        self.assertIn('biomes:["lush_caves"], chance:0.035, type:"cave"', FOREST_MOD)
 
 if __name__ == "__main__":
     unittest.main()

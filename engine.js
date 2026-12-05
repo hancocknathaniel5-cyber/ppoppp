@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.24.1-living-world-journey', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.0-biome-controls-qol', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.24.1-living-world-journey';
+  const VERSION = '4.25.0-biome-controls-qol';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -171,7 +171,8 @@
     146: { name: 'Diamond Pickaxe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
     147: { name: 'Diamond Sword', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
     148: { name: 'Diamond Axe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
-    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' }
+    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    150: { name: 'Acacia Leaves', solid: true, color: [0.40, 0.53, 0.25] }
   };
 
   const registeredMods = new Map();
@@ -679,7 +680,7 @@
         for (let x = 2; x < 16; x += 4) rect(ox + x, oy, 1, 16, '#55391f');
         rect(ox + 1, oy + 2, 1, 5, '#a67849');
         rect(ox + 10, oy + 9, 1, 5, '#a67849');
-      } else if ([5,33,66,128,130].includes(id)) {
+      } else if ([5,33,66,128,130,150].includes(id)) {
         // Leaf blocks use individual pixel clusters with transparent gaps,
         // layered highlights and darker edges instead of a few flat blobs.
         ctx.clearRect(ox, oy, tile, tile);
@@ -688,7 +689,8 @@
           33:  ['#173e32','#285c43','#477d52','#83a96a'],
           66:  ['#496d35','#709848','#9dbd60','#c7dc83'],
           128: ['#843e5c','#b7577b','#df8baa','#f5c2d4'],
-          130: ['#793b20','#a95025','#d77b32','#f2b34e']
+          130: ['#793b20','#a95025','#d77b32','#f2b34e'],
+          150: ['#4b642b','#687d35','#899746','#b6bd63']
         };
         const palette = leafPalettes[id] || leafPalettes[5];
         const clusters = [[1,1],[7,1],[13,1],[4,7],[10,7],[1,13],[7,13],[13,13]];
@@ -1418,6 +1420,33 @@
     const deviceHasTouch = () => ('ontouchstart' in global) || Number(navigator.maxTouchPoints || 0) > 0;
     let inputMode = ['auto', 'pc', 'touchscreen'].includes(options.inputMode) ? options.inputMode : 'auto';
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
+    let sprintMode = ['hold', 'toggle'].includes(options.sprintMode) ? options.sprintMode : 'toggle';
+    let sprintToggled = false;
+
+    function isSprinting() {
+      return sprintMode === 'toggle' ? sprintToggled : keys.has('q');
+    }
+
+    function updateSprintButton() {
+      if (!touchControls) return;
+      const button = touchControls.querySelector('[data-action="sprint"]');
+      if (!button) return;
+      const active = isSprinting();
+      button.textContent = sprintMode === 'toggle' ? (active ? 'Sprint ON' : 'Sprint') : 'Run';
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('pc-sprinting', active);
+    }
+
+    function pressSprint() {
+      if (sprintMode === 'toggle') sprintToggled = !sprintToggled;
+      else keys.add('q');
+      updateSprintButton();
+    }
+
+    function releaseSprint() {
+      if (sprintMode === 'hold') keys.delete('q');
+      updateSprintButton();
+    }
     let worldDirty = false;
     let saveTimer = 0;
     const remotePlayers = new Map();
@@ -2083,6 +2112,20 @@
       return moisture > 0.53 ? 'lush_caves' : 'dripstone_caves';
     }
 
+    // The HUD previously displayed the surface biome even inside a cave.
+    function biomeAtPlayer(x, y, z) {
+      const bx = Math.floor(x), bz = Math.floor(z);
+      const surfaceTop = heightAt(bx, bz);
+      const feetY = Math.floor(y + 0.08);
+      if (feetY < surfaceTop - 7 &&
+          getLoadedBlock(bx, feetY, bz) === 0 &&
+          getLoadedBlock(bx, feetY + 1, bz) === 0 &&
+          isCaveVoxel(bx, feetY, bz, surfaceTop)) {
+        return caveBiomeAt(bx, bz);
+      }
+      return biomeAt(bx, bz, surfaceTop);
+    }
+
     function isWaterBiome(biome) {
       return biome === 'ocean' || biome === 'river' || biome === 'lake' || biome === 'mangrove_swamp';
     }
@@ -2094,7 +2137,8 @@
         savanna: 'Savanna', badlands: 'Badlands', ocean: 'Deep Ocean', river: 'River',
         lake: 'Lake', beach: 'Beach', cherry: 'Cherry Grove', autumn: 'Autumn Forest',
         meadow: 'Meadow', flower_forest: 'Flower Forest', dark_forest: 'Dark Forest',
-        old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp'
+        old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp',
+        lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves'
       })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
@@ -2124,7 +2168,7 @@
     }
 
     function isCaveVoxel(x, y, z, surfaceTop) {
-      if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 3) return false;
+      if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 8) return false;
 
       // Two world-space fields replace the old three-field carve test. The very
       // broad field opens mega chambers; the higher-frequency field connects
@@ -2379,8 +2423,8 @@
           // Rare exposed lava springs carve a small, mostly level basin into
           // dry terrain. The surrounding columns use the same world-grid seed.
           const surfaceLava = findNaturalPool(x, z, 64, 0x5b82, 0.035, 2.4, 3.8);
-          if (surfaceLava && top > 12 && !inWaterway &&
-              biome !== 'snowy' && biome !== 'taiga' && biome !== 'swamp' &&
+          const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';
+          if (surfaceLava && volcanicSurfaceBiome && top > 12 && !inWaterway &&
               !isWaterBiome(biome) && top >= surfaceLava.y && top - surfaceLava.y <= 3) {
             for (let clearY = surfaceLava.y; clearY <= top; clearY++) {
               chunk.blocks[chunkIndex(lx, clearY, lz)] = 0;
@@ -2416,7 +2460,7 @@
           const conifer = biome === 'snowy' || biome === 'taiga' ||
             biome === 'old_growth_taiga' || biome === 'grove';
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
+          const leafId = biome === 'savanna' ? 150 : biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
             conifer ? 33 : biome === 'birch' ? 66 : 5;
           const h = hash2(x,z,seed ^ 0x23a1);
           const trunkHeight = biome === 'jungle' ? 8+Math.floor(h*4) :
@@ -3048,7 +3092,7 @@
       }
     }
 
-    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130; }
+    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130 || id === 150; }
 
     function isOpaque(id) {
       if (!id || isWaterBlock(id) || isLeafBlock(id)) return false;
@@ -5500,7 +5544,7 @@
         .pc-creative-screen{display:none;flex-direction:column;gap:7px;min-height:300px;}.pc-creative-toolbar input{width:100%;box-sizing:border-box;padding:8px;border:2px solid #666;border-top-color:#eee;border-left-color:#eee;background:#eee;color:#222;font-size:12px;}.pc-creative-categories{display:flex;flex-wrap:wrap;gap:4px;}.pc-creative-hint{font-size:10px;color:#424242;}.pc-creative-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;max-height:410px;overflow:auto;padding:2px;}.pc-creative-item{min-width:0;min-height:58px;border:2px solid #4d4d4d;border-top-color:#eee;border-left-color:#eee;background:#858585;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:grab;color:white;font-size:8px;text-align:center;padding:2px;}.pc-creative-item span:last-child{max-width:100%;overflow-wrap:anywhere;line-height:1.05;}.pc-creative-item:active{cursor:grabbing;}.pc-slot.drag-over,.pc-craft-slot.drag-over,.pc-equipment-slot.drag-over,.pc-furnace-slot.drag-over{outline:2px solid #f5d75f;filter:brightness(1.2);}
         .pc-furnace-panel{display:flex;flex-direction:column;gap:12px;padding:14px;background:#aaa;border:2px solid #777;border-top-color:#eee;border-left-color:#eee;min-height:210px;}.pc-inventory.pc-furnace-mode .pc-inventory-screen{grid-template-columns:minmax(0,1fr);}.pc-inventory.pc-furnace-mode .pc-player-panel,.pc-inventory.pc-furnace-mode #pc-recipes{display:none;}.pc-furnace-title{font-weight:bold;font-size:13px;letter-spacing:1px;color:#222;}.pc-furnace-work{display:flex;align-items:center;justify-content:center;gap:22px;}.pc-furnace-input-wrap,.pc-furnace-output-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9px;font-weight:bold;color:#333;}.pc-furnace-slot{width:50px;height:50px;background:#777;border:2px solid #555;border-top-color:#eee;border-left-color:#eee;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;}.pc-furnace-slot .pc-item-icon{width:36px;height:36px;}.pc-furnace-meter{display:flex;align-items:center;gap:8px;}.pc-furnace-burn{width:12px;height:42px;border:1px solid #555;background:#555;display:flex;align-items:flex-end;}.pc-furnace-burn-fill{width:100%;height:0;background:#ef892e;}.pc-furnace-arrow{width:55px;height:13px;border:1px solid #555;background:#777;position:relative;overflow:hidden;}.pc-furnace-cook-fill{height:100%;width:0;background:#d9d5a3;}.pc-furnace-note{font-size:10px;color:#333;margin:0;text-align:center;}
         .pc-breakbar{position:absolute;left:50%;top:calc(50% + 23px);transform:translateX(-50%);width:100px;height:6px;background:#1119;border:1px solid #fff8;border-radius:9px;overflow:hidden;opacity:0;}.pc-breakbar.active{opacity:1;}#pc-breakbar-fill{width:0;height:100%;background:#e7eadc;transition:width .04s linear;}
-        .pc-touch-controls{position:absolute;inset:0;pointer-events:none;touch-action:none;}.pc-joystick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#0b171b88;border:2px solid #ffffff8a;box-shadow:inset 0 0 0 8px #ffffff0c,0 6px 20px #0005;pointer-events:auto;touch-action:none;}.pc-joystick-knob{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#ffffffd8,#bcd4d2aa);border:1px solid #fff;box-shadow:0 2px 8px #0005;}.pc-touch-actions{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(17px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(48px,58px));gap:6px;pointer-events:auto;}.pc-touch-actions button{min-width:48px;height:46px;padding:0 4px;border:1px solid #ffffffa6;border-radius:13px;background:linear-gradient(145deg,#243d3beF,#101b20ee);box-shadow:0 4px 12px #0005,inset 0 1px #ffffff2a;color:white;font-weight:800;font-size:10px;letter-spacing:.2px;touch-action:none;user-select:none;-webkit-user-select:none;}.pc-touch-actions button:active{transform:scale(.94);background:#4f7b69;}.pc-touch-actions button[data-action=break]{background:linear-gradient(145deg,#9a493d,#542821);}.pc-touch-actions button[data-action=jump]{background:linear-gradient(145deg,#3b805c,#204834);}.pc-touch-actions button[data-action=sprint]{background:linear-gradient(145deg,#4c7395,#27435d);}
+        .pc-touch-controls{position:absolute;inset:0;pointer-events:none;touch-action:none;}.pc-joystick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#0b171b88;border:2px solid #ffffff8a;box-shadow:inset 0 0 0 8px #ffffff0c,0 6px 20px #0005;pointer-events:auto;touch-action:none;}.pc-joystick-knob{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#ffffffd8,#bcd4d2aa);border:1px solid #fff;box-shadow:0 2px 8px #0005;}.pc-touch-actions{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(17px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(48px,58px));gap:6px;pointer-events:auto;}.pc-touch-actions button{min-width:48px;height:46px;padding:0 4px;border:1px solid #ffffffa6;border-radius:13px;background:linear-gradient(145deg,#243d3beF,#101b20ee);box-shadow:0 4px 12px #0005,inset 0 1px #ffffff2a;color:white;font-weight:800;font-size:10px;letter-spacing:.2px;touch-action:none;user-select:none;-webkit-user-select:none;}.pc-touch-actions button:active{transform:scale(.94);background:#4f7b69;}.pc-touch-actions button[data-action=break]{background:linear-gradient(145deg,#9a493d,#542821);}.pc-touch-actions button[data-action=jump]{background:linear-gradient(145deg,#3b805c,#204834);}.pc-touch-actions button[data-action=sprint]{background:linear-gradient(145deg,#4c7395,#27435d);}.pc-touch-actions button.pc-sprinting{background:linear-gradient(145deg,#5b974d,#2d5a35);border-color:#d6f5ad;box-shadow:0 0 0 2px #8fca5c44,0 4px 12px #0005,inset 0 1px #ffffff45;}
         @media(max-width:650px){.pc-status{top:max(7px,env(safe-area-inset-top));left:7px;font-size:10px;gap:7px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
       `;
       parent.appendChild(styleElement);
@@ -5615,7 +5659,7 @@
             }
           }
           if (action === 'jump') keys.add(' ');
-          if (action === 'sprint') keys.add('q');
+          if (action === 'sprint' && (activeActionCounts.get(action) || 1) === 1) pressSprint();
           if (action === 'sneak') keys.add('shift');
           if (action === 'break') { ensureAudio(); beginBreaking(); }
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
@@ -5635,7 +5679,7 @@
           }
           if (event.cancelable) event.preventDefault();
           if (action === 'jump') keys.delete(' ');
-          if (action === 'sprint') keys.delete('q');
+          if (action === 'sprint') releaseSprint();
           if (action === 'sneak') keys.delete('shift');
           if (action === 'break') stopBreaking();
           if (action === 'place') placeHeld = false;
@@ -5647,6 +5691,7 @@
       });
       setupJoystick();
       applyInputMode(inputMode);
+      updateSprintButton();
       updateUI();
     }
 
@@ -5724,7 +5769,7 @@
           const minutes = Math.floor((clockHours - hours) * 60);
           timeEl.textContent = (Math.sin(worldTime * Math.PI * 2) > 0 ? '☀ ' : '☾ ') + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
         }
-        if (biomeElement) biomeElement.textContent = biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z)));
+        if (biomeElement) biomeElement.textContent = biomeLabel(biomeAtPlayer(player.x, player.y, player.z));
       }
       const offhandEl = uiRoot.querySelector('#pc-offhand-slot');
       if (offhandEl) { offhandEl.innerHTML = offhandSlot.id ? itemIconMarkup(offhandSlot.id) + '<small style="position:absolute;right:2px;bottom:0">' + offhandSlot.count + '</small>' : '<span>OFFHAND</span><small>CLICK / G</small>'; offhandEl.title = offhandSlot.id && BLOCKS[offhandSlot.id] ? 'Offhand: ' + BLOCKS[offhandSlot.id].name + ' ×' + offhandSlot.count + ' · press G to swap' : 'Offhand empty · press G to swap'; }
@@ -6678,7 +6723,7 @@
       localAvatarLastPosition = currentPosition;
       const movingTarget = movedDistance > 0.0015 ? 1 : 0;
       localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
-      const sprintTarget = keys.has('q') && localAvatarMovementBlend > 0.04 ? 1 : 0;
+      const sprintTarget = isSprinting() && !keys.has('shift') && localAvatarMovementBlend > 0.04 ? 1 : 0;
       localAvatarSprintBlend += (sprintTarget - localAvatarSprintBlend) * (1 - Math.exp(-animDt * 9));
       const crouchTarget = keys.has('shift') && !(fly && mode === 'creative') ? 1 : 0;
       localAvatarCrouchBlend += (crouchTarget - localAvatarCrouchBlend) * (1 - Math.exp(-animDt * 12));
@@ -6909,7 +6954,8 @@
       const magnitude = Math.hypot(forward, side);
       if (magnitude > 1) { forward /= magnitude; side /= magnitude; }
       const sneaking = keys.has('shift') && !(fly && mode === 'creative');
-      const speed = moveSpeed * (keys.has('q') ? 1.45 : 1) * (sneaking ? 0.48 : 1) * (inWater && !(fly && mode === 'creative') ? 0.62 : 1);
+      const sprinting = isSprinting() && !sneaking;
+      const speed = moveSpeed * (sprinting ? 1.45 : 1) * (sneaking ? 0.48 : 1) * (inWater && !(fly && mode === 'creative') ? 0.62 : 1);
       const dx = (Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
       const dz = (-Math.cos(yaw) * forward + Math.sin(yaw) * side) * speed * dt;
 
@@ -7393,7 +7439,12 @@
       if (key === 'f5' && event.cancelable) event.preventDefault();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if (key === ' ' || key === 'w' || key === 'a' || key === 's' || key === 'd') ensureAudio();
-      keys.add(key);
+      if (key === 'q') {
+        if (sprintMode === 'toggle') { if (!event.repeat) pressSprint(); }
+        else keys.add('q');
+      } else {
+        keys.add(key);
+      }
       if (/^[1-9]$/.test(key)) selectSlot(Number(key) - 1);
       if (!event.repeat && key === 'h' && !inventoryOpen) {
         const hidden = uiRoot && uiRoot.classList.toggle('pc-hud-hidden');
@@ -7412,7 +7463,11 @@
       if (key === 'escape' && inventoryOpen) toggleInventory(false);
     }
 
-    function onKeyUp(event) { keys.delete(event.key.toLowerCase()); }
+    function onKeyUp(event) {
+      const key = event.key.toLowerCase();
+      if (key === 'q') { if (sprintMode === 'hold') releaseSprint(); return; }
+      keys.delete(key);
+    }
 
     function onMouseMove(event) {
       if (!pointerLocked || paused || inventoryOpen) return;
@@ -7571,10 +7626,11 @@
       listen(canvas, 'touchcancel', onTouchLookEnd, { passive: true });
       listen(global, 'pointerup', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
       listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
-      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
+      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); sprintToggled = false; updateSprintButton(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
       listen(document, 'visibilitychange', () => {
         if (document.hidden) {
           activeActionPointers.clear(); activeActionCounts.clear(); keys.clear();
+          sprintToggled = false; updateSprintButton();
           stopBreaking(); placeHeld = false; placeQueued = false;
           placeRequestHit = null; placeDelayRemaining = 0;
         }
@@ -7884,7 +7940,7 @@
         health,
         hunger,
         fly,
-        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
+        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAtPlayer(player.x, player.y, player.z)),
         player: { x: player.x, y: player.y, z: player.z, yaw, pitch },
         selectedSlot,
         offhand: { ...offhandSlot },
@@ -7961,9 +8017,10 @@
         fps, health, hunger, mode,
         renderingBackend,
         renderer: 'Three.js r187 WebGPU', worldTime,
-        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
+        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAtPlayer(player.x, player.y, player.z)),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
+        sprintMode, sprinting: isSprinting(),
         shaderEffects: { ...shaderEffectsState },
         shaderMods: shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' },
         loadedChunks: chunks.size,
@@ -8006,6 +8063,12 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
+        if (['hold', 'toggle'].includes(nextSettings.sprintMode) && nextSettings.sprintMode !== sprintMode) {
+          sprintMode = nextSettings.sprintMode;
+          sprintToggled = false;
+          keys.delete('q');
+          updateSprintButton();
+        }
         const shaderUpdate = {};
         for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
           if (typeof nextSettings[key] === 'boolean') shaderUpdate[key] = nextSettings[key];

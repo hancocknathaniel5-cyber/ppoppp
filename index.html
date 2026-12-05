@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft Companion – 4.16</title>
+<title>PicoCraft Companion – 4.25.0</title>
 
 <style>
 :root {
@@ -2085,6 +2085,17 @@ body[data-theme="sunset"] {
         </select>
       </div>
 
+      <div class="setting">
+        <div>
+          <strong>Sprint behavior</strong>
+          <small>Toggle sprint with one press, or keep the key/button held to sprint.</small>
+        </div>
+        <select id="sprintMode">
+          <option value="toggle" selected>Toggle sprint</option>
+          <option value="hold">Hold to sprint</option>
+        </select>
+      </div>
+
       <div class="setting" id="graphicsApiSetting">
         <div>
           <strong>Graphics renderer</strong>
@@ -2283,8 +2294,8 @@ body[data-theme="sunset"] {
 
     <div class="section-card controls-help" style="margin-top:18px">
       <h3>Controls</h3>
-      <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> · Shift sneak · F flight in Creative · F5 camera · E inventory · X drop item · Shift+X drop stack · 1–9 hotbar.</p>
-      <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Run, Mine, Place, Sneak and Bag buttons. Multitouch is supported.</p>
+      <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> (toggle or hold, set above) · Shift sneak · F flight in Creative · F5 camera · E inventory · X drop item · Shift+X drop stack · 1–9 hotbar.</p>
+      <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Sprint, Mine, Place, Sneak and Bag buttons. Sprint follows the Toggle/Hold setting above. Multitouch is supported.</p>
       <p><b>Auto detect:</b> Shows touchscreen controls when the device reports touch support. You can change modes while the game is paused.</p>
       <p class="muted">PicoCraft uses Three.js r187 with the strict WebGPU backend and native NodeMaterials; no alternate graphics backend is started. Graphics run on each player's device, not on the Pico host. Render distance is measured in 16×16 chunks and defaults to sixteen chunks. Higher settings can lower FPS and increase browser memory use, especially on phones.</p>
     </div>
@@ -2372,7 +2383,7 @@ body[data-theme="sunset"] {
 <div id="appToast"></div>
 
 <!-- The gameplay engine coordinates world simulation and dynamically loads the Three.js WebGPU renderer. -->
-<script src="engine.js?v=4.24.1-living-world-journey-20261205"></script>
+<script src="engine.js?v=4.25.0-biome-controls-qol-20261205"></script>
 <script src="mod-runtime.js"></script>
 <script src="qa-bot.js"></script>
 <script src="app.js"></script>

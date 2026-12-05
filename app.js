@@ -145,7 +145,7 @@ function saveContentLoadout() {
 function initContentLoadout() {
   let saved={};
   try { saved=JSON.parse(localStorage.getItem(CONTENT_LOADOUT_KEY)||"{}"); } catch (_) {}
-  const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","forest-life","stoneworks"];
+  const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","stoneworks"];
   $("homeModWildGarden").checked=enabled.includes("wild-garden");
   $("homeModForestLife").checked=enabled.includes("forest-life");
   $("homeModStoneworks").checked=enabled.includes("stoneworks");
@@ -375,6 +375,7 @@ function startGame(gameOptions = null) {
         terrainDither: savedGameSettings.shaderTerrainDither === true,
         waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
+        sprintMode: ["hold", "toggle"].includes(savedGameSettings.sprintMode) ? savedGameSettings.sprintMode : "toggle",
         playerCombat: true,
         onPlayerAttack: attack => {
           if (worldRoomCode && worldRoomStarted) {
@@ -1492,6 +1493,7 @@ function loadSettings() {
 
     $("themeSelect").value = saved.theme || "forest";
     $("inputMode").value = ["auto", "pc", "touchscreen"].includes(saved.inputMode) ? saved.inputMode : "auto";
+    $("sprintMode").value = ["hold", "toggle"].includes(saved.sprintMode) ? saved.sprintMode : "toggle";
     $("showPerformance").checked =
       saved.showPerformance !== false;
 
@@ -1524,6 +1526,7 @@ function saveSettings() {
   const settings = {
     theme: $("themeSelect").value,
     inputMode: $("inputMode").value,
+    sprintMode: $("sprintMode").value,
     showPerformance: $("showPerformance").checked,
     reducedMotion: $("reducedMotion").checked,
     hudScale: Number($("hudScale").value),
@@ -1587,6 +1590,7 @@ function applySettings() {
       renderScale: Number($("renderScale").value),
       fieldOfView: Number($("fieldOfView").value),
       lookSensitivity: Number($("lookSensitivity").value),
+      sprintMode: $("sprintMode").value,
       waterWaves: $("shaderWaterWaves").checked,
       waterShimmer: $("shaderWaterShimmer").checked,
       colorGrading: $("shaderColorGrading").checked,
@@ -1600,6 +1604,7 @@ function applySettings() {
 [
   "themeSelect",
   "inputMode",
+  "sprintMode",
   "showPerformance",
   "reducedMotion",
   "hudScale",
@@ -1627,6 +1632,7 @@ function applySettings() {
 $("resetSettings").addEventListener("click", () => {
   $("themeSelect").value = "forest";
   $("inputMode").value = "auto";
+  $("sprintMode").value = "toggle";
   $("showPerformance").checked = true;
   $("reducedMotion").checked = false;
   $("hudScale").value = 100;
