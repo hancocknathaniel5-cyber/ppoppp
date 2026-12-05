@@ -134,7 +134,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.22.0-chunk-streaming-islands-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.22.1-gradual-water-shores-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
