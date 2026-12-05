@@ -1742,6 +1742,15 @@ body[data-theme="sunset"] {
       <p class="home-content-status" id="homeContentStatus">3 mods enabled · Classic textures</p>
     </div>
   </div>
+  <div id="homeWasmManager" class="home-mod-panel" style="margin-top:16px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--panel)">
+    <div class="home-content-subhead"><strong>RUST / WEBASSEMBLY MODS</strong><small>Experimental ABI v1</small></div>
+    <p class="muted" style="font-size:12px;line-height:1.55">Install a Rust mod by selecting its JSON manifest and compiled .wasm file. Modules are checked in an isolated worker before registration. Only install mods from people you trust.</p>
+    <div class="field"><label for="rustModManifestFile">MOD MANIFEST (.JSON)</label><input id="rustModManifestFile" type="file" accept=".json,application/json"></div>
+    <div class="field"><label for="rustModWasmFile">COMPILED RUST MODULE (.WASM)</label><input id="rustModWasmFile" type="file" accept=".wasm,application/wasm"></div>
+    <button id="rustModInstall" type="button" class="panel-button">Install Rust mod</button>
+    <p id="rustModStatus" class="muted" style="font-size:12px;margin:12px 0">Rust/Wasm runtime is ready to check installed mods.</p>
+    <div id="rustModList" style="display:grid;gap:8px"></div>
+  </div>
 </section>
 <section class="home-v2-features"><article><span>◈</span><div><b>One world, endless builds</b><small>Mine, place, craft and shape the landscape.</small></div></article><article><span>✦</span><div><b>Explore further</b><small>Discover forests, mountains, caves and more.</small></div></article><article><span>⌘</span><div><b>Bring your friends</b><small>Connect to a shared world or minigame.</small></div></article></section><footer>PICOCRAFT · BUILT FOR EXPLORATION</footer></div></section>
 
@@ -2364,6 +2373,7 @@ body[data-theme="sunset"] {
 
 <!-- The gameplay engine coordinates world simulation and dynamically loads the Three.js WebGPU renderer. -->
 <script src="engine.js"></script>
+<script src="mod-runtime.js"></script>
 <script src="qa-bot.js"></script>
 <script src="app.js"></script>
 </body>

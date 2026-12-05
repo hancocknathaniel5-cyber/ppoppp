@@ -32,11 +32,19 @@ jobs:
         run: |
           node --check app.js
           node --check qa-bot.js
+          node --check mod-runtime.js
+          node --check mod-worker.js
           node --check engine.js
           node --check renderer-webgpu.js
           node --check three/three.webgpu.js
           node --check three/three.tsl.js
           node --check three/three.core.js
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build Rust mod template
+        run: cargo build --manifest-path mods/rust-template/Cargo.toml --target wasm32-unknown-unknown --release
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

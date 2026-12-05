@@ -1,7 +1,7 @@
 /* PicoCraft QA Bot — lightweight in-game test dummy and manual inspection controls. */
 (function (global) {
   'use strict';
-  const SUITE_VERSION = 'qa-1';
+  const SUITE_VERSION = 'qa-2-mod-support';
   const HISTORY_KEY = 'picocraft_qa_history_v1';
   let game = null, panel = null, active = false, manual = false, timer = 0;
   let actor = { x: 0, y: 0, z: 0, yaw: 0, walk: 0, animationTime: 0 };
@@ -122,6 +122,14 @@
       else check('Engine diagnostics returned a result list',false,'Unexpected diagnostics response');
       const before=JSON.stringify(game.getState().inventory||[]);
       check('Inventory snapshot can be read',Array.isArray(state.inventory));
+      check('Mod event hooks are exposed',!!game.events && typeof game.events.on==='function');
+      check('Mod registry can be inspected',!!global.PicoCraft && typeof global.PicoCraft.getMods==='function');
+      const modRuntime=global.PicoCraftModRuntime;
+      check('Rust/Wasm mod runtime is available',!!modRuntime && typeof modRuntime.loadEnabled==='function');
+      if(modRuntime){
+        const modStatus=modRuntime.getStatus();
+        check('Mod runtime diagnostics are readable',!!modStatus && modStatus.abiVersion===1 && Array.isArray(modStatus.installedIds));
+      }
       check('Renderer reports a finite loaded-chunk count',
         Number.isFinite(Number(game.getStats && game.getStats().loadedChunks)));
       // Exercise the block write/read path at a temporary cell and restore it

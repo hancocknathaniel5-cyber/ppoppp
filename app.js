@@ -344,6 +344,10 @@ function startGame(gameOptions = null) {
         for (const modId of Object.keys(MOD_ENTRYPOINTS).sort()) {
           if (!alreadyLoaded.has(modId)) await window.PicoCraft.loadMod(MOD_ENTRYPOINTS[modId]);
         }
+        if (!worldRoomCode && window.PicoCraftModRuntime) {
+          const wasmModIds = await window.PicoCraftModRuntime.loadEnabled();
+          contentLoadout.enabledMods = Array.from(new Set(contentLoadout.enabledMods.concat(wasmModIds)));
+        }
       }
       picoGame = window.PicoCraft.create({
         canvas: $("gv"),

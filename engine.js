@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.18.0-chunk-performance';
+  const VERSION = '4.19.0-mod-abi-preview';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1179,6 +1179,29 @@
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
     const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
+    const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken']);
+    const modEventListeners = new Map();
+    function emitModEvent(name, detail = {}) {
+      if (!MOD_EVENT_NAMES.includes(name)) return;
+      const listeners = modEventListeners.get(name);
+      if (!listeners || !listeners.size) return;
+      const event = Object.freeze({ ...detail, type: name, worldSeed: seed });
+      for (const listener of Array.from(listeners)) {
+        try { listener(event); }
+        catch (error) { console.warn('[PicoCraft mod event:' + name + '] Listener failed:', error); }
+      }
+    }
+    function subscribeModEvent(name, callback) {
+      if (!MOD_EVENT_NAMES.includes(name)) throw new Error('Unsupported PicoCraft mod event: ' + name);
+      if (typeof callback !== 'function') throw new TypeError('Mod event listener must be a function.');
+      let listeners = modEventListeners.get(name);
+      if (!listeners) { listeners = new Set(); modEventListeners.set(name, listeners); }
+      listeners.add(callback);
+      return () => {
+        listeners.delete(callback);
+        if (!listeners.size) modEventListeners.delete(name);
+      };
+    }
     const texturePackPreset = ['classic','lush','sunlit','deepstone'].includes(options.texturePackPreset) ? options.texturePackPreset : 'classic';
     let renderDistance = clamp(Number(options.renderDistance) || 16, 1, 16);
     let lookSensitivity = clamp(Number(options.lookSensitivity) || 4, 1, 12) / 1000;
@@ -2682,6 +2705,9 @@
       if (mod(z, CHUNK_SIZE) === CHUNK_SIZE - 1) dirtyNeighbour(chunks.get(key2(cx, cz + 1)));
       worldDirty = true;
       scheduleSave();
+      emitModEvent('block.changed', { x, y, z, previousBlock: old, block: id, remote: !!applyingRemoteBlock });
+      if (old !== 0 && id === 0) emitModEvent('block.broken', { x, y, z, block: old, remote: !!applyingRemoteBlock });
+      else if (old === 0 && id !== 0) emitModEvent('block.placed', { x, y, z, block: id, remote: !!applyingRemoteBlock });
       if (!applyingRemoteBlock && onBlockChange) {
         try { onBlockChange({ x, y, z, block: id }); } catch (error) { console.warn('[PicoCraft] Block sync callback failed.', error); }
       }
@@ -7319,6 +7345,7 @@
       if (!running) return;
       running = false;
       modRegistryLocked = false;
+      modEventListeners.clear();
       if (animationFrame) global.cancelAnimationFrame(animationFrame);
       if (saveTimer) clearTimeout(saveTimer);
       save().catch(() => {});
@@ -7355,6 +7382,7 @@
       openFurnace,
       setPaused,
       getState,
+      events: Object.freeze({ on: subscribeModEvent, names: MOD_EVENT_NAMES.slice() }),
       setQABotActor,
       setRemotePlayers,
       setRemoteItemDrop,
@@ -7507,6 +7535,9 @@
         catch (error) { console.error('[PicoCraft mod:' + mod.id + '] onWorldReady failed:', error); }
       });
     }
+    ready.then(() => {
+      if (running) emitModEvent('world.ready', { version: VERSION, worldType: voidWorld ? 'void' : 'normal' });
+    }).catch(() => {});
     return api;
   }
 
@@ -7530,6 +7561,7 @@
   global.PicoCraft = {
     version: VERSION,
     modApiVersion: 2,
+    modAbiVersion: 1,
     create,
     inspectGraphicsSupport,
     registerMod,
