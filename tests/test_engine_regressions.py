@@ -92,11 +92,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.23.0-instant-streaming-mega-caves", ENGINE)
+        self.assertIn("4.24.0-living-world-journey", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.23.0-instant-streaming-mega-caves', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.24.0-living-world-journey', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -156,7 +156,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.23.0-instant-streaming-mega-caves-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.24.0-living-world-journey-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -498,6 +498,55 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("seedNearbyRenderedChunkWater();", ENGINE)
         self.assertIn("chunk.threeSynced && !chunk.waterSimulationSeeded", ENGINE)
         self.assertIn("queueWaterCell(wx, y, wz);", ENGINE)
+
+    def test_grass_top_uses_a_smooth_local_climate_gradient(self):
+        start = ENGINE.index("function faceColor(")
+        end = ENGINE.index("function voxelCornerAO(", start)
+        body = ENGINE[start:end]
+        self.assertIn("id === 1 && faceIndex === 2", body)
+        self.assertIn("const moisture = valueNoise(", body)
+        self.assertIn("const dry = smooth(", body)
+        self.assertIn("const lush = smooth(", body)
+        self.assertIn("const cold = smooth(", body)
+        self.assertIn("const warm = smooth(", body)
+        self.assertNotIn("biomeAt(x, z)", body)
+
+    def test_oak_door_atlas_uses_a_detailed_framed_pixel_texture(self):
+        start = ENGINE.index("} else if ([110,131,132,133].includes(id))")
+        end = ENGINE.index("} else if (id === 18)", start)
+        body = ENGINE[start:end]
+        for feature in ["Upper four-pane window", "Middle and lower recessed panels", "Hinges", "#d5a842"]:
+            self.assertIn(feature, body)
+
+    def test_frontier_journal_has_six_scaling_contracts(self):
+        for key in ["wood:", "stone:", "ore:", "explore:", "cave:", "village:"]:
+            self.assertIn(key, ENGINE)
+        self.assertIn("return definition.base + track.tier * definition.step;", ENGINE)
+        self.assertIn("function advanceJourneyTrack(", ENGINE)
+        self.assertIn("addItem(definition.reward, rewardAmount);", ENGINE)
+        self.assertIn("id=\"pc-journey\"", ENGINE)
+        self.assertIn("FRONTIER JOURNAL", ENGINE)
+
+    def test_journey_contract_progress_and_biome_discoveries_are_saved(self):
+        self.assertIn("journey: { tracks:", ENGINE)
+        self.assertIn("if (data.journey && typeof data.journey === 'object')", ENGINE)
+        self.assertIn("journey.visitedBiomes = Array.isArray(data.journey.visitedBiomes)", ENGINE)
+        self.assertIn("function recordJourneyBiome()", ENGINE)
+        self.assertIn("function updateJourneyDiscovery(dt)", ENGINE)
+        self.assertIn("function recordJourneyMining(blockId, hit)", ENGINE)
+        self.assertIn("advanceJourneyTrack('village');", ENGINE)
+        self.assertIn("updateJourneyDiscovery(dt);", ENGINE)
+
+    def test_villagers_have_profession_outfits_and_greet_nearby_players(self):
+        self.assertIn("animal.greet = playerDistance < 5.2", ENGINE)
+        self.assertIn("const desiredYaw = Math.atan2(toPlayerX, toPlayerZ);", ENGINE)
+        self.assertIn("profession: animal.profession || 'farmer', greet: !!animal.greet", ENGINE)
+        self.assertIn("function villagerMaterial(hex)", RENDERER)
+        for job in ["farmer:", "librarian:", "toolsmith:", "builder:"]:
+            self.assertIn(job, RENDERER)
+        self.assertIn("const arms=group.userData.arms||[];", RENDERER)
+        self.assertIn("arms[0].rotation.x=actor.greet?", RENDERER)
+        self.assertIn("const appearanceKey=[actor.type,actor.model||'',actor.profession||''", RENDERER)
 
     def test_remote_walk_speed_and_limb_angles_are_smoothed(self):
         self.assertIn("entry.animSpeed", ENGINE)
