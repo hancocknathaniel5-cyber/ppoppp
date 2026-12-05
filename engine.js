@@ -5778,7 +5778,7 @@
       list.innerHTML = Object.entries(JOURNEY_TRACK_DEFS).map(([key, definition]) => {
         const track = journey.tracks[key], goal = journeyGoal(key);
         const percent = clamp(track.progress / goal * 100, 0, 100);
-        const rewardAmount = definition.rewardBase + track.tier * definition.rewardStep;
+        const rewardAmount = Math.min(64, definition.rewardBase + track.tier * definition.rewardStep);
         const rewardName = BLOCKS[definition.reward] ? BLOCKS[definition.reward].name : 'Supplies';
         return '<div class="pc-journey-row"><div class="pc-journey-row-top"><span>' +
           definition.label + ' · ' + definition.task + '</span><small>' +
@@ -5800,7 +5800,9 @@
         track.progress -= journeyGoal(key);
         track.tier++;
         const rewardAmount = Math.min(64, definition.rewardBase + previousTier * definition.rewardStep);
-        addItem(definition.reward, rewardAmount);
+        if (!addItem(definition.reward, rewardAmount)) {
+          spawnItemDrop(definition.reward, rewardAmount, player.x, player.y + 0.6, player.z);
+        }
         showMessage(definition.label + ' contract complete · +' + rewardAmount + ' ' + BLOCKS[definition.reward].name);
       }
       refreshJourneyUI();
@@ -7337,7 +7339,7 @@
     function interactEngineeringBlock() {
       if (paused || inventoryOpen || dead) return false;
       const hit = raycast(5);
-      if (!hit) return false;
+      if (!hit) return tradeWithNearbyVillager();
       if (hit.id === 110 || hit.id === 131 || hit.id === 132 || hit.id === 133) {
         const lowerY=(hit.id===131 || hit.id===133)?hit.y-1:hit.y;
         const lower=getLoadedBlock(hit.x,lowerY,hit.z);
@@ -7381,7 +7383,7 @@
         return true;
       }
       if (hit.id === 101) { playSound('pickup', 101); showMessage('Village bell ringing!'); return true; }
-      return false;
+      return tradeWithNearbyVillager();
     }
 
     function onKeyDown(event) {
