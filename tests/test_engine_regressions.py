@@ -523,7 +523,8 @@ class EngineRegressionChecks(unittest.TestCase):
             self.assertIn(key, ENGINE)
         self.assertIn("return definition.base + track.tier * definition.step;", ENGINE)
         self.assertIn("function advanceJourneyTrack(", ENGINE)
-        self.assertIn("addItem(definition.reward, rewardAmount);", ENGINE)
+        self.assertIn("if (!addItem(definition.reward, rewardAmount))", ENGINE)
+        self.assertIn("spawnItemDrop(definition.reward, rewardAmount, player.x, player.y + 0.6, player.z);", ENGINE)
         self.assertIn("id=\"pc-journey\"", ENGINE)
         self.assertIn("FRONTIER JOURNAL", ENGINE)
 
