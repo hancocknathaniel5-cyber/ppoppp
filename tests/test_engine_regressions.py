@@ -92,11 +92,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.24.0-living-world-journey", ENGINE)
+        self.assertIn("4.24.1-living-world-journey", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.24.0-living-world-journey', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.24.1-living-world-journey', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -156,7 +156,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.24.0-living-world-journey-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.24.1-living-world-journey-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -536,6 +536,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("function updateJourneyDiscovery(dt)", ENGINE)
         self.assertIn("function recordJourneyMining(blockId, hit)", ENGINE)
         self.assertIn("advanceJourneyTrack('village');", ENGINE)
+        self.assertIn("return tradeWithNearbyVillager();", ENGINE)
+        self.assertIn("if (!hit) return tradeWithNearbyVillager();", ENGINE)
+        self.assertIn("if (!addItem(definition.reward, rewardAmount))", ENGINE)
         self.assertIn("updateJourneyDiscovery(dt);", ENGINE)
 
     def test_villagers_have_profession_outfits_and_greet_nearby_players(self):
