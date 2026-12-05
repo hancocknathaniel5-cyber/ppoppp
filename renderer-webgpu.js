@@ -224,7 +224,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // A fixed pool of nearby point lights gives torches, lanterns and bright
   // utility blocks real local illumination. The strict cap avoids unbounded
   // light/shader cost on phones and integrated GPUs; point lights cast no shadows.
-  const MAX_LOCAL_LIGHTS = 8;
+  // A modestly larger nearest-light pool improves torch coverage without unbounded GPU cost.
+  const MAX_LOCAL_LIGHTS = 10;
   const localLightPool = [];
   for (let i = 0; i < MAX_LOCAL_LIGHTS; i++) {
     const light = new THREE.PointLight(0xffb45c, 0, 12, 2);
@@ -742,7 +743,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       if(id===44) makeHeldBox(id,[.22,.07,.15],[0,-.105,-.02],group);
       return group;
     }
-    if(id===12||id===102||id===124){
+    if(id===12){
+      // Hand-held torch: a narrow wooden shaft with a compact, two-layer
+      // flame. All visible surfaces sample the actual atlas textures.
+      makeHeldBox(18,[.045,.30,.045],[0,-.105,0],group,[0,0,-.12]);
+      makeHeldBox(12,[.105,.15,.09],[0,.105,-.008],group,[0,0,.08]);
+      makeHeldBox(12,[.062,.105,.065],[.006,.145,-.014],group,[0,0,-.10]);
+      return group;
+    }
+    if(id===102||id===124){
       makeHeldBox(18,[.045,.30,.045],[0,-.12,0],group);
       makeHeldBox(id,[id===102?.16:.11,id===102?.16:.12,id===102?.16:.11],[0,.07,0],group);
       return group;
