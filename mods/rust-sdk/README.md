@@ -19,7 +19,7 @@ For published mods, use the SDK version/tag matching the PicoCraft ABI version r
 - `register_recipe_json(&str)`
 - `register_world_feature_json(&str)`
 
-All helpers are allocation-free and return `Result` where host registration can fail. The crate has no third-party dependencies and uses only `core`.
+All helpers are allocation-free and return `Result` where host registration can fail. The crate has no third-party dependencies and uses only `core`. ABI v2 entity types use engine-owned behaviours (`wander`, `follow_player`, `avoid_player`, `guard` or `stationary`); structure templates are bounded to 64 block offsets and deterministic region anchors.
 
 ## Important limitations
 

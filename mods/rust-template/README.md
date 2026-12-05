@@ -1,6 +1,6 @@
 # PicoCraft Rust Mod Starter
 
-This Rust crate uses the allocation-free `picocraft-mod-sdk` helper library. It registers one cube block and writes one diagnostic log message.
+This Rust crate uses the allocation-free `picocraft-mod-sdk` helper library. It registers a crystal block, a Glow Wisp entity and a deterministic Mossy Shrine structure through ABI v2.
 
 ## Build
 
@@ -23,7 +23,12 @@ The sample manifest ID and the Rust source must be kept in sync when you fork th
 
 ## Rust SDK functions
 
-The path dependency `../rust-sdk` exports `api_version`, `log`, `register_block`, `register_recipe_json` and `register_world_feature_json`, plus `BlockModel` and `ModError`. It uses `core` only and has no third-party dependencies.
+The path dependency `../rust-sdk` exports block/recipe/feature helpers plus `register_entity_json` and `register_structure_json`. It also provides `BlockModel` and `ModError`. It uses `core` only and has no third-party dependencies.
+
+## Included 4.21 examples
+
+- **Glow Wisp:** a cyan orb using the built-in `wander` behaviour. Spawn rate, group size, health, scale and movement speed are bounded by the engine.
+- **Mossy Shrine:** a seeded structure assembled from block offsets. Neighbouring chunks calculate the same anchor, so structures remain intact across chunk boundaries.
 
 ## Rules
 
@@ -32,4 +37,5 @@ The path dependency `../rust-sdk` exports `api_version`, `log`, `register_block`
 - Return zero for successful initialization.
 - Import only documented functions from `picocraft`.
 - Do not use filesystem, networking, browser APIs or WASI.
-- ABI v1 is content registration only; entity callbacks and shader source are future milestones.
+- ABI v1 mods remain supported. ABI v2 adds declarative entity types and deterministic surface structures; it does not execute arbitrary Rust code every frame.
+- Entity behaviours are engine-owned presets, not unbounded callbacks. Custom shader execution remains a separate future milestone.
