@@ -93,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.25.1-hud-layout-reticle", ENGINE)
+        self.assertIn("4.25.2-hud-animation-worldgen", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.1-hud-layout-reticle', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.2-hud-animation-worldgen', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -157,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.25.1-hud-layout-reticle-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.25.2-hud-animation-worldgen-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -563,9 +563,9 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_remote_walk_speed_and_limb_angles_are_smoothed(self):
         self.assertIn("entry.animSpeed", ENGINE)
         self.assertIn("entry.walkBlend", ENGINE)
-        self.assertIn("Math.min(7,entry.animSpeed)*animDt*2.8", ENGINE)
+        self.assertIn("Math.min(7,entry.animSpeed)*animDt*1.7", ENGINE)
         self.assertIn("Math.exp(-animDt * 8)", ENGINE)
-        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
+        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*22):1", RENDERER)
 
 
 
@@ -677,7 +677,7 @@ class EngineRegressionChecks(unittest.TestCase):
         for position in positions:
             self.assertIn('value="' + position + '"', PAGE)
         self.assertIn("const HUD_POSITIONS = [", ENGINE)
-        self.assertIn("function applyHudPosition(nextPosition)", ENGINE)
+        self.assertIn("function applyHudPosition(nextPosition, resetCustom = false)", ENGINE)
         self.assertIn("statusElement.style.setProperty(property, value, 'important')", ENGINE)
         self.assertIn('hudPosition: ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(savedGameSettings.hudPosition)', APP)
         self.assertIn('hudPosition: $("hudPosition").value', APP)
