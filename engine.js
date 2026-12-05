@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.2-hud-animation-worldgen', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.3-terrain-actors-hitboxes', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.25.2-hud-animation-worldgen';
+  const VERSION = '4.25.3-terrain-actors-hitboxes';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1659,7 +1659,11 @@
     const shorelineCache = new Map();
     const biomeCache = new Map();
 
-    const player = { x: 0.5, y: voidWorld ? 24 : heightAt(0, 0) + 2, z: 0.5, radius: 0.30, height: 1.75 };
+    const PLAYER_HITBOX = Object.freeze({ radius:0.30, height:1.75, eyeHeight:1.62 });
+    const player = {
+      x:0.5, y:voidWorld ? 24 : heightAt(0,0)+2, z:0.5,
+      radius:PLAYER_HITBOX.radius, height:PLAYER_HITBOX.height
+    };
     const camera = { x: player.x, y: player.y + 1.62, z: player.z };
     const renderCamera = { x: camera.x, y: camera.y, z: camera.z };
     let activeRenderCamera = renderCamera;
@@ -1990,43 +1994,57 @@
       const distanceFromSpawn = Math.hypot(x, z);
       const temperature = temperatureAt(x, z, landSurface);
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
 
-      // Blend the deep seabed into a wide continental shelf and then into
-      // the island slope. Water is added later up to its sea level.
-      if (!coldTaigaClimate && distanceFromSpawn > 42) {
-        const oceanBlend = oceanShelfBlendAt(x, z, islandStrength);
-        if (oceanBlend > 0.005) {
-          const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
-          const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
-          return Math.floor(landSurface + (oceanBed - landSurface) * oceanBlend);
-        }
+      // Water-shaped terrain fades in over distance and climate bands. Hard
+      // boolean gates here produced visible circular rims and tall terrain walls.
+      const offshoreFade = smooth(clamp((distanceFromSpawn - 34) / 30, 0, 1));
+      const coldTaigaFade =
+        smooth(clamp((0.46 - temperature) / 0.12, 0, 1)) *
+        smooth(clamp((moisture - 0.42) / 0.12, 0, 1));
+      const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) *
+        offshoreFade * (1 - coldTaigaFade);
+      if (oceanBlend > 0.005) {
+        const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
+        const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
+        return Math.floor(landSurface + (oceanBed - landSurface) * oceanBlend);
       }
 
-      // Rivers use a wide bank profile. The outer strength band starts
-      // lowering the terrain well before the central water channel begins.
+      // River banks fade in with distance and climate as well as river strength.
       const riverStrength = riverStrengthAt(x, z);
-      if (distanceFromSpawn > 35 && riverStrength > 0.16 &&
-          temperature < 0.78 && moisture > 0.18) {
+      const riverDistanceFade = smooth(clamp((distanceFromSpawn - 30) / 20, 0, 1));
+      const riverClimateFade =
+        (1 - smooth(clamp((temperature - 0.72) / 0.12, 0, 1))) *
+        smooth(clamp((moisture - 0.12) / 0.12, 0, 1));
+      const riverBlend = smooth(clamp((riverStrength - 0.16) / 0.68, 0, 1)) *
+        riverDistanceFade * riverClimateFade;
+      if (riverBlend > 0.005) {
         const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
-        const riverBlend = smooth(clamp((riverStrength - 0.16) / 0.68, 0, 1));
         return Math.floor(landSurface + (riverBed - landSurface) * riverBlend);
       }
 
-      // Lakes taper into their basins instead of dropping straight to the bed.
+      // Lakes have the same continuous edge profile, with lowland suitability
+      // treated as a fade rather than an abrupt elevation cutoff.
       const lakeStrength = lakeStrengthAt(x, z);
-      if (!coldTaigaClimate && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22 && landSurface < 28) {
+      const lakeDistanceFade = smooth(clamp((distanceFromSpawn - 27) / 18, 0, 1));
+      const lakeClimateFade =
+        (1 - smooth(clamp((temperature - 0.74) / 0.12, 0, 1))) *
+        smooth(clamp((moisture - 0.16) / 0.14, 0, 1)) *
+        (1 - smooth(clamp((landSurface - 24) / 8, 0, 1)));
+      const lakeBlend = smooth(clamp((lakeStrength - 0.12) / 0.78, 0, 1)) *
+        lakeDistanceFade * lakeClimateFade * (1 - coldTaigaFade);
+      if (lakeBlend > 0.005) {
         const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
-        const lakeBlend = smooth(clamp((lakeStrength - 0.12) / 0.78, 0, 1));
-        if (lakeBlend > 0.005) return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
+        return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
       }
 
-      // Wet tropical lowlands also transition gradually into mangrove water.
-      if (temperature > 0.68 && moisture > 0.52 && landSurface < 24) {
+      // Mangrove lowlands fade across all three climate/elevation boundaries.
+      const mangroveBlend =
+        smooth(clamp((temperature - 0.64) / 0.12, 0, 1)) *
+        smooth(clamp((moisture - 0.46) / 0.12, 0, 1)) *
+        (1 - smooth(clamp((landSurface - 20) / 8, 0, 1)));
+      if (mangroveBlend > 0.005) {
         const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
-        const mangroveBlend = smooth(clamp((moisture - 0.52) / 0.40, 0, 1));
-        if (mangroveBlend > 0.005) return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
+        return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
       }
 
       // A dry low column is land, not a random hole below the surrounding
@@ -3015,9 +3033,47 @@
       return heightAt(bx, bz) + 1;
     }
 
+    function getAnimalHitbox(animal) {
+      const type = animal && animal.type ? String(animal.type) : '';
+      const scale = clamp(Number(animal && animal.scale) || 1, 0.35, 1.5);
+      const defaults = {
+        pig:{ radius:0.34, height:0.88 },
+        cow:{ radius:0.46, height:1.08 },
+        sheep:{ radius:0.39, height:0.98 },
+        dog:{ radius:0.32, height:0.86 },
+        cat:{ radius:0.27, height:0.72 },
+        villager:{ radius:0.34, height:1.86 },
+        mod_entity:{ radius:0.34, height:1.25 }
+      };
+      const fallback = defaults[type] || defaults.pig;
+      const radius = Number.isFinite(Number(animal && animal.radius)) ? Number(animal.radius) : fallback.radius;
+      const height = Number.isFinite(Number(animal && animal.height)) ? Number(animal.height) : fallback.height;
+      return { radius:clamp(radius*scale,0.12,0.65), height:clamp(height*scale,0.45,2.15) };
+    }
+
+    function animalAabbOverlapsPlayer(x, z, feetY, hitbox) {
+      const verticalOverlap = feetY < player.y + player.height && feetY + hitbox.height > player.y;
+      return verticalOverlap &&
+        Math.abs(x-player.x) < hitbox.radius + player.radius &&
+        Math.abs(z-player.z) < hitbox.radius + player.radius;
+    }
+
     function animalCanOccupy(x, z, feetY, dimensions = null) {
-      const radius = dimensions && Number.isFinite(Number(dimensions.radius)) ? clamp(Number(dimensions.radius),0.12,0.55) : 0.23;
-      const height = dimensions && Number.isFinite(Number(dimensions.height)) ? clamp(Number(dimensions.height),0.45,1.8) : 0.88;
+      const hitbox = dimensions && dimensions.type
+        ? getAnimalHitbox(dimensions)
+        : dimensions
+          ? { radius:clamp(Number(dimensions.radius) || 0.23,0.12,0.65), height:clamp(Number(dimensions.height) || 0.88,0.45,2.15) }
+          : { radius:0.23, height:0.88 };
+      const radius = hitbox.radius, height = hitbox.height;
+      if (animalAabbOverlapsPlayer(x,z,feetY,hitbox)) return false;
+      for (const other of animals) {
+        if (other === dimensions) continue;
+        const otherHitbox = getAnimalHitbox(other);
+        const verticalOverlap = feetY < other.y + otherHitbox.height && feetY + height > other.y;
+        if (verticalOverlap &&
+            Math.abs(x-other.x) < radius + otherHitbox.radius &&
+            Math.abs(z-other.z) < radius + otherHitbox.radius) return false;
+      }
       const samples = [
         [-radius, -radius], [radius, -radius],
         [-radius, radius], [radius, radius], [0, 0]
@@ -4145,35 +4201,18 @@
 
     function raycastAnimal(maxDistance) {
       const dir = getDirection();
+      const origin = { x:camera.x, y:camera.y, z:camera.z };
       let nearest = null;
       let nearestDistance = maxDistance;
-
       for (const animal of animals) {
-        const centerX = animal.x;
-        const centerY = animal.y + 0.46;
-        const centerZ = animal.z;
-        const dx = centerX - camera.x;
-        const dy = centerY - camera.y;
-        const dz = centerZ - camera.z;
-        const along = dx * dir[0] + dy * dir[1] + dz * dir[2];
-
-        if (along < 0 || along > nearestDistance) continue;
-
-        const closestX = camera.x + dir[0] * along;
-        const closestY = camera.y + dir[1] * along;
-        const closestZ = camera.z + dir[2] * along;
-        const distanceSquared =
-          (centerX - closestX) ** 2 +
-          (centerY - closestY) ** 2 +
-          (centerZ - closestZ) ** 2;
-
-        // Approximate the transparent billboard's hit area.
-        if (distanceSquared <= 0.48 * 0.48) {
-          nearest = { animal, distance: along };
-          nearestDistance = along;
-        }
+        const hitbox = getAnimalHitbox(animal);
+        const hit = rayAabbHit(origin, dir,
+          { x:animal.x-hitbox.radius, y:animal.y+0.03, z:animal.z-hitbox.radius },
+          { x:animal.x+hitbox.radius, y:animal.y+hitbox.height, z:animal.z+hitbox.radius });
+        if (!hit || hit.distance > nearestDistance) continue;
+        nearest = { animal, distance:hit.distance, hitbox };
+        nearestDistance = hit.distance;
       }
-
       return nearest;
     }
 
@@ -4985,6 +5024,13 @@
             }
           }
         }
+      }
+      for (const animal of animals) {
+        const hitbox = getAnimalHitbox(animal);
+        const verticalOverlap = y < animal.y + hitbox.height - 0.04 && y + player.height > animal.y + 0.04;
+        if (verticalOverlap &&
+            Math.abs(x-animal.x) < player.radius + hitbox.radius &&
+            Math.abs(z-animal.z) < player.radius + hitbox.radius) return true;
       }
       return false;
     }
@@ -6514,7 +6560,7 @@
               const nx = animal.x + Math.cos(step.angle) * travel;
               const nz = animal.z + Math.sin(step.angle) * travel;
 
-              if (animalCanOccupy(nx, nz, animal.y)) {
+              if (animalCanOccupy(nx, nz, animal.y, animal)) {
                 animal.x = nx;
                 animal.z = nz;
                 animal.yaw = step.angle;
@@ -7613,22 +7659,17 @@
     function tryAttackRemotePlayer() {
       if (!options.playerCombat || paused || inventoryOpen || dead) return false;
       const dir = getDirection();
-      const origin = { x: camera.x, y: camera.y, z: camera.z };
+      const origin = { x:camera.x, y:camera.y, z:camera.z };
       let nearest = null;
       let nearestAlong = 4.35;
       for (const entry of remotePlayers.values()) {
         if (entry.dead) continue;
-        const tx = entry.x - origin.x;
-        const ty = (entry.y + 1.02) - origin.y;
-        const tz = entry.z - origin.z;
-        const along = tx * dir[0] + ty * dir[1] + tz * dir[2];
-        if (along < 0.15 || along > 4.35 || along >= nearestAlong) continue;
-        const px = tx - dir[0] * along;
-        const py = ty - dir[1] * along;
-        const pz = tz - dir[2] * along;
-        if (Math.abs(px) > 0.43 || Math.abs(pz) > 0.43 || py < -0.78 || py > 1.08) continue;
+        const hit = rayAabbHit(origin, dir,
+          { x:entry.x-PLAYER_HITBOX.radius, y:entry.y+0.02, z:entry.z-PLAYER_HITBOX.radius },
+          { x:entry.x+PLAYER_HITBOX.radius, y:entry.y+1.95, z:entry.z+PLAYER_HITBOX.radius });
+        if (!hit || hit.distance < 0.15 || hit.distance > nearestAlong) continue;
         nearest = entry;
-        nearestAlong = along;
+        nearestAlong = hit.distance;
       }
       if (!nearest) return false;
       const now = global.performance && global.performance.now ? global.performance.now() : Date.now();
