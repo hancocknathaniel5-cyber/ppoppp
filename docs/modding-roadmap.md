@@ -4,49 +4,51 @@ This document separates implemented preview groundwork from future milestones.
 
 ## 4.19.0 — Mod ABI and initial hooks
 
-Preview implementation in this branch:
+Implemented:
 - Preserve JavaScript Mod API v2.
 - Publish Rust Mod ABI v1 manifest and binary contract.
-- Add world-scoped JavaScript hooks for `world.ready`, `block.changed`, `block.placed` and `block.broken`.
+- Add world-scoped hooks for `world.ready`, `block.changed`, `block.placed` and `block.broken`.
 - Keep callbacks exception-isolated and clear them when the world stops.
-- Add QA checks for the event API and mod runtime.
-
-Acceptance criteria before a stable release:
-- Add regression tests for callback order, unsubscribe and callback failure isolation.
-- Verify mod events do not change game behaviour when no mod subscribes.
-- Confirm deterministic block ID assignment for an identical enabled mod set.
 
 ## 4.20.0 — Rust SDK, WebAssembly loader and manager
 
-Experimental groundwork now in this branch:
+Implemented experimental foundation:
+- Allocation-free `no_std` Rust SDK.
 - Rust starter crate and manifest.
 - Dedicated worker for module validation and initialization.
-- Allowlisted `picocraft` imports only.
+- ABI-version-aware `picocraft` import allowlist.
 - IndexedDB-backed install/enable/remove manager.
-- Worker startup timeout, binary-size limit and explicit linear-memory limit.
-- Rust template build in CI.
+- Worker startup timeout, 4 MiB binary limit and explicit 16 MiB linear-memory maximum.
+- Real compiled-Wasm integration test in CI.
 
 Remaining before 4.20.0 is stable:
-- Test a compiled module in Brave and at least one mobile browser.
+- Test installing and launching a compiled module in Brave and at least one mobile browser.
 - Add dependency version ranges and upgrade/rollback UX.
-- Add a mod integrity digest and explicit trust confirmation.
-- Add downloadable diagnostics and compatibility reports.
+- Add mod integrity digests, explicit trust confirmation and downloadable diagnostics.
 
 ## 4.21.0 — Entity and world-generation APIs
 
-Planned capabilities:
-- Entity type descriptors: dimensions, collision, model references, attributes and spawn rules.
-- Entity lifecycle callbacks: spawn, despawn, damage, target change and scheduled AI tick.
-- Deterministic world-generation context with seed, biome, height and a bounded block-placement API.
-- Structure and biome registration, plus ordered generation stages.
-- Per-mod CPU/time budget, distance-based tick throttling and deterministic multiplayer data.
-- No unrestricted per-frame callbacks.
+Experimental implementation in this branch:
+- ABI v2 adds bounded custom entity and structure JSON registration while preserving ABI v1 modules.
+- Entities support orb, quadruped and humanoid models, bounded dimensions/health/speed and biome/height-aware spawn rules.
+- Engine-owned behaviours: wander, follow player, avoid player, guard and stationary.
+- Deterministic surface structure anchors derive from the world seed, mod ID and structure ID.
+- Structures can cross chunk boundaries; each chunk deterministically places only its own part.
+- World-scoped `entity.spawned`, `entity.damaged` and `entity.despawned` events.
+- QA diagnostics expose registered entity/structure counts and live mod-entity count.
+- Spawn and live-entity caps prevent mods from creating unlimited entities.
+- Rust starter registers a Glow Wisp and a Mossy Shrine.
+
+Known limits before a stable 4.21.0 release:
+- Rust modules register declarative descriptors; they do not run arbitrary per-tick Rust callbacks.
+- Structure templates are surface anchored; underground structure stages and custom biome registration are not exposed yet.
+- Multiplayer approval/synchronization for gameplay mods is not implemented; Rust gameplay mods remain local single-player.
 
 Acceptance criteria:
-- Entity and structure registration must be deterministic.
-- Worldgen must produce matching results for the same seed and mod set.
-- Entity logic must not run for every distant entity every frame.
-- QA must test collision, spawn rules, chunk-edge generation and entity cleanup.
+- Same seed and mod set must produce the same entity spawn positions and structure placements.
+- Chunk-edge structure pieces must match independent of chunk load order.
+- Entity collision, spawn limits, despawn and event cleanup must pass interactive QA.
+- ABI v1 modules must still install and load without requesting v2 capabilities.
 
 ## 4.22.0 — Advanced shader and rendering mod support
 
@@ -62,4 +64,4 @@ Shader mods remain client-only. They cannot control multiplayer state or modify 
 
 ## QA dummy
 
-The white QA dummy remains a development-only test actor. It should test the new event API, mod registration, mod failure isolation and (later) entity/worldgen/shader behaviours. It must not be included in normal game builds when the QA archive mode is enabled.
+The white QA dummy remains a development-only test actor. Its suite now checks ABI v2 runtime availability, world entity/structure summaries and the entity lifecycle event surface. Visual entity-spawn and chunk-edge structure scenarios still need interactive browser QA.
