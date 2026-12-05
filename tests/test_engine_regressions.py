@@ -70,7 +70,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.22.0-chunk-streaming-island-overhaul", ENGINE)
+        self.assertIn("4.22.1-gradual-water-shores", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
@@ -451,9 +451,10 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_beaches_are_real_shorelines_at_the_adjacent_water_level(self):
         self.assertIn("function naturalWaterLevelAt(", ENGINE)
         self.assertIn("function shorelineWaterLevelAt(", ENGINE)
-        self.assertIn("const shoreline = shorelineWaterLevelAt(x, z, raw);", ENGINE)
-        self.assertIn("return shoreline === null ? raw : shoreline;", ENGINE)
-        self.assertIn("const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;", ENGINE)
+        self.assertIn("function heightAt(x, z) {\n      return rawHeightAt(x, z);\n    }", ENGINE)
+        self.assertIn("const top = naturalTop;", ENGINE)
+        self.assertIn("const isShore = biome === 'beach';", ENGINE)
+        self.assertNotIn("shorelineLevel !== null ? shorelineLevel : naturalTop", ENGINE)
         self.assertIn("const isShore = biome === 'beach';", ENGINE)
         self.assertNotIn("const isShore = biome === 'beach' || top <= 10;", ENGINE)
 
@@ -499,15 +500,25 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("x * 0.0062", ENGINE)
         self.assertIn("x * 0.014", ENGINE)
         self.assertIn("islandField - 0.65", ENGINE)
-        self.assertIn("const oceanBed = -24 - Math.floor(", ENGINE)
-        self.assertIn("const islandLift = Math.round(islandStrength * (24 + islandVariation * 11))", ENGINE)
+        self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(", ENGINE)
+        self.assertIn("function oceanShelfBlendAt(", ENGINE)
+        self.assertIn("const islandShoreFade = 1 - smooth(", ENGINE)
+        self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (24 + islandVariation * 11))", ENGINE)
         self.assertIn("oceanSupportAt(x, z)", ENGINE)
 
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
         self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
         self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
         self.assertIn("riverStrength > 0.55", ENGINE)
+        self.assertIn("riverStrength > 0.16", ENGINE)
+        self.assertIn("(riverStrength - 0.16) / 0.68", ENGINE)
         self.assertIn("const riverBlend = smooth(", ENGINE)
+
+    def test_lake_and_mangrove_edges_use_gradual_banks(self):
+        self.assertIn("(lakeStrength - 0.12) / 0.78", ENGINE)
+        self.assertIn("lakeStrength > 0.55 && elevation < WATER_BIOME_LEVELS.lake", ENGINE)
+        self.assertIn("moisture > 0.52 && landSurface < 24", ENGINE)
+        self.assertIn("(moisture - 0.52) / 0.40", ENGINE)
 
     def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
         self.assertIn("return Math.max(14, landSurface);", ENGINE)
