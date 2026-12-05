@@ -6509,6 +6509,18 @@
       let pathBudget = 2;
 
       for (const animal of animals) {
+        // Entity simulation LOD: keep nearby actors fully responsive, tick
+        // mid-distance AI at 4 Hz, and sleep actors beyond eight chunks.
+        // Actors remain in the scene; this only skips expensive behaviour work.
+        const simDx = animal.x - player.x, simDz = animal.z - player.z;
+        const simDistanceSq = simDx * simDx + simDz * simDz;
+        const simFarSq = (CHUNK_SIZE * 8) * (CHUNK_SIZE * 8);
+        if (simDistanceSq > simFarSq) continue;
+        if (simDistanceSq > (CHUNK_SIZE * 4) * (CHUNK_SIZE * 4)) {
+          animal.simulationLodTimer = (animal.simulationLodTimer || 0) - dt;
+          if (animal.simulationLodTimer > 0) continue;
+          animal.simulationLodTimer = 0.25;
+        }
         if (animal.type === 'villager' && animal.tradeCooldown > 0) animal.tradeCooldown = Math.max(0, animal.tradeCooldown - dt);
         animal.timer -= dt;
         animal.hurtTimer = Math.max(0, (animal.hurtTimer || 0) - dt);
