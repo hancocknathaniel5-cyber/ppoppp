@@ -1,26 +1,56 @@
 #![no_std]
 
-use picocraft_mod_sdk::{api_version, log, register_block, BlockModel};
+use picocraft_mod_sdk::{
+    api_version, log, register_block, register_entity_json, register_structure_json, BlockModel,
+};
 
 static BLOCK_NAME: &str = "Rust Crystal";
+static GLOW_WISP: &str = r#"{
+  "id":"glow_wisp",
+  "name":"Glow Wisp",
+  "model":"orb",
+  "behaviour":"wander",
+  "color":[0.35,0.82,1.0],
+  "scale":0.9,
+  "radius":0.18,
+  "height":0.5,
+  "health":6,
+  "speed":0.42,
+  "spawn":{"chance":0.06,"groupMin":1,"groupMax":2}
+}"#;
+static MOSSY_SHRINE: &str = r#"{
+  "id":"mossy_shrine",
+  "gridSize":64,
+  "chance":0.07,
+  "biomes":["plains","forest","birch"],
+  "blocks":[
+    {"x":0,"y":0,"z":0,"block":"Cobblestone"},
+    {"x":1,"y":0,"z":0,"block":"Cobblestone"},
+    {"x":-1,"y":0,"z":0,"block":"Cobblestone"},
+    {"x":0,"y":0,"z":1,"block":"Cobblestone"},
+    {"x":0,"y":0,"z":-1,"block":"Cobblestone"},
+    {"x":0,"y":1,"z":0,"block":"Rust Crystal"},
+    {"x":0,"y":2,"z":0,"block":"Rust Crystal"}
+  ]
+}"#;
 
 #[no_mangle]
 pub extern "C" fn pc_mod_init(host_abi: u32) -> i32 {
-    if host_abi != 1 || api_version() != 1 {
+    if host_abi != 2 || api_version() != 2 {
         return 1;
     }
 
-    let block = register_block(
-        BLOCK_NAME,
-        [0.25, 0.72, 0.88],
-        true,
-        BlockModel::Cube,
-    );
-    if block.is_err() {
+    if register_block(BLOCK_NAME, [0.25, 0.72, 0.88], true, BlockModel::Cube).is_err() {
         return 2;
     }
+    if register_entity_json(GLOW_WISP).is_err() {
+        return 3;
+    }
+    if register_structure_json(MOSSY_SHRINE).is_err() {
+        return 4;
+    }
 
-    log("Rust Crystal block registered.");
+    log("Rust Crystal, Glow Wisp and Mossy Shrine registered.");
     0
 }
 
