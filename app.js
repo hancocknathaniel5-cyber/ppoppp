@@ -1,5 +1,7 @@
 "use strict";
 
+// UPDATE ID: 4.26.0-arena-refresh. Keep aligned with index.html <title> and script cache keys.
+
 if (location.protocol !== "chrome-extension:" && location.protocol !== "https:") {
   document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>PicoCraft requires a secure context</h1><p>Open the installed PicoCraft Companion extension or use trusted HTTPS.</p></main>';
   throw new Error("PicoCraft requires a secure context.");
@@ -618,7 +620,7 @@ function startMiniTicker(tick) {
   }, 250);
 }
 
-function setupMinigame(game) {
+function setupMinigame(game) {\n  // 4.26.0: deterministic arena setup; keep online clients building identical layouts.
   if (!picoGame || !game) return;
 
   const random = createMinigameRandom(game.seed);
@@ -629,6 +631,17 @@ function setupMinigame(game) {
   // Each minigame is assembled in its own empty arena around the generated spawn.
   // The host seed determines every random layout so online players see the same map.
   picoGame.clearInventory();
+
+  // Themed start-line pylons add an arena landmark without changing routes,
+  // spawn coordinates or the central walking lane.
+  if (["parkour","pvp","spleef","hide_seek"].includes(game.type)) {
+    const trim = game.type === "pvp" ? 45 : game.type === "spleef" ? 28 : game.type === "hide_seek" ? 50 : 49;
+    for (const [dx,dz] of [[-2,-2],[2,-2],[-2,2],[2,2]]) {
+      picoGame.setWorldBlock(x+dx,y+1,z+dz,trim);
+      picoGame.setWorldBlock(x+dx,y+2,z+dz,trim);
+    }
+    picoGame.setWorldBlock(x,y+1,z+2,trim);
+  }
 
   if (game.type === "parkour") {
     const parkourMaps = [
