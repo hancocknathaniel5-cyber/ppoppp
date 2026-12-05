@@ -7216,7 +7216,14 @@
         }
         if (!verticalCollision) onGround = false;
       }
-      if (player.y < WORLD_MIN_Y + 1) damage(100);
+      if (player.y < WORLD_MIN_Y + 1 && !dead) {
+        // The void is lethal in every mode, including Creative; ordinary damage
+        // is intentionally disabled there, so set the death state directly.
+        health = 0;
+        dead = true;
+        showMessage('You fell into the void');
+        updateUI();
+      }
       const moved = Math.hypot(player.x - beforeX, player.z - beforeZ) > 0.001;
       updateFootsteps(dt, moved);
       const travelX = player.x - beforeX;
