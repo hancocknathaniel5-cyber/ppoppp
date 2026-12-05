@@ -608,11 +608,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         current.set(key,group);
         scene.add(group);
       }
-      group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0),Number(actor.z)||0);
+      const crouch=Math.max(0,Math.min(1,Number(actor.crouch)||0));
+      const jump=Math.max(-1,Math.min(1,Number(actor.jump)||0));
+      group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0)-crouch*.14,Number(actor.z)||0);
       group.rotation.y=Number(actor.yaw)||0;
-      group.scale.setScalar(1);
+      group.scale.set(1,1-crouch*.10,1);
       const rig=group.userData.rig;
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
+      const bodyLean=Number(actor.bodyLean)||0;
+      const actionSwing=Number(actor.actionSwing)||0;
       // The rig faces along Z; rotate around Z to swing limbs across the
       // player's left/right sides rather than pitching them forward/back.
       // This Blockbench rig is laid out with its shoulder/hip width on Z,
@@ -631,10 +635,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const setLimbRotation=(limb,target)=>{
         limb.rotation.x += (target-limb.rotation.x)*animBlend;
       };
-      setLimbRotation(rig.leftLeg,stride);
-      setLimbRotation(rig.rightLeg,-stride);
-      setLimbRotation(rig.leftArm,armSwing);
-      setLimbRotation(rig.rightArm,-armSwing);
+      setLimbRotation(rig.leftLeg,stride + jump*.18);
+      setLimbRotation(rig.rightLeg,-stride + jump*.18);
+      setLimbRotation(rig.leftArm,armSwing + actionSwing*.22);
+      setLimbRotation(rig.rightArm,-armSwing + actionSwing);
+      setLimbRotation(rig.torso,bodyLean + jump*.045);
+      setLimbRotation(rig.head,-bodyLean*.38 - jump*.06);
+      // A tiny idle breath keeps a stationary avatar from looking frozen.
+      rig.torso.scale.y=1 + Math.sin(animNow*.0022)*.006;
       group.userData.lastAnimUpdate=animNow;
     }
     for (const [key,group] of current) if (!active.has(key)) {
@@ -766,10 +774,22 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     if(!offId&&offHeldGroup){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
     const action=String(held.action||'idle'),progress=Math.max(0,Math.min(1,Number(held.actionProgress)||0));
     const t=Number(frame.shaderTime)||0,idle=Math.sin(t*2.5)*.012;
-    const eat=action==='eat'?progress:0,swing=action==='mine'||action==='place'?Math.sin(t*18)*.22:0;
+    const walkBlend=Math.max(0,Math.min(1,Number(held.walkBlend)||0));
+    const walkPhase=Number(held.walkPhase)||0;
+    const sprint=Math.max(0,Math.min(1,Number(held.sprint)||0));
+    const jump=Math.max(-1,Math.min(1,Number(held.jump)||0));
+    const crouch=Math.max(0,Math.min(1,Number(held.crouch)||0));
+    const gaitSide=Math.sin(walkPhase)*walkBlend;
+    const gaitBounce=Math.abs(Math.sin(walkPhase*2))*walkBlend;
+    // Small camera-relative movement keeps first-person arms connected to the
+    // player's footsteps without making the view wobble excessively.
+    viewModelRoot.position.set(gaitSide*.012,idle+gaitBounce*(.012+sprint*.008)+Math.max(0,jump)*.012-crouch*.012,0);
+    viewModelRoot.rotation.set(-jump*.018,0,-gaitSide*.018);
+    const eat=action==='eat'?progress:0;
+    const swing=action==='mine'?Math.sin(t*18)*.34:action==='place'?Math.sin(t*15)*.27:action==='attack'?Math.sin(progress*Math.PI)*.72:0;
     mainHand.position.set(0,0,0);
-    mainHand.rotation.set(-eat*.45-swing,0,-eat*.25+swing*.55);
-    offHand.rotation.set(-eat*.08,0,0);
+    mainHand.rotation.set(-eat*.45-swing-jump*.025,0,-eat*.25+swing*.55+gaitSide*.025);
+    offHand.rotation.set(-eat*.08-jump*.018,0,-gaitSide*.018);
     if(mainHeldGroup){
       mainHeldGroup.position.set(.39,-.18+idle-eat*.13-swing*.13,-.52+eat*.18);
       mainHeldGroup.rotation.set(.16+eat*.55,0,-.35+eat*.65+swing);
