@@ -1,7 +1,8 @@
 (function (global) {
   'use strict';
 
-  const ABI_VERSION = 1;
+  const ABI_VERSION = 2;
+  const SUPPORTED_ABI_VERSIONS = new Set([1, 2]);
   const DB_NAME = 'PicoCraftModStore';
   const STORE_NAME = 'mods';
   const MAX_WASM_BYTES = 4 * 1024 * 1024;
@@ -14,7 +15,7 @@
 
   function validateManifest(manifest) {
     if (!manifest || manifest.format !== 'picocraft-wasm-mod') throw new Error('Select a PicoCraft Rust mod JSON manifest.');
-    if (Number(manifest.abiVersion) !== ABI_VERSION) throw new Error('This mod uses an unsupported ABI version.');
+    if (!SUPPORTED_ABI_VERSIONS.has(Number(manifest.abiVersion))) throw new Error('This mod uses an unsupported ABI version.');
     if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(String(manifest.id || ''))) throw new Error('Manifest ID must use 2–48 lowercase letters, digits, dots, underscores or hyphens.');
     if (!String(manifest.name || '').trim() || !String(manifest.version || '').trim()) throw new Error('Manifest name and version are required.');
     if (manifest.dependencies != null && (!Array.isArray(manifest.dependencies) || manifest.dependencies.some(item => typeof item !== 'string'))) {
