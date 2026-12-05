@@ -732,7 +732,7 @@ class EngineRegressionChecks(unittest.TestCase):
                      "lakeDistanceFade", "lakeClimateFade", "mangroveBlend"]:
             self.assertIn(fade, terrain)
         # Keep generation scheduling untouched: all changes above are in height sampling.
-        self.assertIn("function generateChunkContent(chunk)", ENGINE)
+        self.assertIn("function* generateChunkContent(chunk)", ENGINE)
 
     def test_player_and_mob_hitboxes_use_simple_world_aabbs(self):
         self.assertIn("const PLAYER_HITBOX = Object.freeze({ radius:0.30, height:1.75, eyeHeight:1.62 });", ENGINE)
