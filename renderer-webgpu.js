@@ -806,6 +806,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     terrainDither: options.terrainDither === true,
     waterTint: options.waterTint !== false
   };
+  const baseShaderEffects = { ...effects };
 
   function removeChunk(cx, cz) {
     const key = cx + ',' + cz;
@@ -1031,9 +1032,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function setEffects(next = {}) {
-    for (const key of Object.keys(effects)) {
-      if (typeof next[key] === 'boolean') effects[key] = next[key];
+    for (const key of Object.keys(baseShaderEffects)) {
+      if (typeof next[key] === 'boolean') baseShaderEffects[key] = next[key];
     }
+    applyRegisteredShaderEffects();
     return { ...effects };
   }
 
@@ -1047,6 +1049,110 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     waterMaterial.specular.setHex(effects.waterShimmer ? 0x91cfff : 0x416781);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
+  }
+
+
+  // 4.22 bounded client shader extension API.
+  const shaderMaterials = new Map();
+  const shaderMaterialBindings = new Map();
+  const shaderEffectProfiles = new Map();
+  const shaderEffectOrder = [];
+  const SHADER_ID = /^[a-z0-9][a-z0-9._-]{1,47}$/;
+  const SHADER_EFFECTS = new Set(['waterWaves','waterShimmer','colorGrading','warmLighting','terrainDither','waterTint']);
+  function registerShaderMaterial(id, descriptor = {}) {
+    id = String(id || '').toLowerCase();
+    if (!SHADER_ID.test(id)) throw new Error('Shader material ID must be 2-48 lowercase characters.');
+    if (shaderMaterials.has(id)) throw new Error('Shader material already registered: ' + id);
+    if (!descriptor || typeof descriptor !== 'object') throw new Error('Shader material descriptor must be an object.');
+    const hex = value => {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0 || n > 0xffffff) throw new Error('Material colours must be 24-bit integers.');
+      return n;
+    };
+    const colorHex = hex(descriptor.color === undefined ? 0xffffff : descriptor.color);
+    const material = new THREE.MeshStandardNodeMaterial({
+      color: colorHex,
+      emissive: hex(descriptor.emissive === undefined ? 0x000000 : descriptor.emissive),
+      emissiveIntensity: Math.max(0, Math.min(4, Number(descriptor.emissiveIntensity) || 0)),
+      roughness: Math.max(0.04, Math.min(1, Number(descriptor.roughness) || 0.8)),
+      metalness: Math.max(0, Math.min(1, Number(descriptor.metalness) || 0))
+    });
+    if (typeof THREE.color === 'function') material.colorNode = THREE.color(colorHex);
+    shaderMaterials.set(id, material);
+    return { id, type: 'MeshStandardNodeMaterial', backend: 'WebGPU' };
+  }
+  function attachShaderMaterial(mesh, id) {
+    const material = shaderMaterials.get(String(id || '').toLowerCase());
+    if (!material || !mesh || mesh.isMesh !== true) return false;
+    let root = mesh;
+    while (root.parent) root = root.parent;
+    if (root !== scene) return false;
+    if (!shaderMaterialBindings.has(mesh)) shaderMaterialBindings.set(mesh, mesh.material);
+    mesh.material = material;
+    return true;
+  }
+  function removeShaderMaterial(id) {
+    id = String(id || '').toLowerCase();
+    const material = shaderMaterials.get(id);
+    if (!material) return false;
+    for (const [mesh, original] of shaderMaterialBindings) {
+      if (mesh.material === material) mesh.material = original;
+      if (mesh.material === original) shaderMaterialBindings.delete(mesh);
+    }
+    shaderMaterials.delete(id);
+    material.dispose();
+    return true;
+  }
+  function applyRegisteredShaderEffects() {
+    Object.assign(effects, baseShaderEffects);
+    for (const id of shaderEffectOrder) {
+      const entry = shaderEffectProfiles.get(id);
+      if (entry) effects[entry.effect] = entry.enabled;
+    }
+  }
+  function registerShaderEffect(id, descriptor = {}) {
+    id = String(id || '').toLowerCase();
+    if (!SHADER_ID.test(id) || shaderEffectProfiles.has(id)) throw new Error('Invalid or duplicate shader effect ID.');
+    const effect = String(descriptor.effect || '');
+    if (!SHADER_EFFECTS.has(effect)) throw new Error('Unsupported effect. Allowed: ' + Array.from(SHADER_EFFECTS).join(', '));
+    const entry = { id, effect, enabled: descriptor.enabled !== false, order: Math.max(-100, Math.min(100, Number(descriptor.order) || 0)) };
+    shaderEffectProfiles.set(id, entry);
+    shaderEffectOrder.push(id);
+    shaderEffectOrder.sort((a,b) => shaderEffectProfiles.get(a).order - shaderEffectProfiles.get(b).order || a.localeCompare(b));
+    applyRegisteredShaderEffects();
+    return { id, effect, enabled: entry.enabled, order: entry.order };
+  }
+  function setShaderEffectEnabled(id, enabled) {
+    const entry = shaderEffectProfiles.get(String(id || '').toLowerCase());
+    if (!entry) return false;
+    entry.enabled = !!enabled;
+    applyRegisteredShaderEffects();
+    return true;
+  }
+  function removeShaderEffect(id) {
+    id = String(id || '').toLowerCase();
+    if (!shaderEffectProfiles.delete(id)) return false;
+    const index = shaderEffectOrder.indexOf(id);
+    if (index >= 0) shaderEffectOrder.splice(index, 1);
+    applyRegisteredShaderEffects();
+    return true;
+  }
+  async function validateWGSL(source) {
+    const code = String(source || '');
+    if (!code.trim() || code.length > 32768) throw new Error('WGSL source must be 1-32768 characters.');
+    if (!device || typeof device.createShaderModule !== 'function') throw new Error('WebGPU shader compilation is unavailable.');
+    const module = device.createShaderModule({ code, label: 'PicoCraft mod WGSL validation' });
+    if (typeof module.getCompilationInfo !== 'function') return { valid: true, diagnostics: [], executed: false };
+    const info = await module.getCompilationInfo();
+    const diagnostics = (info.messages || []).slice(0, 32).map(item => ({
+      type: String(item.type || 'info'), message: String(item.message || '').slice(0, 500),
+      lineNum: Number(item.lineNum) || 0, linePos: Number(item.linePos) || 0
+    }));
+    return { valid: !diagnostics.some(item => item.type === 'error'), diagnostics, executed: false };
+  }
+  function getShaderModStats() {
+    return { materials: shaderMaterials.size, effects: shaderEffectProfiles.size,
+      effectOrder: shaderEffectOrder.slice(), wgsl: 'compile-only', maxWGSLBytes: 32768 };
   }
 
   function renderFrame(frame = {}) {
@@ -1235,6 +1341,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     actorMaterial.dispose();
     animalMaterial.dispose();
     crackMaterial.dispose();
+    for (const material of shaderMaterials.values()) material.dispose();
+    shaderMaterials.clear();
+    shaderMaterialBindings.clear();
+    shaderEffectProfiles.clear();
+    shaderEffectOrder.length = 0;
     renderer.dispose();
   }
 
@@ -1268,6 +1379,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setTextureFilter,
     refreshAtlas,
     setEffects,
+    registerShaderMaterial, attachShaderMaterial, removeShaderMaterial,
+    registerShaderEffect, setShaderEffectEnabled, removeShaderEffect,
+    validateWGSL, getShaderModStats,
     getDeviceInfo: () => ({ ...deviceInfo, deviceLost }),
     renderFrame,
     dispose

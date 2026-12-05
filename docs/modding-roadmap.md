@@ -62,6 +62,58 @@ Planned capabilities:
 
 Shader mods remain client-only. They cannot control multiplayer state or modify server-approved gameplay.
 
+## 4.22.0 — Advanced shader and rendering mods
+
+Implemented preview on `feature/4.22-shader-rendering-mods`:
+- Client-only `PicoCraftShaderMods` runtime with bounded registration and rollback on partial failure.
+- Three.js r187 `MeshStandardNodeMaterial` creation on the native TSL/NodeMaterial path.
+- Materials attach only to meshes inside the active PicoCraft scene; removal restores prior materials.
+
+Example from a trusted client-side JS mod:
+```js
+const installed = picoGame.shaderMods.register({
+  id: 'crystal-visuals',
+  name: 'Crystal Visuals',
+  materials: [{
+    id: 'azure',
+    color: 0x55cfff,
+    emissive: 0x124b70,
+    emissiveIntensity: 0.8,
+    roughness: 0.28,
+    metalness: 0.12
+  }],
+  effects: [{
+    id: 'water-glint',
+    effect: 'waterShimmer',
+    enabled: true,
+    order: 20
+  }]
+});
+
+const THREE = await import('./three/three.webgpu.js');
+const scene = picoGame.shaderMods.getScene();
+const crystal = new THREE.Mesh(
+  new THREE.IcosahedronGeometry(0.45, 1),
+  new THREE.MeshStandardNodeMaterial()
+);
+scene.add(crystal);
+picoGame.shaderMods.attachMaterial(crystal, 'crystal-visuals.azure');
+
+// On mod unload:
+scene.remove(crystal);
+picoGame.shaderMods.remove('crystal-visuals');
+```
+
+- Ordered effect profiles map onto the renderer's bounded native effect controls.
+- WGSL validation uses the active WebGPU device's `createShaderModule()` and compilation diagnostics, with a 32 KiB source cap. WGSL is compile-only and cannot submit GPU work.
+- Material/effect limits per mod, renderer cleanup, and QA dummy registration/removal checks.
+- Visual shader mods are client-only and separate from Rust/WASM gameplay modules.
+
+Not yet implemented:
+- A full-screen `PostProcessing` pass graph (bloom, depth-of-field and motion blur) is deferred; current profiles control existing native material effects.
+- Validated WGSL is not linked into render pipelines. A capability-limited pipeline ABI and GPU-time budget are prerequisites.
+- Brave and mobile visual QA is still required.
+
 ## QA dummy
 
 The white QA dummy remains a development-only test actor. Its suite now checks ABI v2 runtime availability, world entity/structure summaries and the entity lifecycle event surface. Visual entity-spawn and chunk-edge structure scenarios still need interactive browser QA.

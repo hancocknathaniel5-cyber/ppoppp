@@ -1,7 +1,7 @@
 /* PicoCraft QA Bot — lightweight in-game test dummy and manual inspection controls. */
 (function (global) {
   'use strict';
-  const SUITE_VERSION = 'qa-3-entity-worldgen';
+  const SUITE_VERSION = 'qa-4-shader-mods';
   const HISTORY_KEY = 'picocraft_qa_history_v1';
   let game = null, panel = null, active = false, manual = false, timer = 0;
   let actor = { x: 0, y: 0, z: 0, yaw: 0, walk: 0, animationTime: 0 };
@@ -138,6 +138,27 @@
       check('Entity lifecycle events are exposed',!!game.events && game.events.names.includes('entity.spawned') && game.events.names.includes('entity.despawned'));
       check('Renderer reports a finite loaded-chunk count',
         Number.isFinite(Number(game.getStats && game.getStats().loadedChunks)));
+      check('Shader mod runtime is exposed',!!game.shaderMods && typeof game.shaderMods.register==='function');
+      if (game.shaderMods && typeof game.shaderMods.register==='function') {
+        const shaderBefore = game.shaderMods.getStats();
+        let shaderRegistered = false, shaderRemoved = false;
+        try {
+          const result = game.shaderMods.register({
+            id: 'qa-shader',
+            materials: [{ id: 'test-material', color: 0x55aaff, roughness: 0.7 }],
+            effects: [{ id: 'test-effect', effect: 'waterShimmer', enabled: false, order: 10 }]
+          });
+          shaderRegistered = result.status === 'registered' && result.materials.length === 1 && result.effects.length === 1;
+          shaderRemoved = game.shaderMods.remove('qa-shader');
+        } catch (shaderError) {
+          check('Shader mod registration error', false, shaderError && shaderError.message ? shaderError.message : String(shaderError));
+        }
+        check('TSL material and effect profile register', shaderRegistered);
+        check('Shader mod removal cleans registrations', shaderRemoved);
+        const shaderAfter = game.shaderMods.getStats();
+        check('Shader mod registry returns to baseline',
+          !!shaderBefore && !!shaderAfter && shaderBefore.materials === shaderAfter.materials && shaderBefore.effects === shaderAfter.effects);
+      }
       // Exercise the block write/read path at a temporary cell and restore it
       // synchronously, before the engine's delayed save can run.
       const px=Math.floor(state.player.x)+2, py=Math.max(-98,Math.min(58,Math.floor(state.player.y)+2)), pz=Math.floor(state.player.z)+2;

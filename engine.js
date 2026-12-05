@@ -1558,6 +1558,15 @@
     let pitch = -0.12;
     let moveSpeed = mode === 'creative' ? 7.5 : 5.0;
     let playerStepAccumulator = 0;
+    // Terrain fields are pure functions of world coordinates and seed.
+    // A small bounded LRU avoids recalculating multi-octave noise for columns
+    // queried repeatedly by neighbouring chunks, coast checks and structures.
+    const TERRAIN_CACHE_LIMIT = 4096;
+    const rawHeightCache = new Map();
+    const waterLevelCache = new Map();
+    const shorelineCache = new Map();
+    const biomeCache = new Map();
+
     const player = { x: 0.5, y: voidWorld ? 24 : heightAt(0, 0) + 2, z: 0.5, radius: 0.30, height: 1.75 };
     const camera = { x: player.x, y: player.y + 1.62, z: player.z };
     const renderCamera = { x: camera.x, y: camera.y, z: camera.z };
@@ -1643,6 +1652,7 @@
 
     let threeRendererActive = false;
     let threeRendererDisposed = false;
+    let shaderModRuntime = null;
     const rendererReady = import(WEBGPU_RENDERER_URL).then(module =>
       module.createPicoCraftWebGPURenderer({
         canvas,
@@ -1656,7 +1666,7 @@
           showMessage('WebGPU device lost. Reload PicoCraft to continue.');
         }
       })
-    ).then(renderer => {
+    ).then(async renderer => {
       if (threeRendererDisposed) {
         renderer.dispose();
         return false;
@@ -1664,6 +1674,13 @@
       threeRenderer = renderer;
       threeRendererActive = true;
       threeRenderer.setTextureFilter(textureFilter);
+      try {
+        const shaderRuntimeModule = await import(new URL('./shader-mod-runtime.js', ENGINE_SCRIPT_URL).href);
+        shaderModRuntime = shaderRuntimeModule.createShaderModRuntime(threeRenderer);
+      } catch (shaderError) {
+        reportEngineError('shader-mod-runtime-init', shaderError);
+        shaderModRuntime = null;
+      }
       for (const chunk of chunks.values()) {
         chunk.meshBuild = null;
         chunk.needsMesh = true;
@@ -1775,15 +1792,6 @@
       const edge = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a93);
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
-
-    // Terrain fields are pure functions of world coordinates and seed.
-    // A small bounded LRU avoids recalculating multi-octave noise for columns
-    // queried repeatedly by neighbouring chunks, coast checks and structures.
-    const TERRAIN_CACHE_LIMIT = 4096;
-    const rawHeightCache = new Map();
-    const waterLevelCache = new Map();
-    const shorelineCache = new Map();
-    const biomeCache = new Map();
 
     function rememberTerrainValue(cache, key, value) {
       if (cache.size >= TERRAIN_CACHE_LIMIT) {
@@ -7545,6 +7553,7 @@
       if (threeRenderer) {
         try { threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []); } catch (_) {}
         try { threeRenderer.dispose(); } catch (_) {}
+        shaderModRuntime = null;
         threeRenderer = null;
       }
       chunks.clear();
@@ -7599,6 +7608,7 @@
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
         shaderEffects: { ...shaderEffectsState },
+        shaderMods: shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' },
         loadedChunks: chunks.size,
         pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.needsMesh || chunk.meshBuild).length,
         activeWaterCells: waterFrontier.size,
@@ -7616,6 +7626,15 @@
       toggleDiagnostics,
       runDiagnostics: runLocalDiagnostics,
       loadResourcePack: applyResourcePack,
+      shaderMods: Object.freeze({
+        register(definition) { if (!shaderModRuntime) throw new Error('Shader mod runtime is not ready.'); return shaderModRuntime.register(definition); },
+        attachMaterial(mesh, materialId) { return shaderModRuntime ? shaderModRuntime.attachMaterial(mesh, materialId) : false; },
+        getScene() { return threeRenderer ? threeRenderer.scene : null; },
+        remove(id) { return shaderModRuntime ? shaderModRuntime.remove(id) : false; },
+        setEffectEnabled(id, enabled) { return shaderModRuntime ? shaderModRuntime.setEffectEnabled(id, enabled) : false; },
+        validateWGSL(source) { return shaderModRuntime ? shaderModRuntime.validateWGSL(source) : Promise.reject(new Error('Shader mod runtime is not ready.')); },
+        getStats() { return shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' }; }
+      }),
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
