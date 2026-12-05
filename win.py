@@ -1,4 +1,4 @@
-# PicoCraft HTTPS-only development host - v4.7.1
+# PicoCraft HTTP origin for Cloudflare Tunnel - v4.7.2
 # Keep win.py, index.html and engine.js in the same folder.
 # main_pico.py remains the separate Raspberry Pi Pico firmware.
 
