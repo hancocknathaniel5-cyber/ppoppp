@@ -610,7 +610,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       }
       const crouch=Math.max(0,Math.min(1,Number(actor.crouch)||0));
       const jump=Math.max(-1,Math.min(1,Number(actor.jump)||0));
-      group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0)-crouch*.14,Number(actor.z)||0);
+      group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0),Number(actor.z)||0);
       group.rotation.y=Number(actor.yaw)||0;
       group.scale.set(1,1-crouch*.10,1);
       const rig=group.userData.rig;
