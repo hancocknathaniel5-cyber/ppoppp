@@ -10,15 +10,14 @@ import os
 import queue
 import secrets
 import socket
-import ssl
 import struct
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote
 
-HOST = "0.0.0.0"
-PORT = int(os.environ.get("PICOCRAFT_PORT", "8000"))
+HOST = os.environ.get("PICOCRAFT_HOST", "127.0.0.1").strip() or "127.0.0.1"
+PORT = int(os.environ.get("PORT", os.environ.get("PICOCRAFT_PORT", "8000")))
 LOW_RESOURCE_PROFILE = os.environ.get("PICOCRAFT_PROFILE", "").strip().lower() in {"pico", "pico2w", "low-memory"}
 if LOW_RESOURCE_PROFILE:
     MAX_CLIENTS = max(2, min(4, int(os.environ.get("PICOCRAFT_MAX_CLIENTS", "4"))))
@@ -804,44 +803,29 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
             remove_client(pid)
 
 
-def configure_tls(server):
-    """Require TLS; the host never starts an unencrypted HTTP listener."""
-    cert_path = os.environ.get("PICOCRAFT_TLS_CERT", "").strip()
-    key_path = os.environ.get("PICOCRAFT_TLS_KEY", "").strip()
-    if not cert_path or not key_path:
-        raise RuntimeError(
-            "HTTPS is mandatory. Set PICOCRAFT_TLS_CERT and PICOCRAFT_TLS_KEY "
-            "to a trusted certificate and its matching private key before starting PicoCraft."
-        )
-
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    context.options |= getattr(ssl, "OP_NO_COMPRESSION", 0)
-    context.load_cert_chain(certfile=cert_path, keyfile=key_path)
-    server.socket = context.wrap_socket(server.socket, server_side=True)
-    return True
-
 
 if __name__ == "__main__":
-    print("PicoCraft HTTPS-only Host v4.7.1")
+    print("PicoCraft HTTP Origin v4.7.2")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
-    server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
-    server.daemon_threads = True
+    print("Bind address:", HOST)
+    print("Port:", PORT)
+    server = None
     try:
-        tls_enabled = configure_tls(server)
-        scheme = "https" if tls_enabled else "http"
-        print("Open on this PC: %s://127.0.0.1:%d" % (scheme, PORT))
-        print("On your home network: %s://<this-PC-local-IP>:%d" % (scheme, PORT))
-        print("API status: %s://127.0.0.1:%d/api/status" % (scheme, PORT))
-        print("TLS enabled. WebSocket multiplayer uses WSS automatically.")
+        server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
+        server.daemon_threads = True
+        print("Local game URL: http://127.0.0.1:%d" % PORT)
+        print("API status: http://127.0.0.1:%d/api/status" % PORT)
+        print("Cloudflare Tunnel service should point to: http://127.0.0.1:%d" % PORT)
+        print("Public HTTPS is provided by Cloudflare; this local origin uses HTTP.")
+        print("WebSocket endpoint: /ws (Cloudflare Tunnel supports WebSockets).")
         print("Maximum connected players:", MAX_CLIENTS)
-        print("Resource profile:", "Pico 2 W low-memory" if LOW_RESOURCE_PROFILE else "Windows development")
+        print("Resource profile:", "Pico 2 W low-memory" if LOW_RESOURCE_PROFILE else "Standard host")
         print("Set PICOCRAFT_MAX_CLIENTS to adjust the host limit.")
         server.serve_forever()
     except KeyboardInterrupt:
         print("\\nStopping PicoCraft...")
-    except (RuntimeError, OSError, ssl.SSLError) as error:
-        print("[FATAL] PicoCraft did not start:", error)
-        print("No HTTP fallback is available. Configure a trusted TLS certificate and key.")
+    except OSError as error:
+        print("[FATAL] PicoCraft could not start or lost its socket:", error)
     finally:
-        server.server_close()
+        if server is not None:
+            server.server_close()
