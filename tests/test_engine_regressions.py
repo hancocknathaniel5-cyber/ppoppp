@@ -527,6 +527,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("spawnItemDrop(definition.reward, rewardAmount, player.x, player.y + 0.6, player.z);", ENGINE)
         self.assertIn("id=\"pc-journey\"", ENGINE)
         self.assertIn("FRONTIER JOURNAL", ENGINE)
+        self.assertIn("Press R or Use near a villager to trade.", ENGINE)
 
     def test_journey_contract_progress_and_biome_discoveries_are_saved(self):
         self.assertIn("journey: { tracks:", ENGINE)
