@@ -1657,6 +1657,9 @@ $("resetSettings").addEventListener("click", () => {
   $("shaderTerrainDither").checked = true;
   $("shaderWaterTint").checked = true;
 
+  if (picoGame && typeof picoGame.setGraphicsSettings === "function") {
+    picoGame.setGraphicsSettings({ hudPosition:"top-right", resetHudPosition:true });
+  }
   saveSettings();
   showToast("Settings reset.");
 });
