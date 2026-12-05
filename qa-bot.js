@@ -1,7 +1,7 @@
 /* PicoCraft QA Bot — lightweight in-game test dummy and manual inspection controls. */
 (function (global) {
   'use strict';
-  const SUITE_VERSION = 'qa-2-mod-support';
+  const SUITE_VERSION = 'qa-3-entity-worldgen';
   const HISTORY_KEY = 'picocraft_qa_history_v1';
   let game = null, panel = null, active = false, manual = false, timer = 0;
   let actor = { x: 0, y: 0, z: 0, yaw: 0, walk: 0, animationTime: 0 };
@@ -128,8 +128,14 @@
       check('Rust/Wasm mod runtime is available',!!modRuntime && typeof modRuntime.loadEnabled==='function');
       if(modRuntime){
         const modStatus=modRuntime.getStatus();
-        check('Mod runtime diagnostics are readable',!!modStatus && modStatus.abiVersion===1 && Array.isArray(modStatus.installedIds));
+        check('Mod runtime diagnostics are readable',!!modStatus && modStatus.abiVersion===2 && Array.isArray(modStatus.installedIds));
       }
+      const modSummary=typeof game.getModContentSummary==='function'?game.getModContentSummary():null;
+      check('Mod entity and structure summary is readable',!!modSummary && modSummary.abiVersion===2);
+      check('Registered mod entity types stay within cap',!!modSummary && modSummary.registeredEntityTypes>=0 && modSummary.registeredEntityTypes<=12);
+      check('Registered mod structures stay within cap',!!modSummary && modSummary.registeredStructures>=0 && modSummary.registeredStructures<=12);
+      check('Live mod entities stay within world cap',!!modSummary && modSummary.spawnedModEntities>=0 && modSummary.spawnedModEntities<=20);
+      check('Entity lifecycle events are exposed',!!game.events && game.events.names.includes('entity.spawned') && game.events.names.includes('entity.despawned'));
       check('Renderer reports a finite loaded-chunk count',
         Number.isFinite(Number(game.getStats && game.getStats().loadedChunks)));
       // Exercise the block write/read path at a temporary cell and restore it

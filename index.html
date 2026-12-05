@@ -1743,8 +1743,8 @@ body[data-theme="sunset"] {
     </div>
   </div>
   <div id="homeWasmManager" class="home-mod-panel" style="margin-top:16px;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--panel)">
-    <div class="home-content-subhead"><strong>RUST / WEBASSEMBLY MODS</strong><small>Experimental ABI v1</small></div>
-    <p class="muted" style="font-size:12px;line-height:1.55">Install a Rust mod by selecting its JSON manifest and compiled .wasm file. Modules are checked in an isolated worker before registration. Only install mods from people you trust.</p>
+    <div class="home-content-subhead"><strong>RUST / WEBASSEMBLY MODS</strong><small>ABI v1 + v2 preview</small></div>
+    <p class="muted" style="font-size:12px;line-height:1.55">Install a Rust mod by selecting its JSON manifest and compiled .wasm file. ABI v2 adds custom entities and deterministic structures with bounded engine-owned behaviours. Modules are checked in an isolated worker. Only install mods from people you trust.</p>
     <div class="field"><label for="rustModManifestFile">MOD MANIFEST (.JSON)</label><input id="rustModManifestFile" type="file" accept=".json,application/json"></div>
     <div class="field"><label for="rustModWasmFile">COMPILED RUST MODULE (.WASM)</label><input id="rustModWasmFile" type="file" accept=".wasm,application/wasm"></div>
     <button id="rustModInstall" type="button" class="panel-button">Install Rust mod</button>
