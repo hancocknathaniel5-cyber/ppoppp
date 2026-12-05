@@ -1089,8 +1089,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       return group;
     }
     const [coat,detail]=animalMaterialFor(type),cow=type==='cow';
-    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=cow?.48:.48;group.add(torso);
-    const head=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,cow?.77:.77,.27);group.add(head);
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=.48;group.add(torso);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,.77,.27);group.add(head);
     if(cow||type==='pig'){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:.23,cow?.18:.19,.10),detail);muzzle.position.set(0,cow?.69:.72,cow?.49:.46);group.add(muzzle);}
     const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
   }
@@ -1118,7 +1118,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         const wave=Number(actor.animTime)||0;
         arms[0].rotation.x=actor.greet?-1.05+Math.sin(wave*7)*.42:swing*.72;
         arms[0].rotation.z=actor.greet?-.20:0;
-        arms[1].rotation.x=actor.greet?.08:-swing*.72;
+        arms[1].rotation.x=actor.greet ? 0.08 : -swing*.72;
         arms[1].rotation.z=0;
       }
     }
