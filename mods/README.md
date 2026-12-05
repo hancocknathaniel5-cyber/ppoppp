@@ -36,7 +36,7 @@ Implemented events in this preview are `world.ready`, `block.changed`, `block.pl
 
 ## Rust / WebAssembly ABI v1
 
-See [the ABI specification](abi/README.md) and [the Rust starter crate](rust-template/README.md). A Rust mod is compiled for `wasm32-unknown-unknown`, accompanied by a JSON manifest, then installed from the home-screen Rust/Wasm mod manager.
+See [the ABI specification](abi/README.md), [the allocation-free Rust SDK](rust-sdk/README.md) and [the Rust starter crate](rust-template/README.md). A Rust mod is compiled for `wasm32-unknown-unknown`, accompanied by a JSON manifest, then installed from the home-screen Rust/Wasm mod manager.
 
 ABI v1 supports:
 - Registering basic cube and crossed-plant blocks.

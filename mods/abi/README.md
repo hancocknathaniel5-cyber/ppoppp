@@ -26,7 +26,7 @@ The runtime currently accepts these function imports:
 
 Pointers and lengths refer to the module's exported linear memory. Strings are UTF-8. JSON descriptors are limited to 4 KiB each. The block registration function accepts RGB floats from 0 to 1, a solid flag, and model 0 (cube) or 1 (crossed plant). The return value is the one-based registration index, or a negative value on failure.
 
-The recipe and world-feature JSON objects use the same shapes as the existing JavaScript Mod API v2. Block and recipe IDs are assigned by the engine's deterministic registration order; mods should refer to their own blocks by name in descriptors.
+The `picocraft-mod-sdk` crate wraps these functions with allocation-free Rust helpers. The recipe and world-feature JSON objects use the same shapes as the existing JavaScript Mod API v2. Block and recipe IDs are assigned by the engine's deterministic registration order; mods should refer to their own blocks by name in descriptors.
 
 ## Resource limits and isolation
 

@@ -1,6 +1,6 @@
 # PicoCraft Rust Mod Starter
 
-This dependency-free Rust crate demonstrates ABI v1. It registers one cube block and writes one diagnostic log message.
+This Rust crate uses the allocation-free `picocraft-mod-sdk` helper library. It registers one cube block and writes one diagnostic log message.
 
 ## Build
 
@@ -20,6 +20,10 @@ In PicoCraft's home screen, open the Rust / WebAssembly Mods area. Select:
 - The generated `.wasm` file as the compiled module.
 
 The sample manifest ID and the Rust source must be kept in sync when you fork the template.
+
+## Rust SDK functions
+
+The path dependency `../rust-sdk` exports `api_version`, `log`, `register_block`, `register_recipe_json` and `register_world_feature_json`, plus `BlockModel` and `ModError`. It uses `core` only and has no third-party dependencies.
 
 ## Rules
 
