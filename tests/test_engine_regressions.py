@@ -42,8 +42,8 @@ class EngineRegressionChecks(unittest.TestCase):
         body = ENGINE[start:end]
         self.assertIn("chunk.meshBuild = null", body)
         self.assertIn("if (urgent) chunk.meshUrgent = true", body)
-        self.assertIn("const urgentMeshes = []", ENGINE)
-        self.assertIn("urgentMeshes[0].chunk", ENGINE)
+        self.assertIn("let urgentChunk = null", ENGINE)
+        self.assertIn("if (urgentChunk) rebuildChunkMesh(urgentChunk)", ENGINE)
 
     def test_non_solid_building_blocks_are_placeable(self):
         expected = [12, 94, 95, 102, 103, 104, 105, 106, 113]
@@ -74,7 +74,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.22.0-chunk-streaming-islands', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -134,7 +134,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.22.0-chunk-streaming-islands-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -277,16 +277,14 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('id="debugButton"', PAGE)
         self.assertIn('$("debugButton").addEventListener("click"', APP)
 
-    def test_windows_host_requires_tls_for_secure_context_testing(self):
-        self.assertIn("import ssl", HOST)
-        self.assertIn("def configure_tls(server):", HOST)
-        self.assertIn("ssl.PROTOCOL_TLS_SERVER", HOST)
-        self.assertIn("ssl.TLSVersion.TLSv1_2", HOST)
-        self.assertIn('PICOCRAFT_TLS_CERT', HOST)
-        self.assertIn('PICOCRAFT_TLS_KEY', HOST)
-        self.assertIn("HTTPS is mandatory.", HOST)
-        self.assertIn("LOW_RESOURCE_PROFILE", HOST)
-        self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
+    def test_host_uses_local_http_origin_behind_cloudflare_tunnel(self):
+        self.assertIn("PicoCraft HTTP Origin v4.7.2", HOST)
+        self.assertIn('PICOCRAFT_HOST', HOST)
+        self.assertIn('PORT', HOST)
+        self.assertIn('Cache-Control', HOST)
+        self.assertIn('Cloudflare Tunnel service should point to', HOST)
+        self.assertNotIn("import ssl", HOST)
+        self.assertNotIn("HTTPS is mandatory.", HOST)
 
     def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
@@ -532,7 +530,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("function biomeAtUncached(", ENGINE)
 
     def test_urgent_chunk_mesh_rebuilds_are_sliced_to_avoid_frame_spikes(self):
-        self.assertIn("Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)", ENGINE)
+        self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
         self.assertNotIn("? WORLD_HEIGHT\n        :", ENGINE)
 
 if __name__ == "__main__":
