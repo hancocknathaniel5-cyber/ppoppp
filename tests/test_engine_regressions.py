@@ -282,10 +282,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("LOW_RESOURCE_PROFILE", HOST)
         self.assertIn('TLS enabled. WebSocket multiplayer uses WSS automatically.', HOST)
 
-    def test_stability_build_packages_current_release_notes(self):
+    def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.7.0-README.txt", workflow)
-        self.assertIn("PicoCraft-4.7.0-webgpu-preview.zip", workflow)
+        self.assertIn("PicoCraft-4.19.0-mod-abi-preview.zip", workflow)
+        for required_file in ["index.html", "app.js", "engine.js", "mod-runtime.js", "mod-worker.js", "qa-bot.js", "mods", "docs/modding-roadmap.md"]:
+            self.assertIn(required_file, workflow)
 
     def test_torches_and_lanterns_have_non_cube_models(self):
         self.assertIn("if (id === 12)", ENGINE)

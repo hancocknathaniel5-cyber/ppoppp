@@ -40,10 +40,14 @@ class ModdingAbiChecks(unittest.TestCase):
         self.assertIn("emitModEvent('block.changed'", ENGINE)
         self.assertIn("modEventListeners.clear()", ENGINE)
 
-    def test_rust_template_has_required_exports(self):
+    def test_rust_template_uses_the_sdk_and_exports_init(self):
         source = (ROOT / "mods" / "rust-template" / "src" / "lib.rs").read_text(encoding="utf-8")
+        sdk = (ROOT / "mods" / "rust-sdk" / "src" / "lib.rs").read_text(encoding="utf-8")
+        cargo = (ROOT / "mods" / "rust-template" / "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn("pc_mod_init", source)
-        self.assertIn("pico_register_block", source)
+        self.assertIn("register_block(", source)
+        self.assertIn("pico_register_block", sdk)
+        self.assertIn('picocraft-mod-sdk = { path = "../rust-sdk" }', cargo)
         self.assertTrue((ROOT / "mods" / "rust-template" / "Cargo.toml").is_file())
 
 
