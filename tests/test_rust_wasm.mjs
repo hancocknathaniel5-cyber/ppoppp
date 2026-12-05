@@ -88,7 +88,9 @@ assert.ok(memory.buffer.byteLength <= 16 * 1024 * 1024, 'Runtime memory starts w
 assert.equal(instance.exports.pc_mod_init(1), 0, 'Rust mod initialization succeeds');
 assert.equal(registeredBlocks.length, 1, 'Starter registers exactly one block');
 assert.equal(registeredBlocks[0].name, 'Rust Crystal');
-assert.deepEqual(registeredBlocks[0].color, [0.25, 0.72, 0.88]);
+for (const [index, expected] of [0.25, 0.72, 0.88].entries()) {
+  assert.ok(Math.abs(registeredBlocks[0].color[index] - expected) < 1e-6, 'Registered RGB component matches the Rust source');
+}
 assert.equal(registeredBlocks[0].solid, true);
 assert.equal(registeredBlocks[0].model, 0);
 assert.deepEqual(logMessages, ['Rust Crystal block registered.']);
