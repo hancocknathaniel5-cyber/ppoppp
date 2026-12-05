@@ -1999,11 +1999,10 @@
       // Water-shaped terrain fades in over distance and climate bands. Hard
       // boolean gates here produced visible circular rims and tall terrain walls.
       const offshoreFade = smooth(clamp((distanceFromSpawn - 34) / 30, 0, 1));
-      const coldTaigaFade =
-        smooth(clamp((0.46 - temperature) / 0.12, 0, 1)) *
-        smooth(clamp((moisture - 0.42) / 0.12, 0, 1));
+      // Ocean shelves must remain continuous across cold/taiga climates.
+      // Suppressing the shelf in taiga created a sharp biome-border wall.
       const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) *
-        offshoreFade * (1 - coldTaigaFade);
+        offshoreFade;
       if (oceanBlend > 0.005) {
         const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
         const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
@@ -2032,7 +2031,7 @@
         smooth(clamp((moisture - 0.16) / 0.14, 0, 1)) *
         (1 - smooth(clamp((landSurface - 24) / 8, 0, 1)));
       const lakeBlend = smooth(clamp((lakeStrength - 0.12) / 0.78, 0, 1)) *
-        lakeDistanceFade * lakeClimateFade * (1 - coldTaigaFade);
+        lakeDistanceFade * lakeClimateFade;
       if (lakeBlend > 0.005) {
         const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
         return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
@@ -2084,16 +2083,17 @@
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
-
-      if (!coldTaigaClimate && oceanSupportAt(x, z) &&
+      // Biome climate selects surface materials, not whether water exists.
+      // Rivers, lakes and oceans continue through taiga when their terrain
+      // fields indicate water at this location.
+      if (oceanSupportAt(x, z) &&
           elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
         return WATER_BIOME_LEVELS.ocean;
       }
-      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.55 &&
+      if (riverStrengthAt(x, z) > 0.55 &&
           elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
           temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
-      if (!coldTaigaClimate && lakeStrengthAt(x, z) > 0.55 &&
+      if (lakeStrengthAt(x, z) > 0.55 &&
           elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
           temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
       if (temperatureBand === 'hot' && moisture > 0.78 &&
@@ -2111,7 +2111,6 @@
 
     function shorelineWaterLevelAtUncached(x, z, knownElevation) {
       const elevation = rawHeightAt(x, z);
-      if (temperatureBandAt(x, z, elevation) === 'cold') return null;
       const ownWaterLevel = naturalWaterLevelAt(x, z);
       if (ownWaterLevel !== null && elevation < ownWaterLevel) return null;
 
