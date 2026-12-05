@@ -1357,12 +1357,16 @@
     let animalClock = 0;
     let lastAnimalAttack = 0;
     let lastPlayerAttack = 0;
+    let playerAttackStartedAt = 0;
     let placeHeld = false;
     let placeQueued = false;
     let placeRequestHit = null;
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     let chunkPrepareTimer = 0;
+    // Remember the last real travel direction so terrain ahead of the player is prepared first.
+    let chunkTravelX = 0;
+    let chunkTravelZ = -1;
     const PLACE_DELAY = 0;
     const PLACE_REPEAT_DELAY = 0.14;
     let pointerLocked = false;
@@ -3017,7 +3021,7 @@
       uvs.push(...localUV);
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 20;
+    const MESH_Y_LAYERS_PER_FRAME = 32;
 
     function seedRenderedChunkWater(chunk) {
       if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
@@ -3098,7 +3102,7 @@
 
       const layerBudget = chunk.meshUrgent
         ? Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)
-        : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
+        : (chunkWorkScale < 0.45 ? 6 : chunkWorkScale < 0.75 ? 12 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -3423,13 +3427,24 @@
       const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
       const candidates = [];
-      for (let dz = -renderDistance; dz <= renderDistance; dz++) {
-        for (let dx = -renderDistance; dx <= renderDistance; dx++) {
+      // Keep one extra ring warm. This is especially useful when sprinting or
+      // crossing open terrain, where the old strict render-radius queue lagged.
+      const preloadRadius = Math.min(17, renderDistance + 1);
+      for (let dz = -preloadRadius; dz <= preloadRadius; dz++) {
+        for (let dx = -preloadRadius; dx <= preloadRadius; dx++) {
           const distanceSq = dx * dx + dz * dz;
-          if (distanceSq <= renderDistance * renderDistance + 2) candidates.push({ dx, dz, distanceSq });
+          if (distanceSq > preloadRadius * preloadRadius + 2) continue;
+          const distance = Math.sqrt(distanceSq);
+          const forwardAlignment = distance > 0
+            ? (dx * chunkTravelX + dz * chunkTravelZ) / distance
+            : 0;
+          // Nearby chunks remain first, with a modest bias toward the direction
+          // of travel so the next row is ready before the player reaches it.
+          const priority = distanceSq - Math.max(0, forwardAlignment) * Math.min(18, distance * 1.15);
+          candidates.push({ dx, dz, distanceSq, priority });
         }
       }
-      candidates.sort((a, b) => a.distanceSq - b.distanceSq);
+      candidates.sort((a, b) => a.priority - b.priority || a.distanceSq - b.distanceSq);
 
       // Always allow one nearest missing chunk to generate. Pausing all
       // generation on a slow frame made collision treat the next chunk as a
@@ -3449,11 +3464,10 @@
       const urgentProcessed = urgentMeshes.length > 0;
       if (urgentProcessed) rebuildChunkMesh(urgentMeshes[0].chunk);
 
-      // Keep a small ready-to-render buffer around the player. Generate two
-      // nearby chunks per pass, and mesh two only when frame time is healthy.
-      // Under load, the adaptive scale automatically falls back to one mesh.
-      let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;
-      let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);
+      // Prepare up to three chunks on healthy frames, but immediately back off
+      // when rendering is busy. Meshing remains sliced to keep frame pacing stable.
+      let generationBudget = chunkWorkScale >= 0.85 ? 3 : chunkWorkScale >= 0.60 ? 2 : 1;
+      let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.85 ? 2 : 1);
       for (const entry of candidates) {
         const key = key2(pcx + entry.dx, pcz + entry.dz);
         let chunk = chunks.get(key);
@@ -6087,7 +6101,7 @@
           entry = { id, name: String(raw.name || 'Player').slice(0,16), x, y, z, tx:x, ty:y, tz:z,
             yaw:Number(raw.yaw)||0, tyaw:Number(raw.yaw)||0, pitch:Number(raw.pitch)||0,
             health:20, hunger:20, dead:false, held:0, tag:null, walk:0, moving:false, lastX:x, lastZ:z, swing:0,
-            samples:[{t:performance.now(),x,y,z,yaw:Number(raw.yaw)||0}], velocity:0, walkPhase:0 };
+            samples:[{t:performance.now(),x,y,z,yaw:Number(raw.yaw)||0}], velocity:0, verticalVelocity:0, walkPhase:0 };
           entry.tag = document.createElement('div');
           entry.tag.textContent = entry.name;
           entry.tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 6px;border-radius:5px;background:rgba(8,15,12,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 12px Arial,sans-serif;text-shadow:0 1px 2px #000;';
@@ -6358,9 +6372,12 @@
     let localAvatarWalkPhase = 0;
     let localAvatarLastFrameTime = 0;
     let localAvatarMovementBlend = 0;
+    let localAvatarSprintBlend = 0;
+    let localAvatarCrouchBlend = 0;
+    let localAvatarPose = { walkBlend:0, walkPhase:0, sprint:0, crouch:0, jump:0, attack:0, stride:0, armSwing:0, bob:0, bodyLean:0, actionSwing:0 };
     function renderLocalAvatar() {
-      // Travel distance controls cadence, while a time-based blend smooths
-      // small collision and frame-step changes so the arms do not chatter.
+      // Travel distance controls cadence; pose channels are shared with the
+      // first-person arms so both camera modes use the same movement feel.
       const currentPosition = { x: player.x, z: player.z };
       const now = performance.now();
       const animDt = localAvatarLastFrameTime
@@ -6373,25 +6390,44 @@
           currentPosition.x - localAvatarLastPosition.x,
           currentPosition.z - localAvatarLastPosition.z
         );
-        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 2.8;
+        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 3.25;
         else movedDistance = 0;
       }
       localAvatarLastPosition = currentPosition;
       const movingTarget = movedDistance > 0.0015 ? 1 : 0;
       localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
+      const sprintTarget = keys.has('q') && localAvatarMovementBlend > 0.04 ? 1 : 0;
+      localAvatarSprintBlend += (sprintTarget - localAvatarSprintBlend) * (1 - Math.exp(-animDt * 9));
+      const crouchTarget = keys.has('shift') && !(fly && mode === 'creative') ? 1 : 0;
+      localAvatarCrouchBlend += (crouchTarget - localAvatarCrouchBlend) * (1 - Math.exp(-animDt * 12));
+      const jump = fly && mode === 'creative'
+        ? Math.max(-1, Math.min(1, ((keys.has(' ') ? 1 : 0) - (keys.has('shift') ? 1 : 0)) * 0.45))
+        : Math.max(-1, Math.min(1, verticalVelocity / 7.1));
+      const stride = Math.sin(localAvatarWalkPhase) * (.54 + .18 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.46 + .12 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const bob = Math.abs(Math.sin(localAvatarWalkPhase * 2)) * (.027 + .008 * localAvatarSprintBlend) * localAvatarMovementBlend + Math.max(0, jump) * .014;
+      const attackAge = playerAttackStartedAt ? (now - playerAttackStartedAt) / 340 : 1;
+      const attackProgress = playerAttackStartedAt && attackAge >= 0 && attackAge < 1 ? attackAge : 0;
+      if (playerAttackStartedAt && attackAge >= 1) playerAttackStartedAt = 0;
+      const attackPulse = Math.sin(attackProgress * Math.PI);
+      const actionSwing = breakHeld ? (-.28 + Math.sin(now * .018) * .20) : eatState ? -.18 : attackPulse * .92;
+      const bodyLean = .025 * localAvatarMovementBlend + .105 * localAvatarSprintBlend + Math.max(0, jump) * .035;
+      localAvatarPose = {
+        walkBlend:localAvatarMovementBlend, walkPhase:localAvatarWalkPhase,
+        sprint:localAvatarSprintBlend, crouch:localAvatarCrouchBlend, jump,
+        attack:attackProgress, stride, armSwing, bob, bodyLean, actionSwing
+      };
       if (!threeRenderer || cameraViewMode === 0) {
         if (threeRenderer) threeRenderer.setPlayerActorLayer('local', []);
         return;
       }
-      const stride = Math.sin(localAvatarWalkPhase) * .14 * localAvatarMovementBlend;
-      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * .085 * localAvatarMovementBlend;
-      const bob = Math.abs(Math.sin(localAvatarWalkPhase)) * .012 * localAvatarMovementBlend;
       const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
         ? Number(inventory[selectedSlot].id) || 0 : 0;
       const offHeldId = Number(offhandSlot.id) || 0;
       threeRenderer.setPlayerActorLayer('local', [{
         id:'local', x:player.x, y:player.y, z:player.z, yaw,
         skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
+        bodyLean, jump, crouch:localAvatarCrouchBlend, actionSwing,
         held:mainHeldId,offhand:offHeldId,
         mainMaterial:BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].material||'',
         offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||'',
@@ -6425,10 +6461,13 @@
           const targetYaw = a.yaw + deltaYaw * f;
           const distance = Math.hypot(b.x - a.x, b.z - a.z);
           const sampleSpeed = distance / (span / 1000);
+          const verticalSpeed = (b.y - a.y) / (span / 1000);
           entry.velocity = (entry.velocity || 0) * 0.72 + Math.min(7, sampleSpeed) * 0.28;
+          entry.verticalVelocity = (Number(entry.verticalVelocity) || 0) * 0.62 + Math.max(-28, Math.min(8, verticalSpeed)) * 0.38;
           entry.x = nx; entry.y = ny; entry.z = nz; entry.yaw = targetYaw;
         } else {
           const blend = 1 - Math.exp(-Math.min(.1, dt) * 10);
+          entry.verticalVelocity *= 0.82;
           entry.x += (entry.tx - entry.x) * blend;
           entry.y += (entry.ty - entry.y) * blend;
           entry.z += (entry.tz - entry.z) * blend;
@@ -6654,6 +6693,19 @@
       if (player.y < WORLD_MIN_Y + 1) damage(20);
       const moved = Math.hypot(player.x - beforeX, player.z - beforeZ) > 0.001;
       updateFootsteps(dt, moved);
+      const travelX = player.x - beforeX;
+      const travelZ = player.z - beforeZ;
+      const travelLength = Math.hypot(travelX, travelZ);
+      if (travelLength > 0.0005) {
+        const targetX = travelX / travelLength;
+        const targetZ = travelZ / travelLength;
+        const directionBlend = 1 - Math.exp(-dt * 9);
+        chunkTravelX += (targetX - chunkTravelX) * directionBlend;
+        chunkTravelZ += (targetZ - chunkTravelZ) * directionBlend;
+        const directionLength = Math.hypot(chunkTravelX, chunkTravelZ) || 1;
+        chunkTravelX /= directionLength;
+        chunkTravelZ /= directionLength;
+      }
       camera.x = player.x;
       camera.y = player.y + 1.62;
       camera.z = player.z;
@@ -6834,8 +6886,10 @@
           mainIsBlock: !!(BLOCKS[mainHeldId] && BLOCKS[mainHeldId].solid),
           offhandIsBlock: !!(BLOCKS[offHeldId] && BLOCKS[offHeldId].solid),
           firstPerson: cameraViewMode === 0,
-          action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
-          actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
+          action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : localAvatarPose.attack > 0 ? 'attack' : 'idle',
+          actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : localAvatarPose.attack,
+          walkBlend: localAvatarPose.walkBlend, walkPhase: localAvatarPose.walkPhase,
+          sprint: localAvatarPose.sprint, crouch: localAvatarPose.crouch, jump: localAvatarPose.jump,
           skin: String(options.playerSkin || 'classic')
         },
         breakTarget: breakHeld ? breakTarget : null
@@ -7103,6 +7157,7 @@
       const now = global.performance && global.performance.now ? global.performance.now() : Date.now();
       if (now - lastPlayerAttack < 420) return true;
       lastPlayerAttack = now;
+      playerAttackStartedAt = now;
       playSound('swing', 0);
       const heldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0;
       const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5, 147: 9, 148: 6 };
