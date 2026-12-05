@@ -13,7 +13,7 @@
     : (global.document ? global.document.baseURI : global.location.href);
   const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.19.0-mod-abi-preview';
+  const VERSION = '4.21.0-rust-entity-worldgen-preview';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -182,6 +182,17 @@
     if (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) return [1,3,5].map(i => parseInt(value.slice(i,i+2),16)/255);
     return [0.62,0.62,0.66];
   }
+  function modTextSeed(value) {
+    let hash = 2166136261;
+    const text = String(value || '');
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash | 0;
+  }
+  const MOD_ENTITY_BEHAVIOURS = new Set(['wander','follow_player','avoid_player','guard','stationary']);
+  const MOD_ENTITY_MODELS = new Set(['orb','quadruped','humanoid']);
   function registerMod(definition) {
     if (modRegistryLocked) throw new Error('Stop the current world before changing its mod set.');
     if (!definition || typeof definition !== 'object') throw new TypeError('A mod must export a definition object.');
@@ -204,8 +215,17 @@
       idsByName.set(name.toLowerCase(),blockId);
     }
     const resolveItem=value=>{
-      if (Number.isInteger(Number(value)) && Number(value)>0) return Number(value);
+      if (Number.isInteger(Number(value)) && Number(value)>0 && BLOCKS[Number(value)]) return Number(value);
       return idsByName.get(String(value||'').toLowerCase()) || 0;
+    };
+    const resolveBlock=value=>{
+      const custom=resolveItem(value);
+      if(custom)return custom;
+      const name=String(value||'').trim().toLowerCase();
+      for(const [blockId,block] of Object.entries(BLOCKS)) {
+        if(blockId!=='0' && block && String(block.name||'').toLowerCase()===name) return Number(blockId);
+      }
+      return 0;
     };
     const recipes=[];
     for (const recipe of (Array.isArray(definition.recipes)?definition.recipes:[])) {
@@ -233,14 +253,79 @@
         maxY:Number.isFinite(Number(feature.maxY))?clamp(Number(feature.maxY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MAX_Y
       });
     }
+
+    // ABI v2 entities use a small built-in behaviour set. Mods describe their
+    // entities; the engine owns collision, navigation, scheduling and rendering.
+    const entities=[];
+    for(const source of (Array.isArray(definition.entities)?definition.entities:[]).slice(0,12)) {
+      if(!source || typeof source!=='object') continue;
+      const entityTypeId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(entityTypeId)) continue;
+      const spawn=source.spawn && typeof source.spawn==='object' ? source.spawn : {};
+      const model=MOD_ENTITY_MODELS.has(String(source.model||'')) ? String(source.model) : 'quadruped';
+      const behaviour=MOD_ENTITY_BEHAVIOURS.has(String(source.behaviour||source.behavior||'')) ? String(source.behaviour||source.behavior) : 'wander';
+      const minY=Number.isFinite(Number(spawn.minY))?clamp(Number(spawn.minY),WORLD_MIN_Y+1,WORLD_MAX_Y):WORLD_MIN_Y+1;
+      const maxY=Number.isFinite(Number(spawn.maxY))?clamp(Number(spawn.maxY),minY,WORLD_MAX_Y):WORLD_MAX_Y;
+      const groupMin=clamp(Math.floor(Number(spawn.groupMin)||1),1,2);
+      const groupMax=clamp(Math.floor(Number(spawn.groupMax)||groupMin),groupMin,3);
+      entities.push({
+        id:id+':'+entityTypeId, typeId:entityTypeId,
+        name:String(source.name||entityTypeId).slice(0,48),
+        model, behaviour, color:normalizeModColor(source.color),
+        scale:clamp(Number(source.scale)||1,0.35,1.5),
+        radius:clamp(Number(source.radius)||0.23,0.12,0.55),
+        height:clamp(Number(source.height)||0.9,0.45,1.8),
+        health:clamp(Math.floor(Number(source.health)||6),1,40),
+        speed:clamp(Number(source.speed)||0.48,0.12,1.2),
+        seedSalt:modTextSeed(id+':'+entityTypeId),
+        spawn:{
+          biomes:Array.isArray(spawn.biomes)?spawn.biomes.map(String).slice(0,12):[],
+          chance:clamp(Number(spawn.chance)||0,0,0.12),
+          minY,maxY,groupMin,groupMax
+        }
+      });
+    }
+
+    // Structures are immutable block-offset templates. A seeded region grid
+    // chooses anchors; every chunk independently places only its own slice.
+    const structures=[];
+    for(const source of (Array.isArray(definition.structures)?definition.structures:[]).slice(0,12)) {
+      if(!source || typeof source!=='object' || !Array.isArray(source.blocks) || !source.blocks.length) continue;
+      const structureId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(structureId)) continue;
+      const blocks=[];
+      for(const item of source.blocks.slice(0,64)) {
+        if(!item || typeof item!=='object') continue;
+        const blockId=resolveBlock(item.block);
+        const x=Math.floor(Number(item.x)||0), y=Math.floor(Number(item.y)||0), z=Math.floor(Number(item.z)||0);
+        if(!blockId || !BLOCKS[blockId] || Math.abs(x)>8 || Math.abs(y)>8 || Math.abs(z)>8) continue;
+        blocks.push({x,y,z,blockId});
+      }
+      if(!blocks.length) continue;
+      const radius=blocks.reduce((value,item)=>Math.max(value,Math.abs(item.x),Math.abs(item.z)),0);
+      structures.push({
+        id:id+':'+structureId,
+        seedSalt:modTextSeed(id+':'+structureId),
+        gridSize:clamp(Math.floor(Number(source.gridSize)||64),32,128),
+        chance:clamp(Number(source.chance)||0,0,0.25),
+        biomes:Array.isArray(source.biomes)?source.biomes.map(String).slice(0,12):[],
+        blocks,radius
+      });
+    }
+
     const record=Object.freeze({
       id, name:String(definition.name||id).slice(0,60),
       version:String(definition.version||'1.0.0').slice(0,24),
-      blocks:allocated, recipes, worldFeatures,
+      blocks:allocated, recipes, worldFeatures, entities, structures,
       onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null
     });
     registeredMods.set(id,record);
-    return {id:record.id,name:record.name,version:record.version,blocks:allocated.map(block=>({...block})),recipes:recipes.length,worldFeatures:worldFeatures.length};
+    return {
+      id:record.id,name:record.name,version:record.version,
+      blocks:allocated.map(block=>({...block})),
+      recipes:recipes.length,worldFeatures:worldFeatures.length,
+      entities:entities.length,structures:structures.length
+    };
   }
   async function loadMod(url) {
     if(typeof url!=='string'||!url.trim()) throw new TypeError('loadMod requires a module URL.');
@@ -1179,7 +1264,10 @@
     const seed = seedNumber | 0;
     const voidWorld = options.worldType === 'void';
     const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
-    const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken']);
+    const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
+    const activeModEntities = activeModRecords.flatMap(mod => mod.entities || []);
+    const activeModStructures = activeModRecords.flatMap(mod => mod.structures || []);
+    const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken', 'entity.spawned', 'entity.damaged', 'entity.despawned']);
     const modEventListeners = new Map();
     function emitModEvent(name, detail = {}) {
       if (!MOD_EVENT_NAMES.includes(name)) return;
@@ -2530,6 +2618,27 @@
         }
       }
 
+      // Third-party structures use deterministic region anchors. Adjacent chunks
+      // calculate the same anchor and only place their own block slice, avoiding
+      // seams when a structure crosses a 16x16 chunk boundary.
+      for (const structure of activeModStructures) {
+        const grid=structure.gridSize, radius=structure.radius;
+        const minCellX=floorDiv(baseX-radius,grid), maxCellX=floorDiv(baseX+CHUNK_SIZE-1+radius,grid);
+        const minCellZ=floorDiv(baseZ-radius,grid), maxCellZ=floorDiv(baseZ+CHUNK_SIZE-1+radius,grid);
+        for(let cellZ=minCellZ;cellZ<=maxCellZ;cellZ++) for(let cellX=minCellX;cellX<=maxCellX;cellX++) {
+          const anchorX=cellX*grid+Math.floor(hash2(cellX,cellZ,seed^structure.seedSalt^0x51a7)*grid);
+          const anchorZ=cellZ*grid+Math.floor(hash2(cellZ,cellX,seed^structure.seedSalt^0x51a8)*grid);
+          const anchorTop=heightAt(anchorX,anchorZ);
+          const biome=biomeAt(anchorX,anchorZ,anchorTop);
+          if(structure.biomes.length&&!structure.biomes.includes(biome)) continue;
+          if(isWaterBiome(biome)||hash2(anchorX,anchorZ,seed^structure.seedSalt^0x51a9)>structure.chance) continue;
+          const anchorY=anchorTop+1;
+          for(const block of structure.blocks) {
+            putLocalGenerated(chunk,anchorX+block.x,anchorY+block.y,anchorZ+block.z,block.blockId);
+          }
+        }
+      }
+
       // Ocean ruins and small shipwreck fragments are deterministic world structures.
       // Each chunk evaluates nearby grid anchors, keeping structures seamless at chunk edges.
       const oceanGrid = 96;
@@ -2646,9 +2755,9 @@
       return heightAt(bx, bz) + 1;
     }
 
-    function animalCanOccupy(x, z, feetY) {
-      const radius = 0.23;
-      const height = 0.88;
+    function animalCanOccupy(x, z, feetY, dimensions = null) {
+      const radius = dimensions && Number.isFinite(Number(dimensions.radius)) ? clamp(Number(dimensions.radius),0.12,0.55) : 0.23;
+      const height = dimensions && Number.isFinite(Number(dimensions.height)) ? clamp(Number(dimensions.height),0.45,1.8) : 0.88;
       const samples = [
         [-radius, -radius], [radius, -radius],
         [-radius, radius], [radius, radius], [0, 0]
@@ -3774,6 +3883,7 @@
 
       animal.health = Math.max(0, animal.health - damageAmount);
       animal.hurtTimer = 0.18;
+      if(animal.modEntity) emitModEvent('entity.damaged',{entityId:animal.modEntityId,health:animal.health,damage:damageAmount,x:animal.x,y:animal.y,z:animal.z});
 
       const awayX = animal.x - player.x;
       const awayZ = animal.z - player.z;
@@ -3787,6 +3897,7 @@
       if (animal.health <= 0) {
         const index = animals.indexOf(animal);
         if (index >= 0) animals.splice(index, 1);
+        if(animal.modEntity) emitModEvent('entity.despawned',{entityId:animal.modEntityId,x:animal.x,y:animal.y,z:animal.z,reason:'defeated'});
 
         const drops = { pig:22, cow:23, sheep:24 };
         if (drops[animal.type]) {
@@ -5690,6 +5801,49 @@
       animalSpawnTimer = 4 + Math.random() * 4;
     }
 
+    function spawnModEntitiesNearby() {
+      if(voidWorld||!activeModEntities.length||animals.length>=MAX_ANIMALS) return 0;
+      let spawned=0;
+      const nearbyChunks=Array.from(chunks.values()).filter(chunk=>
+        Math.hypot(chunk.cx*CHUNK_SIZE+8-player.x,chunk.cz*CHUNK_SIZE+8-player.z)<=38
+      );
+      for(const entity of activeModEntities) {
+        for(const chunk of nearbyChunks) {
+          if(animals.length>=MAX_ANIMALS) return spawned;
+          const spawnKey=entity.id+'@'+chunk.cx+','+chunk.cz;
+          if(animals.some(animal=>animal.spawnKey===spawnKey)) continue;
+          const rule=entity.spawn;
+          if(hash2(chunk.cx,chunk.cz,seed^entity.seedSalt^0x7e11)>rule.chance) continue;
+          const groupSize=rule.groupMin+Math.floor(hash2(chunk.cx,chunk.cz,seed^entity.seedSalt^0x7e12)*(rule.groupMax-rule.groupMin+1));
+          let inGroup=0;
+          for(let index=0;index<groupSize&&animals.length<MAX_ANIMALS;index++) {
+            const x=chunk.cx*CHUNK_SIZE+Math.floor(hash2(chunk.cx+index,chunk.cz,seed^entity.seedSalt^0x7e13)*CHUNK_SIZE)+0.5;
+            const z=chunk.cz*CHUNK_SIZE+Math.floor(hash2(chunk.cz-index,chunk.cx,seed^entity.seedSalt^0x7e14)*CHUNK_SIZE)+0.5;
+            const bx=Math.floor(x),bz=Math.floor(z),top=heightAt(bx,bz),biome=biomeAt(bx,bz,top);
+            if(rule.biomes.length&&!rule.biomes.includes(biome)) continue;
+            if(top<rule.minY||top>rule.maxY||isWaterBiome(biome)) continue;
+            const ground=animalGroundY(x,z,top+1);
+            const groundBlock=getLoadedBlock(bx,ground-1,bz);
+            if(!groundBlock||!BLOCKS[groundBlock]||!BLOCKS[groundBlock].solid||isWaterBlock(groundBlock)) continue;
+            if(Math.hypot(x-player.x,z-player.z)<7||!animalCanOccupy(x,z,ground,entity)) continue;
+            const animal=createAnimal('mod_entity',x,z,ground);
+            Object.assign(animal,{
+              modEntity:true,modEntityId:entity.id,displayName:entity.name,
+              behaviour:entity.behaviour,model:entity.model,color:entity.color,
+              scale:entity.scale,radius:entity.radius,height:entity.height,
+              health:entity.health,speed:entity.speed,spawnKey,
+              id:spawnKey+':'+index,homeX:x,homeZ:z,targetX:x,targetZ:z
+            });
+            animals.push(animal);
+            emitModEvent('entity.spawned',{entityId:entity.id,name:entity.name,x,y:ground,z,spawnKey});
+            inGroup++;spawned++;
+          }
+          if(inGroup) break;
+        }
+      }
+      return spawned;
+    }
+
     function updateAnimalSpawning(dt) {
       animalSpawnTimer -= dt;
 
@@ -5707,17 +5861,15 @@
       }
 
       if (animalSpawnTimer <= 0 && animals.length < MAX_ANIMALS) {
-        // Spawn small herds rather than isolated animals.
+        // Spawn small herds rather than isolated animals, then sample each
+        // nearby chunk for deterministic mod-entity spawn candidates.
         const groupSize = 2 + Math.floor(Math.random() * 2);
         let spawned = 0;
-
         for (let i = 0; i < groupSize && animals.length < MAX_ANIMALS; i++) {
           if (trySpawnAnimal(false, player.x, player.z)) spawned++;
         }
-
-        animalSpawnTimer = spawned > 0
-          ? 9 + Math.random() * 7
-          : 4 + Math.random() * 4;
+        spawned += spawnModEntitiesNearby();
+        animalSpawnTimer = spawned > 0 ? 9 + Math.random() * 7 : 4 + Math.random() * 4;
       }
 
       // Remove animals that have travelled far away. New herds can then
@@ -5728,11 +5880,47 @@
           animal.x - player.x,
           animal.z - player.z
         );
-        if (distance > 60) animals.splice(i, 1);
+        if (distance > 60) {
+          if(animal.modEntity) emitModEvent('entity.despawned',{entityId:animal.modEntityId,x:animal.x,y:animal.y,z:animal.z,reason:'distance'});
+          animals.splice(i, 1);
+        }
       }
     }
 
     function chooseAnimalTarget(animal, avoidAngle) {
+      if(animal.modEntity) {
+        const dx=player.x-animal.x,dz=player.z-animal.z,distance=Math.hypot(dx,dz)||1;
+        if(animal.behaviour==='stationary') {
+          animal.targetX=animal.x;animal.targetZ=animal.z;animal.timer=3.0;return;
+        }
+        if(animal.behaviour==='follow_player') {
+          const angle=Math.atan2(dz,dx);
+          if(distance>2.2) {
+            animal.targetX=player.x-Math.cos(angle)*1.65;
+            animal.targetZ=player.z-Math.sin(angle)*1.65;
+          } else { animal.targetX=animal.x;animal.targetZ=animal.z; }
+          animal.timer=0.55;return;
+        }
+        if(animal.behaviour==='avoid_player'&&distance<15) {
+          const angle=Math.atan2(-dz,-dx);
+          animal.targetX=animal.x+Math.cos(angle)*5;
+          animal.targetZ=animal.z+Math.sin(angle)*5;
+          animal.timer=1.1;return;
+        }
+        if(animal.behaviour==='guard'&&Math.hypot(animal.x-animal.homeX,animal.z-animal.homeZ)>4) {
+          animal.targetX=animal.homeX;animal.targetZ=animal.homeZ;animal.timer=1.2;return;
+        }
+        const angle=(Number.isFinite(avoidAngle)?avoidAngle:hash2(Math.floor(animal.x*7),Math.floor(animal.z*9),seed^animal.modEntityId.length)*Math.PI*2);
+        const distanceToWalk=animal.behaviour==='guard'?1.5:2.5;
+        animal.targetX=animal.behaviour==='guard'
+          ? animal.homeX+Math.cos(angle)*distanceToWalk
+          : animal.x+Math.cos(angle)*distanceToWalk;
+        animal.targetZ=animal.behaviour==='guard'
+          ? animal.homeZ+Math.sin(angle)*distanceToWalk
+          : animal.z+Math.sin(angle)*distanceToWalk;
+        animal.timer=animal.behaviour==='guard'?2.4:2.0;
+        return;
+      }
       const randomAngle = hash2(
         Math.floor(animal.x * 11 + animalClock * 3),
         Math.floor(animal.z * 13 - animalClock),
@@ -5777,7 +5965,7 @@
 
         // For a step-up, test the space at the top of the block.
         const testY = rise > 0.12 ? groundY : animal.y;
-        if (!animalCanOccupy(nx, nz, testY)) continue;
+        if (!animalCanOccupy(nx, nz, testY, animal)) continue;
 
         const alignment = Math.cos(offset);
         const score = alignment - Math.abs(rise) * 0.30 - Math.max(0, drop - 0.8) * 0.25;
@@ -6253,7 +6441,9 @@
     function renderAnimals() {
       if (!threeRenderer || !threeRenderer.setAnimalModels) return;
       threeRenderer.setAnimalModels(animals.map((animal,index)=>({
-        uid: animal.id || animal.uid || (animal.type + '-' + index), type: animal.type,
+        uid: animal.id || animal.uid || (animal.type + '-' + index),
+        type: animal.modEntity ? 'mod_entity' : animal.type,
+        model: animal.model || '', color: animal.color || null, scale: animal.scale || 1,
         x: animal.x, y: animal.y, z: animal.z, yaw: animal.yaw || 0, walk: animal.walk || 0
       })));
     }
@@ -7382,6 +7572,15 @@
       openFurnace,
       setPaused,
       getState,
+      getModContentSummary() {
+        return {
+          abiVersion: 2,
+          registeredEntityTypes: activeModEntities.length,
+          registeredStructures: activeModStructures.length,
+          spawnedModEntities: animals.reduce((count,animal)=>count+(animal.modEntity?1:0),0),
+          activeModIds: Array.from(activeModIds)
+        };
+      },
       events: Object.freeze({ on: subscribeModEvent, names: MOD_EVENT_NAMES.slice() }),
       setQABotActor,
       setRemotePlayers,
@@ -7561,13 +7760,18 @@
   global.PicoCraft = {
     version: VERSION,
     modApiVersion: 2,
-    modAbiVersion: 1,
+    modAbiVersion: 2,
     create,
     inspectGraphicsSupport,
     registerMod,
     loadMod,
     getMods() {
-      return Array.from(registeredMods.values(), mod => ({id:mod.id,name:mod.name,version:mod.version,blocks:mod.blocks.map(block=>({...block})),recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length}));
+      return Array.from(registeredMods.values(), mod => ({
+        id:mod.id,name:mod.name,version:mod.version,
+        blocks:mod.blocks.map(block=>({...block})),
+        recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length,
+        entities:(mod.entities||[]).length,structures:(mod.structures||[]).length
+      }));
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

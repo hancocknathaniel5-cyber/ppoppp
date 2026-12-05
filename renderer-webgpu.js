@@ -937,23 +937,83 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   const animalActors = new Map(), animalMaterials = new Map();
-  function animalMaterialFor(type) {
-    if(animalMaterials.has(type))return animalMaterials.get(type);
+  function animalMaterialFor(type, color = null) {
+    let customColor = null;
+    if(Array.isArray(color)&&color.length>=3) {
+      customColor = new THREE.Color(
+        Math.max(0,Math.min(1,Number(color[0])||0)),
+        Math.max(0,Math.min(1,Number(color[1])||0)),
+        Math.max(0,Math.min(1,Number(color[2])||0))
+      );
+    }
+    const key=String(type)+'|'+(customColor?customColor.getHexString():'default');
+    if(animalMaterials.has(key))return animalMaterials.get(key);
     const palette={pig:[0xd98591,0xf0a5ad],cow:[0xe8e3d8,0x59483f],sheep:[0xe8e3d4,0xb9a99b],dog:[0xb98a5b,0x49352a],cat:[0xb9a18b,0x51483e],villager:[0xb88a63,0x493b32]};
-    const mats=(palette[type]||palette.pig).map(color=>new THREE.MeshBasicNodeMaterial({color}));animalMaterials.set(type,mats);return mats;
+    const base=customColor||new THREE.Color((palette[type]||palette.pig)[0]);
+    const accent=customColor?base.clone().multiplyScalar(0.52):new THREE.Color((palette[type]||palette.pig)[1]);
+    const mats=[base,accent].map(value=>new THREE.MeshBasicNodeMaterial({color:value}));
+    animalMaterials.set(key,mats);return mats;
   }
-  function makeAnimalActor(type){
-    const group=new THREE.Group(),[coat,detail]=animalMaterialFor(type),villager=type==='villager',cow=type==='cow';
+  function makeAnimalActor(type, appearance = {}) {
+    const group=new THREE.Group();
+    if(type==='mod_entity') {
+      const [coat,detail]=animalMaterialFor(type,appearance.color);
+      const model=['orb','quadruped','humanoid'].includes(appearance.model)?appearance.model:'quadruped';
+      const addBox=(size,position,material=coat)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(size[0],size[1],size[2]),material);
+        mesh.position.set(position[0],position[1],position[2]);group.add(mesh);return mesh;
+      };
+      if(model==='orb') {
+        const orb=new THREE.Mesh(new CORE.SphereGeometry(0.34,12,10),coat);
+        orb.position.y=0.38;group.add(orb);
+        const glow=new THREE.Mesh(new CORE.SphereGeometry(0.39,12,10),detail);
+        glow.scale.set(1.02,1.02,1.02);glow.position.y=0.38;glow.material.transparent=true;glow.material.opacity=0.20;group.add(glow);
+      } else {
+        const humanoid=model==='humanoid';
+        addBox(humanoid?[0.42,0.72,0.30]:[0.66,0.48,0.42],humanoid?[0,0.78,0]:[0,0.48,0]);
+        addBox(humanoid?[0.32,0.32,0.32]:[0.34,0.34,0.34],humanoid?[0,1.34,0.08]:[0,0.78,0.27]);
+        const legs=[];
+        const legHeight=humanoid?0.42:0.34;
+        for(const x of [-0.20,0.20]) for(const z of [-0.13,0.16]) {
+          const leg=addBox([0.15,legHeight,0.15],[x,legHeight*0.5,z],detail);legs.push(leg);
+        }
+        group.userData.legs=legs;
+        if(humanoid) {
+          addBox([0.14,0.48,0.14],[-0.29,0.80,0],detail);
+          addBox([0.14,0.48,0.14],[0.29,0.80,0],detail);
+        }
+      }
+      return group;
+    }
+    const [coat,detail]=animalMaterialFor(type),villager=type==='villager',cow=type==='cow';
     const torso=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.48,.72,.38]:cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=villager?.93:.48;group.add(torso);
     const head=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.38,.42,.38]:cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,villager?1.48:.77,.27);group.add(head);
     if(cow||type==='pig'||villager){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:villager?.10:.23,cow?.18:villager?.19:.15,cow?.12:.10),detail);muzzle.position.set(0,cow?.69:villager?1.42:.72,cow?.49:villager?.25:.46);group.add(muzzle);}
     const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
   }
   function setAnimalModels(actors){
-    const active=new Set();for(let index=0;index<actors.length;index++){const actor=actors[index],key=String(actor.uid||index);active.add(key);let group=animalActors.get(key);
-      if(!group||group.userData.type!==actor.type){if(group)scene.remove(group);group=makeAnimalActor(actor.type);group.userData.type=actor.type;animalActors.set(key,group);scene.add(group);}
-      group.position.set(actor.x,actor.y,actor.z);group.rotation.y=Number(actor.yaw)||0;const swing=Math.sin(Number(actor.walk)||0)*.55,legs=group.userData.legs||[];for(let leg=0;leg<legs.length;leg++)legs[leg].rotation.x=(leg===0||leg===3)?swing:-swing;
-    }for(const [key,group]of animalActors)if(!active.has(key)){scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);}
+    const active=new Set();
+    for(let index=0;index<actors.length;index++){
+      const actor=actors[index],key=String(actor.uid||index);
+      const appearanceKey=[actor.type,actor.model||'',Array.isArray(actor.color)?actor.color.join(','):''].join('|');
+      active.add(key);
+      let group=animalActors.get(key);
+      if(!group||group.userData.appearanceKey!==appearanceKey){
+        if(group){scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
+        group=makeAnimalActor(actor.type,actor);
+        group.userData.appearanceKey=appearanceKey;
+        animalActors.set(key,group);scene.add(group);
+      }
+      group.position.set(actor.x,actor.y,actor.z);
+      group.rotation.y=Number(actor.yaw)||0;
+      const scale=Math.max(0.35,Math.min(1.5,Number(actor.scale)||1));
+      group.scale.setScalar(scale);
+      const swing=Math.sin(Number(actor.walk)||0)*.55,legs=group.userData.legs||[];
+      for(let leg=0;leg<legs.length;leg++)legs[leg].rotation.x=(leg===0||leg===3)?swing:-swing;
+    }
+    for(const [key,group]of animalActors)if(!active.has(key)){
+      scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);
+    }
   }
 
   function setTextureFilter(_mode) {
