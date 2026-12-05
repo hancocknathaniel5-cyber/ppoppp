@@ -6,6 +6,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ENGINE = (ROOT / "engine.js").read_text(encoding="utf-8")
 PAGE = (ROOT / "index.html").read_text(encoding="utf-8")
+APP = (ROOT / "app.js").read_text(encoding="utf-8")
 HOST = (ROOT / "win.py").read_text(encoding="utf-8")
 RENDERER = (ROOT / "renderer-webgpu.js").read_text(encoding="utf-8")
 WEBGPU_BUNDLE = (ROOT / "three" / "three.webgpu.js").read_text(encoding="utf-8")
@@ -56,15 +57,14 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_chunk_work_adapts_to_recent_frame_time(self):
         self.assertIn("let chunkWorkScale = 1;", ENGINE)
-        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35", ENGINE)
-        self.assertIn("let generationBudget = 1;", ENGINE)
-        self.assertIn("Pausing all", ENGINE)
+        self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
         self.assertIn("chunkPrepareTimer >= 0.075", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
-        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 12;", ENGINE)
-        self.assertIn("chunkWorkScale < 0.45 ? 8 : 24", ENGINE)
-        self.assertIn("let meshBudget = urgentProcessed ? 0 : 1;", ENGINE)
+        self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 20;", ENGINE)
+        self.assertIn("let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
         self.assertIn("4.19.0-mod-abi-preview", ENGINE)
@@ -77,7 +77,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
         self.assertIn("threeRenderer.setTextureFilter(nextFilter)", ENGINE)
         self.assertIn("threeRenderer.setGeometryLayer('remotePlayers'", ENGINE)
-        self.assertIn("threeRenderer.setAnimalLayer(", ENGINE)
+        self.assertIn("threeRenderer.setAnimalModels(", ENGINE)
         self.assertIn("threeRenderer.setLineLayer('breakingCracks'", ENGINE)
         self.assertIn("await renderer.init()", RENDERER)
         self.assertIn("renderer._getFallback = null", RENDERER)
@@ -105,9 +105,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.navigator.gpu", ENGINE)
         self.assertIn("Trusted HTTPS", ENGINE)
         self.assertIn("WebGPU is unavailable", ENGINE)
-        self.assertIn("await picoGame.ready;", PAGE)
-        self.assertIn("WebGPU ready", PAGE)
-        self.assertIn("no WebGL fallback", PAGE)
+        self.assertIn("await picoGame.ready;", APP)
+        self.assertIn("WebGPU ready", APP)
+        self.assertIn("no WebGL fallback", APP)
 
     def test_engine_contains_no_webgl_context_or_gl_commands(self):
         self.assertNotRegex(ENGINE, r"getContext\s*\(\s*['\"](?:webgl2?|experimental-webgl)")
@@ -176,7 +176,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("data.inventory.slice(0, 36)", ENGINE)
 
     def test_creative_empty_hand_cannot_place_catalogue_fallback(self):
-        self.assertIn("const blockId = target && target.id > 0 && target.count > 0 ? target.id : 0;", ENGINE)
+        self.assertIn("const selected = inventory[selectedSlot];", ENGINE)
+        self.assertIn("const blockId = selected && selected.id > 0 && selected.count > 0 ? selected.id : 0;", ENGINE)
         self.assertNotIn("itemSlots[selectedSlot]", ENGINE)
 
     def test_touch_hold_actions_survive_until_last_pointer_release(self):
@@ -187,9 +188,10 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_extra_shader_effects_are_available_and_disableable(self):
         self.assertIn("function setEffects(", RENDERER)
         self.assertIn("solidMaterial.dithering = effects.terrainDither;", RENDERER)
-        self.assertIn("waterMaterial.color.setHex(effects.waterTint ? 0x1b6396 : 0x254c68);", RENDERER)
+        self.assertIn("waterMaterial.color.setHex(effects.waterTint ? 0x2d7eb8 : 0x32627e);", RENDERER)
         self.assertIn("waterMaterial.shininess", RENDERER)
-        self.assertIn("scene.fog = frame.fogEnabled === false ? null : fog;", RENDERER)
+        self.assertIn("scene.fog = fog;", RENDERER)
+        self.assertIn("fog.color.setRGB", RENDERER)
         self.assertIn("renderer._getFallback = null", RENDERER)
         for control in ["shaderTerrainDither", "shaderWaterTint"]:
             self.assertIn(f'id="{control}"', PAGE)
@@ -198,7 +200,7 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_webgpu_chunk_visibility_is_bounded_by_render_distance(self):
         self.assertIn("picocraftChunkKey", RENDERER)
         self.assertIn("mesh.visible = dx * dx + dz * dz <= maxChunkDistance * maxChunkDistance + 2;", RENDERER)
-        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 3);", RENDERER)
+        self.assertIn("const maxChunkDistance = Math.max(1, Number(frame.renderDistance) || 16);", RENDERER)
         self.assertIn("if (!threeRendererActive || !threeRenderer) return false;", ENGINE)
 
     def test_pause_and_visibility_cancel_queued_touch_actions(self):
@@ -209,8 +211,8 @@ class EngineRegressionChecks(unittest.TestCase):
 
 
     def test_torches_can_be_targeted_for_mining(self):
-        self.assertIn("if (id && !isWaterBlock(id))", ENGINE)
-        self.assertNotIn("id !== 12 && !isWaterBlock(id)", ENGINE)
+        self.assertIn("if (id && (includeWater || !isWaterBlock(id)))", ENGINE)
+        self.assertNotIn("id !== 12 &&", ENGINE)
 
     def test_host_still_has_expected_world_api(self):
         self.assertIn("/api/status", HOST)
@@ -218,7 +220,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('"max_world_y": 60', HOST)
 
     def test_host_queues_websocket_writes_instead_of_sending_in_room_lock(self):
-        self.assertIn("MAX_OUTBOUND_MESSAGES = 64", HOST)
+        self.assertIn("MAX_OUTBOUND_MESSAGES = 16 if LOW_RESOURCE_PROFILE else 64", HOST)
+        self.assertIn("queue.Queue(maxsize=MAX_OUTBOUND_MESSAGES)", HOST)
         self.assertIn("send_queue.put_nowait(packet)", HOST)
         self.assertIn("def websocket_sender(", HOST)
         self.assertIn("sender.start()", HOST)
@@ -259,9 +262,9 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_camera_toggle_has_in_game_controls_and_non_reserved_shortcut(self):
         self.assertIn("function cycleCameraView()", ENGINE)
-        self.assertIn("key === 'c')) cycleCameraView()", ENGINE)
+        self.assertIn("key === 'f5' || key === 'c')) cycleCameraView()", ENGINE)
         self.assertIn('id="cameraButton"', PAGE)
-        self.assertIn('$("cameraButton").addEventListener("click"', PAGE)
+        self.assertIn('$("cameraButton").addEventListener("click"', APP)
 
     def test_f3_diagnostics_and_water_queue_stress_check_are_available(self):
         self.assertIn('id="pc-debug-overlay"', ENGINE)
@@ -269,7 +272,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Water queue prioritises nearby sources under load", ENGINE)
         self.assertIn("function reportEngineError(", ENGINE)
         self.assertIn('id="debugButton"', PAGE)
-        self.assertIn('$("debugButton").addEventListener("click"', PAGE)
+        self.assertIn('$("debugButton").addEventListener("click"', APP)
 
     def test_windows_host_requires_tls_for_secure_context_testing(self):
         self.assertIn("import ssl", HOST)
@@ -314,8 +317,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("light.intensity = Math.max(0, Number(source.intensity) || 24) * flicker;", RENDERER)
 
     def test_night_ambient_is_lowered_so_local_torches_are_visible(self):
-        self.assertIn("const daylightFactor = Math.pow(daylight, 1.35);", RENDERER)
-        self.assertIn("skyFill.intensity = (0.30 + Math.pow(daylight, 0.82) * 1.18) * brightnessScale;", RENDERER)
+        self.assertIn("const daylightFactor = smoothstep(0.015, 0.98, daylight);", RENDERER)
+        self.assertIn("skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;", RENDERER)
         self.assertIn("cam.y + sunHeight * 0.22 * sunOrbDistance", RENDERER)
         self.assertIn("sunOrb.visible = sunHeight > -0.035;", RENDERER)
 
@@ -358,8 +361,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("trackLocalLight(x, sampleY, z, 124)", ENGINE)
 
     def test_client_multiplayer_requires_secure_websocket(self):
-        self.assertIn('const protocol = "wss://";', PAGE)
-        self.assertIn('location.protocol !== "https:"', PAGE)
+        self.assertIn('const protocol = "wss://";', APP)
+        self.assertIn('location.protocol !== "chrome-extension:" && location.protocol !== "https:"', APP)
 
     def test_block_actions_use_short_input_delay_and_urgent_mesh_updates(self):
         self.assertIn("const PLACE_DELAY = 0.025;", ENGINE)
