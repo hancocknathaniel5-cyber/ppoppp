@@ -540,9 +540,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       monochrome:{skin:0xb8b8b8,shirt:0x55595e,pants:0x35383c,hair:0x202124}
     };
     const selected = palette[String(actor.skin||'classic')] || palette.classic;
-    const skin = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.skinColor,selected.skin),roughness:.94});
-    const shirt = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.shirtColor,selected.shirt),roughness:.96});
-    const pants = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.pantsColor,selected.pants),roughness:.96});
+    const skin = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.skinColor,selected.skin),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
+    const shirt = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.shirtColor,selected.shirt),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
+    const pants = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.pantsColor,selected.pants),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
     const hair = new THREE.MeshStandardNodeMaterial({color:selected.hair,roughness:.98});
     const detail = new THREE.MeshStandardNodeMaterial({color:0x25201d,roughness:.9});
     const parts = blockbenchPlayerRig && Array.isArray(blockbenchPlayerRig.parts) ? blockbenchPlayerRig.parts : [];
@@ -960,7 +960,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   const animalActors = new Map(), animalMaterials = new Map(), villagerMaterials = new Map();
   function villagerMaterial(hex) {
     const key = Number(hex).toString(16);
-    if (!villagerMaterials.has(key)) villagerMaterials.set(key, new THREE.MeshBasicNodeMaterial({ color: Number(hex) }));
+    if (!villagerMaterials.has(key)) villagerMaterials.set(key, new THREE.MeshStandardNodeMaterial({ color:Number(hex), roughness:.96, metalness:0 }));
     return villagerMaterials.get(key);
   }
   function animalMaterialFor(type, color = null) {
@@ -977,8 +977,16 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const palette={pig:[0xd98591,0xf0a5ad],cow:[0xe8e3d8,0x59483f],sheep:[0xe8e3d4,0xb9a99b],dog:[0xb98a5b,0x49352a],cat:[0xb9a18b,0x51483e],villager:[0xb88a63,0x493b32]};
     const base=customColor||new THREE.Color((palette[type]||palette.pig)[0]);
     const accent=customColor?base.clone().multiplyScalar(0.52):new THREE.Color((palette[type]||palette.pig)[1]);
-    const mats=[base,accent].map(value=>new THREE.MeshBasicNodeMaterial({color:value}));
+    const mats=[base,accent].map(value=>new THREE.MeshStandardNodeMaterial({color:value,roughness:.96,metalness:0}));
     animalMaterials.set(key,mats);return mats;
+  }
+  function enableAnimalActorShadows(group) {
+    group.traverse(object => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    return group;
   }
   function makeAnimalActor(type, appearance = {}) {
     const group=new THREE.Group();
@@ -1009,7 +1017,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
           addBox([0.14,0.48,0.14],[0.29,0.80,0],detail);
         }
       }
-      return group;
+      return enableAnimalActorShadows(group);
     }
     if(type==='villager') {
       const job=String(appearance.profession||'farmer');
@@ -1086,13 +1094,13 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         addBox([.39,.16,.38],[0,1.81,.02],accent);
         addBox([.43,.04,.41],[0,1.76,.02],hat);
       }
-      return group;
+      return enableAnimalActorShadows(group);
     }
     const [coat,detail]=animalMaterialFor(type),cow=type==='cow';
     const torso=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=.48;group.add(torso);
     const head=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,.77,.27);group.add(head);
     if(cow||type==='pig'){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:.23,cow?.18:.19,.10),detail);muzzle.position.set(0,cow?.69:.72,cow?.49:.46);group.add(muzzle);}
-    const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
+    const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return enableAnimalActorShadows(group);
   }
   function setAnimalModels(actors){
     const active=new Set();
@@ -1353,9 +1361,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const daylightFactor = smoothstep(0.015, 0.98, daylight);
     const twilightFactor = 1 - Math.min(1, Math.abs(sunHeight) / 0.34);
     const twilightBlend = smoothstep(0, 1, twilightFactor);
-    sunLight.intensity = caveMode ? 0.08 : (0.006 + daylightFactor * 3.05) * brightnessScale;
-    moonLight.intensity = caveMode ? 0.10 : (1 - daylightFactor) * 0.20 * brightnessScale;
-    skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
+    sunLight.intensity = caveMode ? 0.045 : (0.006 + daylightFactor * 3.05) * brightnessScale;
+    moonLight.intensity = caveMode ? 0.035 : (1 - daylightFactor) * 0.085 * brightnessScale;
+    skyFill.intensity = caveMode ? 0.58 : (0.035 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
     skyFill.color.setRGB(
       caveMode ? 0.48 : 0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
       caveMode ? 0.53 : 0.39 + daylightFactor * 0.55 + twilightBlend * 0.025,
