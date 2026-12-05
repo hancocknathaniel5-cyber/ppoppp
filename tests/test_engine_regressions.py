@@ -16,7 +16,7 @@ TSL_BUNDLE = (ROOT / "three" / "three.tsl.js").read_text(encoding="utf-8")
 class EngineRegressionChecks(unittest.TestCase):
     def test_unloaded_chunks_have_a_distinct_collision_state(self):
         self.assertIn("const COLLISION_UNLOADED = -1;", ENGINE)
-        self.assertRegex(ENGINE, r"if\s*\(!chunk\)\s*return COLLISION_UNLOADED;")
+        self.assertRegex(ENGINE, r"if\s*\(!chunk\s*\|\|\s*!chunk\.generationComplete\)\s*return COLLISION_UNLOADED;")
         self.assertIn("if (blockId === COLLISION_UNLOADED) return true;", ENGINE)
 
     def test_spawn_recovery_is_not_disabled_in_creative(self):
@@ -61,9 +61,26 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("chunkWorkScale = rawFrameMs > 34 ? 0.35 : rawFrameMs > 24 ? 0.60 : rawFrameMs > 18 ? 0.85 : 1;", ENGINE)
         self.assertIn("function getChunkCandidateOffsets(radius)", ENGINE)
         self.assertIn("cachedChunkOffsetRadius === radius", ENGINE)
-        self.assertIn("let generationBudget = chunkWorkScale >= 0.60 ? 1 : 0;", ENGINE)
+        self.assertIn("let generationBudget = chunkWorkScale >= 0.60 && chunkGenerationQueue.length < 3 ? 1 : 0;", ENGINE)
         self.assertIn("chunkPrepareTimer >= 0.11", ENGINE)
         self.assertNotIn("candidates.sort((a, b) => a.priority", ENGINE)
+
+    def test_chunk_terrain_is_generated_incrementally_with_bounded_frame_work(self):
+        self.assertIn("function* generateChunkContent(chunk)", ENGINE)
+        self.assertIn("chunkGenerationQueue.push({ chunk, iterator: generateChunkContent(chunk) })", ENGINE)
+        self.assertIn("function processChunkGeneration()", ENGINE)
+        self.assertIn("const timeBudgetMs = scale >= 0.85 ? 4.0", ENGINE)
+        self.assertIn("processChunkGeneration();", ENGINE)
+        self.assertIn("if (!chunk.generationComplete) return 0;", ENGINE)
+        self.assertIn("if (!chunk || !chunk.generationComplete) return COLLISION_UNLOADED;", ENGINE)
+        self.assertIn("if (!chunk.needsMesh || !chunk.generationComplete) continue;", ENGINE)
+        generator_start = ENGINE.index("function* generateChunkContent(chunk)")
+        generator_end = ENGINE.index("function putLocalGenerated(", generator_start)
+        self.assertGreaterEqual(ENGINE[generator_start:generator_end].count("yield;"), 7)
+
+    def test_cave_entrance_and_cave_decoration_checks_are_limited(self):
+        self.assertIn("y >= top - 16 && isCaveEntrance(x, y, z, top)", ENGINE)
+        self.assertIn("sampleY += 4", ENGINE)
 
     def test_mesh_rebuild_is_limited_and_sliced_under_load(self):
         self.assertIn("const MESH_Y_LAYERS_PER_FRAME = 24;", ENGINE)
