@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.1-hud-layout-reticle', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.2-hud-animation-worldgen', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.25.1-hud-layout-reticle';
+  const VERSION = '4.25.2-hud-animation-worldgen';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1424,6 +1424,19 @@
     let sprintToggled = false;
     const HUD_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
     let hudPosition = HUD_POSITIONS.includes(options.hudPosition) ? options.hudPosition : 'top-right';
+    const HUD_DRAG_STORAGE_KEY = 'picocraft_hud_drag_position_v1';
+    let hudDragPosition = null;
+    let hudDragPointer = null;
+    try {
+      const savedHudPosition = global.localStorage && global.localStorage.getItem(HUD_DRAG_STORAGE_KEY);
+      const parsedHudPosition = savedHudPosition ? JSON.parse(savedHudPosition) : null;
+      if (parsedHudPosition && Number.isFinite(Number(parsedHudPosition.x)) && Number.isFinite(Number(parsedHudPosition.y))) {
+        hudDragPosition = {
+          x: clamp(Number(parsedHudPosition.x), 0, 1),
+          y: clamp(Number(parsedHudPosition.y), 0, 1)
+        };
+      }
+    } catch (_) {}
 
     function isSprinting() {
       return sprintMode === 'toggle' ? sprintToggled : keys.has('q');
@@ -1825,30 +1838,60 @@
 
     // Position the status panel within the visible game viewport, respecting
     // device cutouts and the narrow widths of mobile browser windows.
-    function applyHudPosition(nextPosition) {
+    function saveHudDragPosition() {
+      try {
+        if (hudDragPosition) global.localStorage.setItem(HUD_DRAG_STORAGE_KEY, JSON.stringify(hudDragPosition));
+        else global.localStorage.removeItem(HUD_DRAG_STORAGE_KEY);
+      } catch (_) {}
+    }
+
+    // Presets establish a starting point. The panel can then be dragged to
+    // any safe point in the game viewport and that exact placement is saved.
+    function applyHudPosition(nextPosition, resetCustom = false) {
+      const presetChanged = HUD_POSITIONS.includes(nextPosition) && nextPosition !== hudPosition;
       if (HUD_POSITIONS.includes(nextPosition)) hudPosition = nextPosition;
+      if (resetCustom || presetChanged) {
+        hudDragPosition = null;
+        try { global.localStorage.removeItem(HUD_DRAG_STORAGE_KEY); } catch (_) {}
+      }
       if (!statusElement) return false;
-      const safeTop = 'max(12px, env(safe-area-inset-top))';
-      const safeLeft = 'max(12px, env(safe-area-inset-left))';
-      const safeRight = 'max(12px, env(safe-area-inset-right))';
-      const safeBottom = 'max(12px, env(safe-area-inset-bottom))';
-      const anchors = {
-        'top-left': { top:safeTop, right:'auto', bottom:'auto', left:safeLeft, transform:'none' },
-        'top-center': { top:safeTop, right:'auto', bottom:'auto', left:'50%', transform:'translateX(-50%)' },
-        'top-right': { top:safeTop, right:safeRight, bottom:'auto', left:'auto', transform:'none' },
-        'center-left': { top:'50%', right:'auto', bottom:'auto', left:safeLeft, transform:'translateY(-50%)' },
-        'center-right': { top:'50%', right:safeRight, bottom:'auto', left:'auto', transform:'translateY(-50%)' },
-        'bottom-left': { top:'auto', right:'auto', bottom:safeBottom, left:safeLeft, transform:'none' },
-        'bottom-center': { top:'auto', right:'auto', bottom:'78px', left:'50%', transform:'translateX(-50%)' },
-        'bottom-right': { top:'auto', right:safeRight, bottom:safeBottom, left:'auto', transform:'none' }
-      };
-      const anchor = anchors[hudPosition] || anchors['top-right'];
-      for (const [property, value] of Object.entries(anchor)) {
-        statusElement.style.setProperty(property, value, 'important');
+
+      if (hudDragPosition && uiRoot) {
+        const bounds = uiRoot.getBoundingClientRect();
+        const panelWidth = statusElement.offsetWidth || 0;
+        const panelHeight = statusElement.offsetHeight || 0;
+        const maxLeft = Math.max(8, bounds.width - panelWidth - 8);
+        const maxTop = Math.max(8, bounds.height - panelHeight - 92);
+        const left = 8 + (maxLeft - 8) * clamp(hudDragPosition.x, 0, 1);
+        const top = 8 + (maxTop - 8) * clamp(hudDragPosition.y, 0, 1);
+        statusElement.style.setProperty('top', top + 'px', 'important');
+        statusElement.style.setProperty('left', left + 'px', 'important');
+        statusElement.style.setProperty('right', 'auto', 'important');
+        statusElement.style.setProperty('bottom', 'auto', 'important');
+        statusElement.style.setProperty('transform', 'none', 'important');
+      } else {
+        const safeTop = 'max(12px, env(safe-area-inset-top))';
+        const safeLeft = 'max(12px, env(safe-area-inset-left))';
+        const safeRight = 'max(12px, env(safe-area-inset-right))';
+        const safeBottom = 'max(12px, env(safe-area-inset-bottom))';
+        const anchors = {
+          'top-left': { top:safeTop, right:'auto', bottom:'auto', left:safeLeft, transform:'none' },
+          'top-center': { top:safeTop, right:'auto', bottom:'auto', left:'50%', transform:'translateX(-50%)' },
+          'top-right': { top:safeTop, right:safeRight, bottom:'auto', left:'auto', transform:'none' },
+          'center-left': { top:'50%', right:'auto', bottom:'auto', left:safeLeft, transform:'translateY(-50%)' },
+          'center-right': { top:'50%', right:safeRight, bottom:'auto', left:'auto', transform:'translateY(-50%)' },
+          'bottom-left': { top:'auto', right:'auto', bottom:safeBottom, left:safeLeft, transform:'none' },
+          'bottom-center': { top:'auto', right:'auto', bottom:'78px', left:'50%', transform:'translateX(-50%)' },
+          'bottom-right': { top:'auto', right:safeRight, bottom:safeBottom, left:'auto', transform:'none' }
+        };
+        const anchor = anchors[hudPosition] || anchors['top-right'];
+        for (const [property, value] of Object.entries(anchor)) {
+          statusElement.style.setProperty(property, value, 'important');
+        }
       }
       statusElement.dataset.position = hudPosition;
       if (journeyPanelElement) {
-        if (hudPosition === 'top-left') {
+        if (!hudDragPosition && hudPosition === 'top-left') {
           journeyPanelElement.style.setProperty('top', 'max(72px, calc(env(safe-area-inset-top) + 60px))', 'important');
         } else {
           journeyPanelElement.style.removeProperty('top');
@@ -1856,7 +1899,6 @@
       }
       return true;
     }
-
     // Broad ocean basins are generated from a low-frequency field. The
     // separate archipelago field raises coherent groups of islands inside those
     // basins; it never creates one-block "islands" from height noise.
@@ -2593,40 +2635,39 @@
         yield;
       }
 
-      // Small broken stone rings act as low-cost landmarks. Anchors are selected
-      // from a coarse world grid, so every neighbouring chunk builds the same ruin.
-      const ruinGrid = 72;
-      const minRuinX = floorDiv(baseX - 4, ruinGrid);
-      const maxRuinX = floorDiv(baseX + CHUNK_SIZE + 4, ruinGrid);
-      const minRuinZ = floorDiv(baseZ - 4, ruinGrid);
-      const maxRuinZ = floorDiv(baseZ + CHUNK_SIZE + 4, ruinGrid);
+      // Buried, irregular stone fragments add old-world texture without making
+      // obvious circles, pillars or perfectly repeated ground patterns.
+      const ruinGrid = 96;
+      const minRuinX = floorDiv(baseX - 5, ruinGrid);
+      const maxRuinX = floorDiv(baseX + CHUNK_SIZE - 1 + 5, ruinGrid);
+      const minRuinZ = floorDiv(baseZ - 5, ruinGrid);
+      const maxRuinZ = floorDiv(baseZ + CHUNK_SIZE - 1 + 5, ruinGrid);
       for (let rz = minRuinZ; rz <= maxRuinZ; rz++) {
         for (let rx = minRuinX; rx <= maxRuinX; rx++) {
-          if (hash2(rx, rz, seed ^ 0x51a7) < 0.82) continue;
-          const ruinX = rx * ruinGrid + 8 + Math.floor(hash2(rx, rz, seed ^ 0x51a8) * 56);
-          const ruinZ = rz * ruinGrid + 8 + Math.floor(hash2(rz, rx, seed ^ 0x51a9) * 56);
+          if (hash2(rx, rz, seed ^ 0x51a7) < 0.90) continue;
+          const ruinX = rx * ruinGrid + 12 + Math.floor(hash2(rx, rz, seed ^ 0x51a8) * 72);
+          const ruinZ = rz * ruinGrid + 12 + Math.floor(hash2(rz, rx, seed ^ 0x51a9) * 72);
           if (Math.abs(ruinX - (baseX + 8)) > 13 || Math.abs(ruinZ - (baseZ + 8)) > 13) continue;
           const ruinBiome = biomeAt(ruinX, ruinZ);
-          if (ruinBiome === 'snowy' || ruinBiome === 'taiga' || heightAt(ruinX, ruinZ) <= 12) continue;
+          const anchorGround = heightAt(ruinX, ruinZ);
+          if (ruinBiome === 'snowy' || ruinBiome === 'taiga' || isWaterBiome(ruinBiome) ||
+              ruinBiome === 'beach' || anchorGround <= 12) continue;
           const material = (ruinBiome === 'desert' || ruinBiome === 'badlands') ? 29 : 32;
-          for (let dz = -2; dz <= 2; dz++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
-              if (!edge) continue;
+          let fragments = 0;
+          for (let dz = -4; dz <= 4 && fragments < 8; dz++) {
+            for (let dx = -4; dx <= 4 && fragments < 8; dx++) {
               const wx = ruinX + dx, wz = ruinZ + dz;
-              const floorY = heightAt(wx, wz) + 1;
-              const corner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
+              const groundY = heightAt(wx, wz);
+              if (Math.abs(groundY - anchorGround) > 2) continue;
               const roll = hash2(wx, wz, seed ^ 0x51aa);
-              if (!corner && roll < 0.48) continue;
-              const pillarHeight = corner ? 2 + Math.floor(roll * 3) : 1;
-              for (let h = 0; h < pillarHeight; h++) {
-                putLocalGenerated(chunk, wx, floorY + h, wz, material);
-              }
+              if (roll < 0.92) continue;
+              // Replacing the surface block buries most of each fragment; only
+              // a very rare piece has one extra block above the ground.
+              putLocalGenerated(chunk, wx, groundY, wz, material);
+              if (roll > 0.997) putLocalGenerated(chunk, wx, groundY + 1, wz, material);
+              fragments++;
             }
           }
-          // A small broken centre marker makes the site readable from a distance.
-          putLocalGenerated(chunk, ruinX, heightAt(ruinX, ruinZ) + 1, ruinZ,
-            (ruinBiome === 'desert' || ruinBiome === 'badlands') ? 29 : 10);
         }
       }
 
@@ -5545,6 +5586,50 @@
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
       applyHudPosition(hudPosition);
+      if (statusElement) {
+        statusElement.title = 'Drag to move the status HUD';
+        listen(statusElement, 'pointerdown', event => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          const rect = statusElement.getBoundingClientRect();
+          hudDragPointer = {
+            id:event.pointerId,
+            offsetX:event.clientX - rect.left,
+            offsetY:event.clientY - rect.top
+          };
+          statusElement.classList.add('pc-hud-dragging');
+          try { statusElement.setPointerCapture(event.pointerId); } catch (_) {}
+          event.preventDefault();
+        });
+        listen(statusElement, 'pointermove', event => {
+          if (!hudDragPointer || event.pointerId !== hudDragPointer.id || !uiRoot) return;
+          const bounds = uiRoot.getBoundingClientRect();
+          const maxLeft = Math.max(8, bounds.width - statusElement.offsetWidth - 8);
+          const maxTop = Math.max(8, bounds.height - statusElement.offsetHeight - 92);
+          const left = clamp(event.clientX - bounds.left - hudDragPointer.offsetX, 8, maxLeft);
+          const top = clamp(event.clientY - bounds.top - hudDragPointer.offsetY, 8, maxTop);
+          hudDragPosition = {
+            x:maxLeft > 8 ? (left - 8) / (maxLeft - 8) : 0,
+            y:maxTop > 8 ? (top - 8) / (maxTop - 8) : 0
+          };
+          applyHudPosition();
+          event.preventDefault();
+        });
+        const finishHudDrag = event => {
+          if (!hudDragPointer || event.pointerId !== hudDragPointer.id) return;
+          const pointerId = hudDragPointer.id;
+          hudDragPointer = null;
+          statusElement.classList.remove('pc-hud-dragging');
+          try {
+            if (statusElement.hasPointerCapture(pointerId)) statusElement.releasePointerCapture(pointerId);
+          } catch (_) {}
+          saveHudDragPosition();
+        };
+        listen(statusElement, 'pointerup', finishHudDrag);
+        listen(statusElement, 'pointercancel', finishHudDrag);
+        listen(global, 'resize', () => {
+          if (hudDragPosition) applyHudPosition();
+        });
+      }
       joystick = uiRoot.querySelector('.pc-joystick');
       debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
       refreshJourneyUI();
@@ -5558,14 +5643,21 @@
         .pc-debug-head button{width:26px;height:26px;border:1px solid #78906f;border-radius:5px;background:#243a2a;color:white;font-size:18px;}
         .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
         .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
-        .pc-status{position:absolute;top:14px;right:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 13px;background:#101b16e8;border:1px solid #ffffff32;border-radius:9px;font-size:14px;font-weight:800;line-height:1.35;box-shadow:0 4px 18px #0008;white-space:normal;overflow-wrap:anywhere;backdrop-filter:blur(8px);}
+        .pc-status{position:absolute;top:14px;right:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 13px;background:#101b16e8;border:1px solid #ffffff32;border-radius:9px;font-size:14px;font-weight:800;line-height:1.35;box-shadow:0 4px 18px #0008;white-space:normal;overflow-wrap:anywhere;backdrop-filter:blur(8px);pointer-events:auto;touch-action:none;user-select:none;cursor:grab;transition:top .16s ease,left .16s ease,right .16s ease,bottom .16s ease,transform .16s ease;will-change:top,left;}
+        .pc-status.pc-hud-dragging{cursor:grabbing;transition:none!important;}
         .pc-journey{position:absolute;top:62px;left:max(12px,env(safe-area-inset-left));width:min(238px,calc(100vw - 28px));max-height:38vh;overflow:auto;padding:9px 10px 8px;background:rgba(11,24,17,.88);border:1px solid rgba(198,231,182,.34);border-radius:9px;box-shadow:0 5px 18px #0007;pointer-events:none;text-shadow:0 1px 2px #000;}
         .pc-journey[hidden]{display:none!important}.pc-journey-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:1px;color:#d9edcf;margin-bottom:6px}.pc-journey-head span{color:#f3d48b;font-size:10px;letter-spacing:0}
         .pc-journey-row{margin:5px 0 7px}.pc-journey-row-top{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-weight:700;color:#fff}.pc-journey-row-top small{font-size:9px;color:#d4decf;font-weight:500;white-space:nowrap}.pc-journey-bar{height:4px;margin-top:3px;background:#ffffff24;border-radius:5px;overflow:hidden}.pc-journey-fill{height:100%;background:linear-gradient(90deg,#84b95f,#d5ce73);border-radius:5px}.pc-journey-foot{font-size:9px;color:#b9c9b2;opacity:.88;margin-top:4px;line-height:1.35}
         .pc-hud-hidden #pc-status,.pc-hud-hidden #pc-hotbar,.pc-hud-hidden #pc-vitals,.pc-hud-hidden #pc-crosshair,.pc-hud-hidden #pc-breakbar{opacity:0!important;pointer-events:none!important;transition:opacity .15s ease;}
 
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
-        .pc-crosshair{position:absolute;left:50%;top:50%;width:24px;height:24px;transform:translate(-50%,-50%);pointer-events:none;opacity:.96;filter:drop-shadow(0 1px 2px #000b);}.pc-crosshair-arm{position:absolute;display:block;width:6px;height:2px;border-radius:2px;background:#f2ffe9;box-shadow:0 0 0 1px #17251a88;}.pc-crosshair-top{left:50%;top:1px;transform:translateX(-50%);}.pc-crosshair-right{right:1px;top:50%;transform:translateY(-50%);}.pc-crosshair-bottom{left:50%;bottom:1px;transform:translateX(-50%);}.pc-crosshair-left{left:1px;top:50%;transform:translateY(-50%);}.pc-crosshair-dot{position:absolute;left:50%;top:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:#c9f49d;box-shadow:0 0 0 1px #101a12;}
+        #pc-engine-ui #pc-crosshair{position:absolute!important;left:50%!important;top:50%!important;width:22px!important;height:22px!important;display:block!important;transform:translate(-50%,-50%)!important;pointer-events:none;opacity:.98;filter:drop-shadow(0 1px 2px #000b);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-arm{position:absolute;display:block;border-radius:1px;background:#f2ffe9;box-shadow:0 0 0 1px #17251a88;}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-top{left:50%;top:0;width:2px;height:5px;transform:translateX(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-right{right:0;top:50%;width:5px;height:2px;transform:translateY(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-bottom{left:50%;bottom:0;width:2px;height:5px;transform:translateX(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-left{left:0;top:50%;width:5px;height:2px;transform:translateY(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-dot{position:absolute;left:50%;top:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:#c9f49d;box-shadow:0 0 0 1px #101a12;}
         .pc-message{position:absolute;left:50%;top:63%;transform:translate(-50%,-50%);padding:7px 12px;background:#101b16e8;border-radius:7px;font-size:13px;opacity:0;transition:opacity .15s;}.pc-message.visible{opacity:1}
         .pc-hotbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
         .pc-slot{width:43px;height:43px;display:flex;align-items:center;justify-content:center;position:relative;background:#17231de8;border:2px solid #9aab9a88;border-radius:5px;box-sizing:border-box;cursor:pointer;color:white;font-size:10px;}
@@ -6704,9 +6796,9 @@
           : rawSpeed;
         const movingTarget = entry.animSpeed > .07 ? 1 : 0;
         entry.walkBlend = (entry.walkBlend || 0) + (movingTarget - (entry.walkBlend || 0)) * (1 - Math.exp(-animDt * 12));
-        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*2.8;
-        const stride=Math.sin(entry.walkPhase)*.14*entry.walkBlend;
-        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.085*entry.walkBlend;
+        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*1.7;
+        const stride=Math.sin(entry.walkPhase)*.16*entry.walkBlend;
+        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.10*entry.walkBlend;
         const bob=Math.abs(Math.sin(entry.walkPhase))*.012*entry.walkBlend;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
@@ -6735,6 +6827,7 @@
     let localAvatarLastPosition = null;
     let localAvatarWalkPhase = 0;
     let localAvatarLastFrameTime = 0;
+    let localAvatarSpeed = 0;
     let localAvatarMovementBlend = 0;
     let localAvatarSprintBlend = 0;
     let localAvatarCrouchBlend = 0;
@@ -6745,7 +6838,7 @@
       const currentPosition = { x: player.x, z: player.z };
       const now = performance.now();
       const animDt = localAvatarLastFrameTime
-        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.05)
+        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.12)
         : 0;
       localAvatarLastFrameTime = now;
       let movedDistance = 0;
@@ -6754,12 +6847,16 @@
           currentPosition.x - localAvatarLastPosition.x,
           currentPosition.z - localAvatarLastPosition.z
         );
-        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 3.25;
-        else movedDistance = 0;
       }
       localAvatarLastPosition = currentPosition;
-      const movingTarget = movedDistance > 0.0015 ? 1 : 0;
-      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
+      const plausibleTravel = movedDistance <= Math.max(0.85, animDt * 10);
+      const measuredSpeed = plausibleTravel && animDt > 0.001
+        ? clamp(movedDistance / animDt, 0, 9.5)
+        : 0;
+      localAvatarSpeed += (measuredSpeed - localAvatarSpeed) * (1 - Math.exp(-animDt * 9));
+      localAvatarWalkPhase += localAvatarSpeed * animDt * 1.45;
+      const movingTarget = localAvatarSpeed > 0.16 ? 1 : 0;
+      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 11));
       const sprintTarget = isSprinting() && !keys.has('shift') && localAvatarMovementBlend > 0.04 ? 1 : 0;
       localAvatarSprintBlend += (sprintTarget - localAvatarSprintBlend) * (1 - Math.exp(-animDt * 9));
       const crouchTarget = keys.has('shift') && !(fly && mode === 'creative') ? 1 : 0;
@@ -6767,15 +6864,15 @@
       const jump = fly && mode === 'creative'
         ? Math.max(-1, Math.min(1, ((keys.has(' ') ? 1 : 0) - (keys.has('shift') ? 1 : 0)) * 0.45))
         : Math.max(-1, Math.min(1, verticalVelocity / 7.1));
-      const stride = Math.sin(localAvatarWalkPhase) * (.54 + .18 * localAvatarSprintBlend) * localAvatarMovementBlend;
-      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.46 + .12 * localAvatarSprintBlend) * localAvatarMovementBlend;
-      const bob = Math.abs(Math.sin(localAvatarWalkPhase * 2)) * (.027 + .008 * localAvatarSprintBlend) * localAvatarMovementBlend + Math.max(0, jump) * .014;
+      const stride = Math.sin(localAvatarWalkPhase) * (.34 + .08 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const bob = Math.abs(Math.sin(localAvatarWalkPhase * 2)) * (.012 + .004 * localAvatarSprintBlend) * localAvatarMovementBlend + Math.max(0, jump) * .014;
       const attackAge = playerAttackStartedAt ? (now - playerAttackStartedAt) / 340 : 1;
       const attackProgress = playerAttackStartedAt && attackAge >= 0 && attackAge < 1 ? attackAge : 0;
       if (playerAttackStartedAt && attackAge >= 1) playerAttackStartedAt = 0;
       const attackPulse = Math.sin(attackProgress * Math.PI);
       const actionSwing = breakHeld ? (-.28 + Math.sin(now * .018) * .20) : eatState ? -.18 : attackPulse * .92;
-      const bodyLean = .025 * localAvatarMovementBlend + .105 * localAvatarSprintBlend + Math.max(0, jump) * .035;
+      const bodyLean = .018 * localAvatarMovementBlend + .045 * localAvatarSprintBlend + Math.max(0, jump) * .025;
       localAvatarPose = {
         walkBlend:localAvatarMovementBlend, walkPhase:localAvatarWalkPhase,
         sprint:localAvatarSprintBlend, crouch:localAvatarCrouchBlend, jump,
@@ -8100,7 +8197,7 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
-        if (HUD_POSITIONS.includes(nextSettings.hudPosition) && nextSettings.hudPosition !== hudPosition) applyHudPosition(nextSettings.hudPosition);
+        if (HUD_POSITIONS.includes(nextSettings.hudPosition) && (nextSettings.hudPosition !== hudPosition || nextSettings.resetHudPosition === true)) applyHudPosition(nextSettings.hudPosition, nextSettings.resetHudPosition === true);
         if (['hold', 'toggle'].includes(nextSettings.sprintMode) && nextSettings.sprintMode !== sprintMode) {
           sprintMode = nextSettings.sprintMode;
           sprintToggled = false;
