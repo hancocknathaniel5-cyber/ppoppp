@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft Companion – 4.25.0</title>
+<title>PicoCraft Companion – 4.25.1</title>
 
 <style>
 :root {
@@ -2149,6 +2149,23 @@ body[data-theme="sunset"] {
 
       <div class="setting">
         <div>
+          <strong>Status HUD position</strong>
+          <small>Move health, hunger, biome, time and coordinates to a screen edge or side.</small>
+        </div>
+        <select id="hudPosition">
+          <option value="top-left">Top left</option>
+          <option value="top-center">Top centre</option>
+          <option value="top-right" selected>Top right</option>
+          <option value="center-left">Middle left</option>
+          <option value="center-right">Middle right</option>
+          <option value="bottom-left">Bottom left</option>
+          <option value="bottom-center">Bottom centre</option>
+          <option value="bottom-right">Bottom right</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
           <strong>Render distance</strong>
           <small>Desktop default is 16 chunks. Lower this if your GPU or system memory struggles.</small>
         </div>
@@ -2383,7 +2400,7 @@ body[data-theme="sunset"] {
 <div id="appToast"></div>
 
 <!-- The gameplay engine coordinates world simulation and dynamically loads the Three.js WebGPU renderer. -->
-<script src="engine.js?v=4.25.0-biome-controls-qol-20261205"></script>
+<script src="engine.js?v=4.25.1-hud-layout-reticle-20261205"></script>
 <script src="mod-runtime.js"></script>
 <script src="qa-bot.js"></script>
 <script src="app.js"></script>

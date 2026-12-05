@@ -376,6 +376,7 @@ function startGame(gameOptions = null) {
         waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
         sprintMode: ["hold", "toggle"].includes(savedGameSettings.sprintMode) ? savedGameSettings.sprintMode : "toggle",
+        hudPosition: ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(savedGameSettings.hudPosition) ? savedGameSettings.hudPosition : "top-right",
         playerCombat: true,
         onPlayerAttack: attack => {
           if (worldRoomCode && worldRoomStarted) {
@@ -1494,6 +1495,7 @@ function loadSettings() {
     $("themeSelect").value = saved.theme || "forest";
     $("inputMode").value = ["auto", "pc", "touchscreen"].includes(saved.inputMode) ? saved.inputMode : "auto";
     $("sprintMode").value = ["hold", "toggle"].includes(saved.sprintMode) ? saved.sprintMode : "toggle";
+    $("hudPosition").value = ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(saved.hudPosition) ? saved.hudPosition : "top-right";
     $("showPerformance").checked =
       saved.showPerformance !== false;
 
@@ -1527,6 +1529,7 @@ function saveSettings() {
     theme: $("themeSelect").value,
     inputMode: $("inputMode").value,
     sprintMode: $("sprintMode").value,
+    hudPosition: $("hudPosition").value,
     showPerformance: $("showPerformance").checked,
     reducedMotion: $("reducedMotion").checked,
     hudScale: Number($("hudScale").value),
@@ -1591,6 +1594,7 @@ function applySettings() {
       fieldOfView: Number($("fieldOfView").value),
       lookSensitivity: Number($("lookSensitivity").value),
       sprintMode: $("sprintMode").value,
+      hudPosition: $("hudPosition").value,
       waterWaves: $("shaderWaterWaves").checked,
       waterShimmer: $("shaderWaterShimmer").checked,
       colorGrading: $("shaderColorGrading").checked,
@@ -1605,6 +1609,7 @@ function applySettings() {
   "themeSelect",
   "inputMode",
   "sprintMode",
+  "hudPosition",
   "showPerformance",
   "reducedMotion",
   "hudScale",
@@ -1633,6 +1638,7 @@ $("resetSettings").addEventListener("click", () => {
   $("themeSelect").value = "forest";
   $("inputMode").value = "auto";
   $("sprintMode").value = "toggle";
+  $("hudPosition").value = "top-right";
   $("showPerformance").checked = true;
   $("reducedMotion").checked = false;
   $("hudScale").value = 100;

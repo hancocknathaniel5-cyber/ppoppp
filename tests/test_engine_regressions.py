@@ -93,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.25.0-biome-controls-qol", ENGINE)
+        self.assertIn("4.25.1-hud-layout-reticle", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.0-biome-controls-qol', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.1-hud-layout-reticle', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -157,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.25.0-biome-controls-qol-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.25.1-hud-layout-reticle-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -664,6 +664,32 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_default_loadout_keeps_optional_cave_flora_off(self):
         self.assertIn('const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","stoneworks"];', APP)
         self.assertIn('biomes:["lush_caves"], chance:0.035, type:"cave"', FOREST_MOD)
+
+
+    def test_status_hud_position_is_persistent_and_live_configurable(self):
+        positions = ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"]
+        for position in positions:
+            self.assertIn('value="' + position + '"', PAGE)
+        self.assertIn("const HUD_POSITIONS = [", ENGINE)
+        self.assertIn("function applyHudPosition(nextPosition)", ENGINE)
+        self.assertIn("statusElement.style.setProperty(property, value, 'important')", ENGINE)
+        self.assertIn('hudPosition: ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(savedGameSettings.hudPosition)', APP)
+        self.assertIn('hudPosition: $("hudPosition").value', APP)
+        self.assertIn("hudPosition,", ENGINE)
+
+    def test_status_hud_wraps_and_respects_mobile_viewport_width(self):
+        self.assertIn("max-width:calc(100vw - 24px)", ENGINE)
+        self.assertIn("flex-wrap:wrap", ENGINE)
+        self.assertIn("env(safe-area-inset-left)", ENGINE)
+        self.assertIn("env(safe-area-inset-right)", ENGINE)
+        self.assertIn("journeyPanelElement.style.setProperty('top'", ENGINE)
+
+    def test_crosshair_is_a_minimal_custom_reticle(self):
+        self.assertIn('class="pc-crosshair" aria-hidden="true"><span class="pc-crosshair-arm pc-crosshair-top"', ENGINE)
+        self.assertIn("pc-crosshair-dot", ENGINE)
+        self.assertIn(".pc-crosshair-arm", ENGINE)
+        self.assertIn("background:#c9f49d", ENGINE)
+        self.assertNotIn('<div id="pc-crosshair" class="pc-crosshair">+</div>', ENGINE)
 
 if __name__ == "__main__":
     unittest.main()

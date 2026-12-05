@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.0-biome-controls-qol', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.1-hud-layout-reticle', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.25.0-biome-controls-qol';
+  const VERSION = '4.25.1-hud-layout-reticle';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1422,6 +1422,8 @@
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
     let sprintMode = ['hold', 'toggle'].includes(options.sprintMode) ? options.sprintMode : 'toggle';
     let sprintToggled = false;
+    const HUD_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
+    let hudPosition = HUD_POSITIONS.includes(options.hudPosition) ? options.hudPosition : 'top-right';
 
     function isSprinting() {
       return sprintMode === 'toggle' ? sprintToggled : keys.has('q');
@@ -1819,6 +1821,40 @@
     function listen(target, type, handler, opts) {
       target.addEventListener(type, handler, opts);
       eventHandlers.push(() => target.removeEventListener(type, handler, opts));
+    }
+
+    // Position the status panel within the visible game viewport, respecting
+    // device cutouts and the narrow widths of mobile browser windows.
+    function applyHudPosition(nextPosition) {
+      if (HUD_POSITIONS.includes(nextPosition)) hudPosition = nextPosition;
+      if (!statusElement) return false;
+      const safeTop = 'max(12px, env(safe-area-inset-top))';
+      const safeLeft = 'max(12px, env(safe-area-inset-left))';
+      const safeRight = 'max(12px, env(safe-area-inset-right))';
+      const safeBottom = 'max(12px, env(safe-area-inset-bottom))';
+      const anchors = {
+        'top-left': { top:safeTop, right:'auto', bottom:'auto', left:safeLeft, transform:'none' },
+        'top-center': { top:safeTop, right:'auto', bottom:'auto', left:'50%', transform:'translateX(-50%)' },
+        'top-right': { top:safeTop, right:safeRight, bottom:'auto', left:'auto', transform:'none' },
+        'center-left': { top:'50%', right:'auto', bottom:'auto', left:safeLeft, transform:'translateY(-50%)' },
+        'center-right': { top:'50%', right:safeRight, bottom:'auto', left:'auto', transform:'translateY(-50%)' },
+        'bottom-left': { top:'auto', right:'auto', bottom:safeBottom, left:safeLeft, transform:'none' },
+        'bottom-center': { top:'auto', right:'auto', bottom:'78px', left:'50%', transform:'translateX(-50%)' },
+        'bottom-right': { top:'auto', right:safeRight, bottom:safeBottom, left:'auto', transform:'none' }
+      };
+      const anchor = anchors[hudPosition] || anchors['top-right'];
+      for (const [property, value] of Object.entries(anchor)) {
+        statusElement.style.setProperty(property, value, 'important');
+      }
+      statusElement.dataset.position = hudPosition;
+      if (journeyPanelElement) {
+        if (hudPosition === 'top-left') {
+          journeyPanelElement.style.setProperty('top', 'max(72px, calc(env(safe-area-inset-top) + 60px))', 'important');
+        } else {
+          journeyPanelElement.style.removeProperty('top');
+        }
+      }
+      return true;
     }
 
     // Broad ocean basins are generated from a low-frequency field. The
@@ -5444,7 +5480,7 @@
           <div id="pc-journey-list"></div>
           <div class="pc-journey-foot">Press R or Use near a villager to trade. Progress saves with this world.</div>
         </section>
-        <div id="pc-crosshair" class="pc-crosshair">+</div>
+        <div id="pc-crosshair" class="pc-crosshair" aria-hidden="true"><span class="pc-crosshair-arm pc-crosshair-top"></span><span class="pc-crosshair-arm pc-crosshair-right"></span><span class="pc-crosshair-arm pc-crosshair-bottom"></span><span class="pc-crosshair-arm pc-crosshair-left"></span><span class="pc-crosshair-dot"></span></div>
         <div id="pc-message" class="pc-message"></div>
         <div id="pc-hotbar" class="pc-hotbar"></div>
         <div id="pc-inventory" class="pc-inventory" style="display:none">
@@ -5508,6 +5544,7 @@
       messageElement = uiRoot.querySelector('#pc-message');
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
+      applyHudPosition(hudPosition);
       joystick = uiRoot.querySelector('.pc-joystick');
       debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
       refreshJourneyUI();
@@ -5521,14 +5558,14 @@
         .pc-debug-head button{width:26px;height:26px;border:1px solid #78906f;border-radius:5px;background:#243a2a;color:white;font-size:18px;}
         .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
         .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
-        .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
-        .pc-journey{position:absolute;top:62px;left:14px;width:min(238px,calc(100vw - 28px));max-height:38vh;overflow:auto;padding:9px 10px 8px;background:rgba(11,24,17,.88);border:1px solid rgba(198,231,182,.34);border-radius:9px;box-shadow:0 5px 18px #0007;pointer-events:none;text-shadow:0 1px 2px #000;}
+        .pc-status{position:absolute;top:14px;right:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 13px;background:#101b16e8;border:1px solid #ffffff32;border-radius:9px;font-size:14px;font-weight:800;line-height:1.35;box-shadow:0 4px 18px #0008;white-space:normal;overflow-wrap:anywhere;backdrop-filter:blur(8px);}
+        .pc-journey{position:absolute;top:62px;left:max(12px,env(safe-area-inset-left));width:min(238px,calc(100vw - 28px));max-height:38vh;overflow:auto;padding:9px 10px 8px;background:rgba(11,24,17,.88);border:1px solid rgba(198,231,182,.34);border-radius:9px;box-shadow:0 5px 18px #0007;pointer-events:none;text-shadow:0 1px 2px #000;}
         .pc-journey[hidden]{display:none!important}.pc-journey-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:1px;color:#d9edcf;margin-bottom:6px}.pc-journey-head span{color:#f3d48b;font-size:10px;letter-spacing:0}
         .pc-journey-row{margin:5px 0 7px}.pc-journey-row-top{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-weight:700;color:#fff}.pc-journey-row-top small{font-size:9px;color:#d4decf;font-weight:500;white-space:nowrap}.pc-journey-bar{height:4px;margin-top:3px;background:#ffffff24;border-radius:5px;overflow:hidden}.pc-journey-fill{height:100%;background:linear-gradient(90deg,#84b95f,#d5ce73);border-radius:5px}.pc-journey-foot{font-size:9px;color:#b9c9b2;opacity:.88;margin-top:4px;line-height:1.35}
         .pc-hud-hidden #pc-status,.pc-hud-hidden #pc-hotbar,.pc-hud-hidden #pc-vitals,.pc-hud-hidden #pc-crosshair,.pc-hud-hidden #pc-breakbar{opacity:0!important;pointer-events:none!important;transition:opacity .15s ease;}
 
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
-        .pc-crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px Arial;color:white;opacity:.9;}
+        .pc-crosshair{position:absolute;left:50%;top:50%;width:24px;height:24px;transform:translate(-50%,-50%);pointer-events:none;opacity:.96;filter:drop-shadow(0 1px 2px #000b);}.pc-crosshair-arm{position:absolute;display:block;width:6px;height:2px;border-radius:2px;background:#f2ffe9;box-shadow:0 0 0 1px #17251a88;}.pc-crosshair-top{left:50%;top:1px;transform:translateX(-50%);}.pc-crosshair-right{right:1px;top:50%;transform:translateY(-50%);}.pc-crosshair-bottom{left:50%;bottom:1px;transform:translateX(-50%);}.pc-crosshair-left{left:1px;top:50%;transform:translateY(-50%);}.pc-crosshair-dot{position:absolute;left:50%;top:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:#c9f49d;box-shadow:0 0 0 1px #101a12;}
         .pc-message{position:absolute;left:50%;top:63%;transform:translate(-50%,-50%);padding:7px 12px;background:#101b16e8;border-radius:7px;font-size:13px;opacity:0;transition:opacity .15s;}.pc-message.visible{opacity:1}
         .pc-hotbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
         .pc-slot{width:43px;height:43px;display:flex;align-items:center;justify-content:center;position:relative;background:#17231de8;border:2px solid #9aab9a88;border-radius:5px;box-sizing:border-box;cursor:pointer;color:white;font-size:10px;}
@@ -5545,7 +5582,7 @@
         .pc-furnace-panel{display:flex;flex-direction:column;gap:12px;padding:14px;background:#aaa;border:2px solid #777;border-top-color:#eee;border-left-color:#eee;min-height:210px;}.pc-inventory.pc-furnace-mode .pc-inventory-screen{grid-template-columns:minmax(0,1fr);}.pc-inventory.pc-furnace-mode .pc-player-panel,.pc-inventory.pc-furnace-mode #pc-recipes{display:none;}.pc-furnace-title{font-weight:bold;font-size:13px;letter-spacing:1px;color:#222;}.pc-furnace-work{display:flex;align-items:center;justify-content:center;gap:22px;}.pc-furnace-input-wrap,.pc-furnace-output-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9px;font-weight:bold;color:#333;}.pc-furnace-slot{width:50px;height:50px;background:#777;border:2px solid #555;border-top-color:#eee;border-left-color:#eee;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;}.pc-furnace-slot .pc-item-icon{width:36px;height:36px;}.pc-furnace-meter{display:flex;align-items:center;gap:8px;}.pc-furnace-burn{width:12px;height:42px;border:1px solid #555;background:#555;display:flex;align-items:flex-end;}.pc-furnace-burn-fill{width:100%;height:0;background:#ef892e;}.pc-furnace-arrow{width:55px;height:13px;border:1px solid #555;background:#777;position:relative;overflow:hidden;}.pc-furnace-cook-fill{height:100%;width:0;background:#d9d5a3;}.pc-furnace-note{font-size:10px;color:#333;margin:0;text-align:center;}
         .pc-breakbar{position:absolute;left:50%;top:calc(50% + 23px);transform:translateX(-50%);width:100px;height:6px;background:#1119;border:1px solid #fff8;border-radius:9px;overflow:hidden;opacity:0;}.pc-breakbar.active{opacity:1;}#pc-breakbar-fill{width:0;height:100%;background:#e7eadc;transition:width .04s linear;}
         .pc-touch-controls{position:absolute;inset:0;pointer-events:none;touch-action:none;}.pc-joystick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#0b171b88;border:2px solid #ffffff8a;box-shadow:inset 0 0 0 8px #ffffff0c,0 6px 20px #0005;pointer-events:auto;touch-action:none;}.pc-joystick-knob{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#ffffffd8,#bcd4d2aa);border:1px solid #fff;box-shadow:0 2px 8px #0005;}.pc-touch-actions{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(17px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(48px,58px));gap:6px;pointer-events:auto;}.pc-touch-actions button{min-width:48px;height:46px;padding:0 4px;border:1px solid #ffffffa6;border-radius:13px;background:linear-gradient(145deg,#243d3beF,#101b20ee);box-shadow:0 4px 12px #0005,inset 0 1px #ffffff2a;color:white;font-weight:800;font-size:10px;letter-spacing:.2px;touch-action:none;user-select:none;-webkit-user-select:none;}.pc-touch-actions button:active{transform:scale(.94);background:#4f7b69;}.pc-touch-actions button[data-action=break]{background:linear-gradient(145deg,#9a493d,#542821);}.pc-touch-actions button[data-action=jump]{background:linear-gradient(145deg,#3b805c,#204834);}.pc-touch-actions button[data-action=sprint]{background:linear-gradient(145deg,#4c7395,#27435d);}.pc-touch-actions button.pc-sprinting{background:linear-gradient(145deg,#5b974d,#2d5a35);border-color:#d6f5ad;box-shadow:0 0 0 2px #8fca5c44,0 4px 12px #0005,inset 0 1px #ffffff45;}
-        @media(max-width:650px){.pc-status{top:max(7px,env(safe-area-inset-top));left:7px;font-size:10px;gap:7px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
+        @media(max-width:650px){.pc-status{font-size:10px;gap:5px 8px;padding:7px 9px;max-width:calc(100vw - 16px)}.pc-crosshair{width:22px;height:22px}.pc-crosshair-arm{width:5px;height:2px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
       `;
       parent.appendChild(styleElement);
       uiRoot.querySelector('#pc-debug-close').addEventListener('click', () => setDiagnosticsVisible(false));
@@ -8020,7 +8057,7 @@
         biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAtPlayer(player.x, player.y, player.z)),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
-        sprintMode, sprinting: isSprinting(),
+        sprintMode, sprinting: isSprinting(), hudPosition,
         shaderEffects: { ...shaderEffectsState },
         shaderMods: shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' },
         loadedChunks: chunks.size,
@@ -8063,6 +8100,7 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
+        if (HUD_POSITIONS.includes(nextSettings.hudPosition) && nextSettings.hudPosition !== hudPosition) applyHudPosition(nextSettings.hudPosition);
         if (['hold', 'toggle'].includes(nextSettings.sprintMode) && nextSettings.sprintMode !== sprintMode) {
           sprintMode = nextSettings.sprintMode;
           sprintToggled = false;
