@@ -11,9 +11,9 @@
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.24.0-living-world-journey', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.24.1-living-world-journey', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.24.0-living-world-journey';
+  const VERSION = '4.24.1-living-world-journey';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
