@@ -402,12 +402,15 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("isWaterBlock(id) || isLeafBlock(id)", ENGINE)
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
-    def test_player_walk_animation_swings_limbs_side_to_side(self):
-        self.assertIn("setLimbRotation(rig.leftLeg,stride + jump*.18)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightLeg,-stride + jump*.18)", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftArm,armSwing + actionSwing*.22)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightArm,-armSwing + actionSwing)", RENDERER)
-        self.assertIn("rig.leftLeg.rotation.z=0", RENDERER)
+    def test_player_walk_animation_uses_forward_axis_and_stable_gait(self):
+        self.assertIn("group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;", RENDERER)
+        self.assertIn("rig.leftLeg.rotation.x=0", RENDERER)
+        self.assertIn("rig.rightLeg.rotation.x=0", RENDERER)
+        self.assertIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftLeg,stride + jump*.12)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightLeg,-stride + jump*.12)", RENDERER)
+        self.assertIn("setLimbRotation(rig.leftArm,armSwing + actionSwing*.16)", RENDERER)
+        self.assertIn("setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72)", RENDERER)
         self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
@@ -456,11 +459,14 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("else if(biome==='jungle')", ENGINE)
         self.assertIn("else if(biome==='savanna')", ENGINE)
 
-    def test_local_avatar_walk_cycle_uses_smoothed_travel_distance(self):
+    def test_local_avatar_walk_cycle_uses_filtered_speed_and_time(self):
         self.assertIn("let localAvatarWalkPhase = 0", ENGINE)
-        self.assertIn("movedDistance * 3.25", ENGINE)
+        self.assertIn("let localAvatarSpeed = 0", ENGINE)
+        self.assertIn("const plausibleTravel = movedDistance <= Math.max(0.85, animDt * 10);", ENGINE)
+        self.assertIn("localAvatarSpeed += (measuredSpeed - localAvatarSpeed) * (1 - Math.exp(-animDt * 9));", ENGINE)
+        self.assertIn("localAvatarWalkPhase += localAvatarSpeed * animDt * 1.45;", ENGINE)
         self.assertIn("localAvatarMovementBlend", ENGINE)
-        self.assertIn("(.46 + .12 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
+        self.assertIn("(.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
         self.assertNotIn("movedDistance * 10.5", ENGINE)
         self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
 
@@ -684,12 +690,32 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("env(safe-area-inset-right)", ENGINE)
         self.assertIn("journeyPanelElement.style.setProperty('top'", ENGINE)
 
-    def test_crosshair_is_a_minimal_custom_reticle(self):
+    def test_crosshair_is_a_symmetric_four_point_reticle(self):
         self.assertIn('class="pc-crosshair" aria-hidden="true"><span class="pc-crosshair-arm pc-crosshair-top"', ENGINE)
         self.assertIn("pc-crosshair-dot", ENGINE)
-        self.assertIn(".pc-crosshair-arm", ENGINE)
+        self.assertIn("#pc-engine-ui #pc-crosshair .pc-crosshair-arm", ENGINE)
+        self.assertIn(".pc-crosshair-top{left:50%;top:0;width:2px;height:5px;", ENGINE)
+        self.assertIn(".pc-crosshair-right{right:0;top:50%;width:5px;height:2px;", ENGINE)
+        self.assertIn(".pc-crosshair-bottom{left:50%;bottom:0;width:2px;height:5px;", ENGINE)
+        self.assertIn(".pc-crosshair-left{left:0;top:50%;width:5px;height:2px;", ENGINE)
         self.assertIn("background:#c9f49d", ENGINE)
-        self.assertNotIn('<div id="pc-crosshair" class="pc-crosshair">+</div>', ENGINE)
+
+    def test_status_hud_supports_free_drag_and_saved_position_reset(self):
+        self.assertIn("const HUD_DRAG_STORAGE_KEY = 'picocraft_hud_drag_position_v1';", ENGINE)
+        self.assertIn("function saveHudDragPosition()", ENGINE)
+        self.assertIn("listen(statusElement, 'pointerdown'", ENGINE)
+        self.assertIn("listen(statusElement, 'pointermove'", ENGINE)
+        self.assertIn("pc-hud-dragging", ENGINE)
+        self.assertIn("resetHudPosition === true", ENGINE)
+        self.assertIn("resetHudPosition:true", APP)
+        self.assertIn("drag the status HUD anywhere on screen", PAGE)
+
+    def test_world_landmarks_are_scattered_and_partly_buried(self):
+        self.assertIn("const ruinGrid = 96;", ENGINE)
+        self.assertIn("Buried, irregular stone fragments", ENGINE)
+        self.assertIn("if (roll < 0.92) continue;", ENGINE)
+        self.assertNotIn("Small broken stone rings act as low-cost landmarks", ENGINE)
+        self.assertNotIn("Math.abs(dx) === 2 || Math.abs(dz) === 2", ENGINE)
 
 if __name__ == "__main__":
     unittest.main()
