@@ -43,7 +43,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("chunk.meshBuild = null", body)
         self.assertIn("if (urgent) chunk.meshUrgent = true", body)
         self.assertIn("let urgentChunk = null", ENGINE)
-        self.assertIn("if (urgentChunk) rebuildChunkMesh(urgentChunk)", ENGINE)
+        self.assertIn("const target = urgentChunk || nearestChunk;", ENGINE)
+        self.assertIn("if (target) rebuildChunkMesh(target);", ENGINE)
 
     def test_non_solid_building_blocks_are_placeable(self):
         expected = [12, 94, 95, 102, 103, 104, 105, 106, 113]
@@ -136,7 +137,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.22.1-gradual-water-shores-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=4.23.0-instant-streaming-mega-caves-20261205"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
