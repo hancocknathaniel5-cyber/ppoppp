@@ -7114,14 +7114,14 @@
       const jump = fly && mode === 'creative'
         ? Math.max(-1, Math.min(1, ((keys.has(' ') ? 1 : 0) - (keys.has('shift') ? 1 : 0)) * 0.45))
         : Math.max(-1, Math.min(1, verticalVelocity / 7.1));
-      const stride = Math.sin(localAvatarWalkPhase) * (.34 + .08 * localAvatarSprintBlend) * localAvatarMovementBlend;
-      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const stride = Math.sin(localAvatarWalkPhase) * (.29 + .05 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.23 + .05 * localAvatarSprintBlend) * localAvatarMovementBlend;
       const bob = Math.abs(Math.sin(localAvatarWalkPhase * 2)) * (.012 + .004 * localAvatarSprintBlend) * localAvatarMovementBlend + Math.max(0, jump) * .014;
       const attackAge = playerAttackStartedAt ? (now - playerAttackStartedAt) / 340 : 1;
       const attackProgress = playerAttackStartedAt && attackAge >= 0 && attackAge < 1 ? attackAge : 0;
       if (playerAttackStartedAt && attackAge >= 1) playerAttackStartedAt = 0;
       const attackPulse = Math.sin(attackProgress * Math.PI);
-      const actionSwing = breakHeld ? (-.28 + Math.sin(now * .018) * .20) : eatState ? -.18 : attackPulse * .92;
+      const actionSwing = breakHeld ? (-.20 + Math.sin(now * .014) * .12) : eatState ? -.14 : attackPulse * .72;
       const bodyLean = .018 * localAvatarMovementBlend + .045 * localAvatarSprintBlend + Math.max(0, jump) * .025;
       localAvatarPose = {
         walkBlend:localAvatarMovementBlend, walkPhase:localAvatarWalkPhase,
