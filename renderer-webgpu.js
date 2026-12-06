@@ -1,4 +1,5 @@
 /*
+ * UPDATE ID: 4.26.0-arena-refresh — keep aligned with index.html <title> and script cache keys.
  * PicoCraft WebGPU renderer
  * Three.js r187 native NodeMaterials. This renderer is intentionally WebGPU-only.
  * No WebGL fallback is permitted.
@@ -224,7 +225,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   // A fixed pool of nearby point lights gives torches, lanterns and bright
   // utility blocks real local illumination. The strict cap avoids unbounded
   // light/shader cost on phones and integrated GPUs; point lights cast no shadows.
-  const MAX_LOCAL_LIGHTS = 8;
+  // A modestly larger nearest-light pool improves torch coverage without unbounded GPU cost.
+  const MAX_LOCAL_LIGHTS = 10;
   const localLightPool = [];
   for (let i = 0; i < MAX_LOCAL_LIGHTS; i++) {
     const light = new THREE.PointLight(0xffb45c, 0, 12, 2);
@@ -540,9 +542,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       monochrome:{skin:0xb8b8b8,shirt:0x55595e,pants:0x35383c,hair:0x202124}
     };
     const selected = palette[String(actor.skin||'classic')] || palette.classic;
-    const skin = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.skinColor,selected.skin),roughness:.94});
-    const shirt = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.shirtColor,selected.shirt),roughness:.96});
-    const pants = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.pantsColor,selected.pants),roughness:.96});
+    const skin = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.skinColor,selected.skin),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
+    const shirt = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.shirtColor,selected.shirt),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
+    const pants = new THREE.MeshStandardNodeMaterial({map:playerSkinTexture,color:materialColor(actor.pantsColor,selected.pants),roughness:.98,metalness:0,emissive:0x000000,emissiveIntensity:0});
     const hair = new THREE.MeshStandardNodeMaterial({color:selected.hair,roughness:.98});
     const detail = new THREE.MeshStandardNodeMaterial({color:0x25201d,roughness:.9});
     const parts = blockbenchPlayerRig && Array.isArray(blockbenchPlayerRig.parts) ? blockbenchPlayerRig.parts : [];
@@ -608,33 +610,41 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         current.set(key,group);
         scene.add(group);
       }
+      const crouch=Math.max(0,Math.min(1,Number(actor.crouch)||0));
+      const jump=Math.max(-1,Math.min(1,Number(actor.jump)||0));
       group.position.set(Number(actor.x)||0,(Number(actor.y)||0)+(Number(actor.bob)||0),Number(actor.z)||0);
-      group.rotation.y=Number(actor.yaw)||0;
-      group.scale.setScalar(1);
+      group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;
+      group.scale.set(1,1-crouch*.10,1);
       const rig=group.userData.rig;
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
+      const bodyLean=Number(actor.bodyLean)||0;
+      const actionSwing=Number(actor.actionSwing)||0;
       // The rig faces along Z; rotate around Z to swing limbs across the
       // player's left/right sides rather than pitching them forward/back.
       // This Blockbench rig is laid out with its shoulder/hip width on Z,
       // so X rotation swings arms and legs laterally. Z rotation tips them
       // along the forward/back axis and makes the walk look corkscrewed.
-      rig.leftLeg.rotation.z=0;
-      rig.rightLeg.rotation.z=0;
-      rig.leftArm.rotation.z=0;
-      rig.rightArm.rotation.z=0;
+      rig.leftLeg.rotation.x=0;
+      rig.rightLeg.rotation.x=0;
+      rig.leftArm.rotation.x=0;
+      rig.rightArm.rotation.x=0;
       // Smooth small frame-to-frame movement changes instead of snapping each
       // limb directly to a noisy position-derived animation sample.
       const animNow=performance.now();
       const lastAnim=Number(group.userData.lastAnimUpdate)||0;
       const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
-      const animBlend=lastAnim?1-Math.exp(-animDt*18):1;
+      const animBlend=lastAnim?1-Math.exp(-animDt*22):1;
       const setLimbRotation=(limb,target)=>{
-        limb.rotation.x += (target-limb.rotation.x)*animBlend;
+        limb.rotation.z += (target-limb.rotation.z)*animBlend;
       };
-      setLimbRotation(rig.leftLeg,stride);
-      setLimbRotation(rig.rightLeg,-stride);
-      setLimbRotation(rig.leftArm,armSwing);
-      setLimbRotation(rig.rightArm,-armSwing);
+      setLimbRotation(rig.leftLeg,stride + jump*.12);
+      setLimbRotation(rig.rightLeg,-stride + jump*.12);
+      setLimbRotation(rig.leftArm,armSwing + actionSwing*.16);
+      setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72);
+      setLimbRotation(rig.torso,bodyLean + jump*.035);
+      setLimbRotation(rig.head,-bodyLean*.32 - jump*.05);
+      // A tiny idle breath keeps a stationary avatar from looking frozen.
+      rig.torso.scale.y=1 + Math.sin(animNow*.0022)*.006;
       group.userData.lastAnimUpdate=animNow;
     }
     for (const [key,group] of current) if (!active.has(key)) {
@@ -734,7 +744,15 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       if(id===44) makeHeldBox(id,[.22,.07,.15],[0,-.105,-.02],group);
       return group;
     }
-    if(id===12||id===102||id===124){
+    if(id===12){
+      // Compact angled torch held low on the right, clear of the crosshair.
+      // Its flame is intentionally tiny because the atlas torch tile is busy.
+      makeHeldBox(18,[.035,.235,.035],[0,-.105,0],group,[0,0,-.16]);
+      makeHeldBox(12,[.043,.065,.043],[.008,.035,-.006],group,[0,0,.10]);
+      group.scale.setScalar(0.78);
+      return group;
+    }
+    if(id===102||id===124){
       makeHeldBox(18,[.045,.30,.045],[0,-.12,0],group);
       makeHeldBox(id,[id===102?.16:.11,id===102?.16:.12,id===102?.16:.11],[0,.07,0],group);
       return group;
@@ -766,12 +784,24 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     if(!offId&&offHeldGroup){clearHeldGroup(offHeldGroup);offHeldGroup=null;}
     const action=String(held.action||'idle'),progress=Math.max(0,Math.min(1,Number(held.actionProgress)||0));
     const t=Number(frame.shaderTime)||0,idle=Math.sin(t*2.5)*.012;
-    const eat=action==='eat'?progress:0,swing=action==='mine'||action==='place'?Math.sin(t*18)*.22:0;
+    const walkBlend=Math.max(0,Math.min(1,Number(held.walkBlend)||0));
+    const walkPhase=Number(held.walkPhase)||0;
+    const sprint=Math.max(0,Math.min(1,Number(held.sprint)||0));
+    const jump=Math.max(-1,Math.min(1,Number(held.jump)||0));
+    const crouch=Math.max(0,Math.min(1,Number(held.crouch)||0));
+    const gaitSide=Math.sin(walkPhase)*walkBlend;
+    const gaitBounce=Math.abs(Math.sin(walkPhase*2))*walkBlend;
+    // Small camera-relative movement keeps first-person arms connected to the
+    // player's footsteps without making the view wobble excessively.
+    viewModelRoot.position.set(gaitSide*.012,idle+gaitBounce*(.012+sprint*.008)+Math.max(0,jump)*.012-crouch*.012,0);
+    viewModelRoot.rotation.set(-jump*.018,0,-gaitSide*.018);
+    const eat=action==='eat'?progress:0;
+    const swing=action==='mine'?Math.sin(t*18)*.34:action==='place'?Math.sin(t*15)*.27:action==='attack'?Math.sin(progress*Math.PI)*.72:0;
     mainHand.position.set(0,0,0);
-    mainHand.rotation.set(-eat*.45-swing,0,-eat*.25+swing*.55);
-    offHand.rotation.set(-eat*.08,0,0);
+    mainHand.rotation.set(-eat*.45-swing-jump*.025,0,-eat*.25+swing*.55+gaitSide*.025);
+    offHand.rotation.set(-eat*.08-jump*.018,0,-gaitSide*.018);
     if(mainHeldGroup){
-      mainHeldGroup.position.set(.39,-.18+idle-eat*.13-swing*.13,-.52+eat*.18);
+      mainHeldGroup.position.set(.44,-.23+idle-eat*.13-swing*.13,-.48+eat*.18);
       mainHeldGroup.rotation.set(.16+eat*.55,0,-.35+eat*.65+swing);
     }
     if(offHeldGroup){
@@ -806,6 +836,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     terrainDither: options.terrainDither === true,
     waterTint: options.waterTint !== false
   };
+  const baseShaderEffects = { ...effects };
 
   function removeChunk(cx, cz) {
     const key = cx + ',' + cz;
@@ -936,7 +967,12 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setDynamicLayer('animals', positions, [], uvs, animalMaterial, 15);
   }
 
-  const animalActors = new Map(), animalMaterials = new Map();
+  const animalActors = new Map(), animalMaterials = new Map(), villagerMaterials = new Map();
+  function villagerMaterial(hex) {
+    const key = Number(hex).toString(16);
+    if (!villagerMaterials.has(key)) villagerMaterials.set(key, new THREE.MeshStandardNodeMaterial({ color:Number(hex), roughness:.96, metalness:0 }));
+    return villagerMaterials.get(key);
+  }
   function animalMaterialFor(type, color = null) {
     let customColor = null;
     if(Array.isArray(color)&&color.length>=3) {
@@ -951,8 +987,16 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const palette={pig:[0xd98591,0xf0a5ad],cow:[0xe8e3d8,0x59483f],sheep:[0xe8e3d4,0xb9a99b],dog:[0xb98a5b,0x49352a],cat:[0xb9a18b,0x51483e],villager:[0xb88a63,0x493b32]};
     const base=customColor||new THREE.Color((palette[type]||palette.pig)[0]);
     const accent=customColor?base.clone().multiplyScalar(0.52):new THREE.Color((palette[type]||palette.pig)[1]);
-    const mats=[base,accent].map(value=>new THREE.MeshBasicNodeMaterial({color:value}));
+    const mats=[base,accent].map(value=>new THREE.MeshStandardNodeMaterial({color:value,roughness:.96,metalness:0}));
     animalMaterials.set(key,mats);return mats;
+  }
+  function enableAnimalActorShadows(group) {
+    group.traverse(object => {
+      if (!object.isMesh) return;
+      object.castShadow = true;
+      object.receiveShadow = true;
+    });
+    return group;
   }
   function makeAnimalActor(type, appearance = {}) {
     const group=new THREE.Group();
@@ -983,19 +1027,96 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
           addBox([0.14,0.48,0.14],[0.29,0.80,0],detail);
         }
       }
-      return group;
+      return enableAnimalActorShadows(group);
     }
-    const [coat,detail]=animalMaterialFor(type),villager=type==='villager',cow=type==='cow';
-    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.48,.72,.38]:cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=villager?.93:.48;group.add(torso);
-    const head=new THREE.Mesh(new THREE.BoxGeometry(...(villager?[.38,.42,.38]:cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,villager?1.48:.77,.27);group.add(head);
-    if(cow||type==='pig'||villager){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:villager?.10:.23,cow?.18:villager?.19:.15,cow?.12:.10),detail);muzzle.position.set(0,cow?.69:villager?1.42:.72,cow?.49:villager?.25:.46);group.add(muzzle);}
-    const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return group;
+    if(type==='villager') {
+      const job=String(appearance.profession||'farmer');
+      const jobs={
+        farmer:{coat:0x68884a,trim:0x405c35,apron:0x8a6742,hat:0xc9a34d,accent:0xe6c66d},
+        librarian:{coat:0x85546a,trim:0x553749,apron:0x5c3c4b,hat:0x68465f,accent:0xd9c8a4},
+        toolsmith:{coat:0x667783,trim:0x3e4d59,apron:0x4a4540,hat:0x343b42,accent:0xb8c3c9},
+        builder:{coat:0xb47c3d,trim:0x754c2b,apron:0x566879,hat:0xe0b83e,accent:0xffe08a}
+      };
+      const palette=jobs[job]||jobs.farmer;
+      const coat=villagerMaterial(palette.coat),trim=villagerMaterial(palette.trim);
+      const skin=villagerMaterial(0xc58c68),skinShade=villagerMaterial(0x986346);
+      const apron=villagerMaterial(palette.apron),hat=villagerMaterial(palette.hat);
+      const accent=villagerMaterial(palette.accent),eye=villagerMaterial(0x30251e);
+      const addBox=(size,position,material=coat,parent=group)=>{
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(size[0],size[1],size[2]),material);
+        mesh.position.set(position[0],position[1],position[2]);parent.add(mesh);return mesh;
+      };
+      // Tunic and lower robe are separate so the silhouette reads at a distance.
+      addBox([.50,.70,.38],[0,.94,0],coat);
+      addBox([.53,.25,.40],[0,.52,0],trim);
+      addBox([.24,.08,.025],[0,.88,.205],accent);
+      addBox([.035,.035,.025],[0,.72,.216],accent);
+      // A profession-specific apron marks the job without a nameplate.
+      addBox([.31,.43,.035],[0,.82,.215],apron);
+      addBox([.17,.045,.02],[0,.62,.24],accent);
+      // Head, ears, broad nose and dark eyes give the villagers a clear face.
+      addBox([.39,.42,.38],[0,1.48,.025],skin);
+      addBox([.065,.11,.08],[0,1.41,.25],skinShade);
+      addBox([.055,.10,.045],[-.215,1.48,.025],skin);
+      addBox([.055,.10,.045],[.215,1.48,.025],skin);
+      addBox([.047,.055,.025],[-.095,1.55,.222],eye);
+      addBox([.047,.055,.025],[.095,1.55,.222],eye);
+      addBox([.075,.025,.025],[-.095,1.62,.224],skinShade);
+      addBox([.075,.025,.025],[.095,1.62,.224],skinShade);
+      // Arms pivot at the shoulders, allowing walking and a friendly wave.
+      const arms=[];
+      for(const side of [-1,1]) {
+        const pivot=new THREE.Group();
+        pivot.position.set(side*.31,1.20,.005);
+        group.add(pivot);
+        addBox([.16,.47,.17],[0,-.23,0],coat,pivot);
+        addBox([.16,.13,.17],[0,-.47,.015],skin,pivot);
+        arms.push(pivot);
+      }
+      const legs=[];
+      for(const side of [-1,1]) {
+        const leg=addBox([.19,.39,.20],[side*.14,.195,0],trim);
+        addBox([.20,.09,.26],[side*.14,.045,.035],skinShade);
+        legs.push(leg);
+      }
+      group.userData.legs=legs;
+      group.userData.arms=arms;
+      // Job headwear: farmer straw hat, librarian cap, toolsmith hood or builder helmet.
+      if(job==='farmer') {
+        addBox([.62,.075,.52],[0,1.72,.02],hat);
+        addBox([.39,.15,.38],[0,1.81,.02],accent);
+        addBox([.41,.035,.40],[0,1.76,.02],hat);
+      } else if(job==='librarian') {
+        addBox([.43,.10,.42],[0,1.73,.02],hat);
+        addBox([.34,.09,.34],[0,1.81,.02],accent);
+        addBox([.42,.035,.42],[0,1.76,.02],trim);
+        // Small square spectacles above the nose.
+        const glass=villagerMaterial(0x3a3330);
+        addBox([.12,.025,.025],[-.095,1.55,.245],glass);
+        addBox([.12,.025,.025],[.095,1.55,.245],glass);
+        addBox([.04,.025,.025],[0,1.55,.245],glass);
+      } else if(job==='toolsmith') {
+        addBox([.43,.12,.43],[0,1.75,.02],hat);
+        addBox([.34,.07,.35],[0,1.83,.02],trim);
+        addBox([.22,.035,.035],[0,1.69,.235],accent);
+      } else {
+        addBox([.58,.075,.48],[0,1.72,.02],hat);
+        addBox([.39,.16,.38],[0,1.81,.02],accent);
+        addBox([.43,.04,.41],[0,1.76,.02],hat);
+      }
+      return enableAnimalActorShadows(group);
+    }
+    const [coat,detail]=animalMaterialFor(type),cow=type==='cow';
+    const torso=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.82,.62,.48]:[.66,.48,.42])),coat);torso.position.y=.48;group.add(torso);
+    const head=new THREE.Mesh(new THREE.BoxGeometry(...(cow?[.42,.42,.42]:[.34,.34,.34])),coat);head.position.set(0,.77,.27);group.add(head);
+    if(cow||type==='pig'){const muzzle=new THREE.Mesh(new THREE.BoxGeometry(cow?.28:.23,cow?.18:.19,.10),detail);muzzle.position.set(0,cow?.69:.72,cow?.49:.46);group.add(muzzle);}
+    const legs=[];for(const x of [-.22,.22])for(const z of [-.13,.16]){const leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.34,.16),detail);leg.position.set(x,.18,z);group.add(leg);legs.push(leg);}group.userData.legs=legs;return enableAnimalActorShadows(group);
   }
   function setAnimalModels(actors){
     const active=new Set();
     for(let index=0;index<actors.length;index++){
       const actor=actors[index],key=String(actor.uid||index);
-      const appearanceKey=[actor.type,actor.model||'',Array.isArray(actor.color)?actor.color.join(','):''].join('|');
+      const appearanceKey=[actor.type,actor.model||'',actor.profession||'',Array.isArray(actor.color)?actor.color.join(','):''].join('|');
       active.add(key);
       let group=animalActors.get(key);
       if(!group||group.userData.appearanceKey!==appearanceKey){
@@ -1010,6 +1131,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       group.scale.setScalar(scale);
       const swing=Math.sin(Number(actor.walk)||0)*.55,legs=group.userData.legs||[];
       for(let leg=0;leg<legs.length;leg++)legs[leg].rotation.x=(leg===0||leg===3)?swing:-swing;
+      const arms=group.userData.arms||[];
+      if(arms.length) {
+        const wave=Number(actor.animTime)||0;
+        arms[0].rotation.x=actor.greet?-1.05+Math.sin(wave*7)*.42:swing*.72;
+        arms[0].rotation.z=actor.greet?-.20:0;
+        arms[1].rotation.x=actor.greet ? 0.08 : -swing*.72;
+        arms[1].rotation.z=0;
+      }
     }
     for(const [key,group]of animalActors)if(!active.has(key)){
       scene.remove(group);group.traverse(o=>{if(o.geometry)o.geometry.dispose();});animalActors.delete(key);
@@ -1031,9 +1160,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
   }
 
   function setEffects(next = {}) {
-    for (const key of Object.keys(effects)) {
-      if (typeof next[key] === 'boolean') effects[key] = next[key];
+    for (const key of Object.keys(baseShaderEffects)) {
+      if (typeof next[key] === 'boolean') baseShaderEffects[key] = next[key];
     }
+    applyRegisteredShaderEffects();
     return { ...effects };
   }
 
@@ -1047,6 +1177,110 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     waterMaterial.specular.setHex(effects.waterShimmer ? 0x91cfff : 0x416781);
     solidMaterial.color.setHex(effects.colorGrading ? 0xfffbf3 : 0xffffff);
     solidMaterial.dithering = effects.terrainDither;
+  }
+
+
+  // 4.22 bounded client shader extension API.
+  const shaderMaterials = new Map();
+  const shaderMaterialBindings = new Map();
+  const shaderEffectProfiles = new Map();
+  const shaderEffectOrder = [];
+  const SHADER_ID = /^[a-z0-9][a-z0-9._-]{1,47}$/;
+  const SHADER_EFFECTS = new Set(['waterWaves','waterShimmer','colorGrading','warmLighting','terrainDither','waterTint']);
+  function registerShaderMaterial(id, descriptor = {}) {
+    id = String(id || '').toLowerCase();
+    if (!SHADER_ID.test(id)) throw new Error('Shader material ID must be 2-48 lowercase characters.');
+    if (shaderMaterials.has(id)) throw new Error('Shader material already registered: ' + id);
+    if (!descriptor || typeof descriptor !== 'object') throw new Error('Shader material descriptor must be an object.');
+    const hex = value => {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0 || n > 0xffffff) throw new Error('Material colours must be 24-bit integers.');
+      return n;
+    };
+    const colorHex = hex(descriptor.color === undefined ? 0xffffff : descriptor.color);
+    const material = new THREE.MeshStandardNodeMaterial({
+      color: colorHex,
+      emissive: hex(descriptor.emissive === undefined ? 0x000000 : descriptor.emissive),
+      emissiveIntensity: Math.max(0, Math.min(4, Number(descriptor.emissiveIntensity) || 0)),
+      roughness: Math.max(0.04, Math.min(1, Number(descriptor.roughness) || 0.8)),
+      metalness: Math.max(0, Math.min(1, Number(descriptor.metalness) || 0))
+    });
+    if (typeof THREE.color === 'function') material.colorNode = THREE.color(colorHex);
+    shaderMaterials.set(id, material);
+    return { id, type: 'MeshStandardNodeMaterial', backend: 'WebGPU' };
+  }
+  function attachShaderMaterial(mesh, id) {
+    const material = shaderMaterials.get(String(id || '').toLowerCase());
+    if (!material || !mesh || mesh.isMesh !== true) return false;
+    let root = mesh;
+    while (root.parent) root = root.parent;
+    if (root !== scene) return false;
+    if (!shaderMaterialBindings.has(mesh)) shaderMaterialBindings.set(mesh, mesh.material);
+    mesh.material = material;
+    return true;
+  }
+  function removeShaderMaterial(id) {
+    id = String(id || '').toLowerCase();
+    const material = shaderMaterials.get(id);
+    if (!material) return false;
+    for (const [mesh, original] of shaderMaterialBindings) {
+      if (mesh.material === material) mesh.material = original;
+      if (mesh.material === original) shaderMaterialBindings.delete(mesh);
+    }
+    shaderMaterials.delete(id);
+    material.dispose();
+    return true;
+  }
+  function applyRegisteredShaderEffects() {
+    Object.assign(effects, baseShaderEffects);
+    for (const id of shaderEffectOrder) {
+      const entry = shaderEffectProfiles.get(id);
+      if (entry) effects[entry.effect] = entry.enabled;
+    }
+  }
+  function registerShaderEffect(id, descriptor = {}) {
+    id = String(id || '').toLowerCase();
+    if (!SHADER_ID.test(id) || shaderEffectProfiles.has(id)) throw new Error('Invalid or duplicate shader effect ID.');
+    const effect = String(descriptor.effect || '');
+    if (!SHADER_EFFECTS.has(effect)) throw new Error('Unsupported effect. Allowed: ' + Array.from(SHADER_EFFECTS).join(', '));
+    const entry = { id, effect, enabled: descriptor.enabled !== false, order: Math.max(-100, Math.min(100, Number(descriptor.order) || 0)) };
+    shaderEffectProfiles.set(id, entry);
+    shaderEffectOrder.push(id);
+    shaderEffectOrder.sort((a,b) => shaderEffectProfiles.get(a).order - shaderEffectProfiles.get(b).order || a.localeCompare(b));
+    applyRegisteredShaderEffects();
+    return { id, effect, enabled: entry.enabled, order: entry.order };
+  }
+  function setShaderEffectEnabled(id, enabled) {
+    const entry = shaderEffectProfiles.get(String(id || '').toLowerCase());
+    if (!entry) return false;
+    entry.enabled = !!enabled;
+    applyRegisteredShaderEffects();
+    return true;
+  }
+  function removeShaderEffect(id) {
+    id = String(id || '').toLowerCase();
+    if (!shaderEffectProfiles.delete(id)) return false;
+    const index = shaderEffectOrder.indexOf(id);
+    if (index >= 0) shaderEffectOrder.splice(index, 1);
+    applyRegisteredShaderEffects();
+    return true;
+  }
+  async function validateWGSL(source) {
+    const code = String(source || '');
+    if (!code.trim() || code.length > 32768) throw new Error('WGSL source must be 1-32768 characters.');
+    if (!device || typeof device.createShaderModule !== 'function') throw new Error('WebGPU shader compilation is unavailable.');
+    const module = device.createShaderModule({ code, label: 'PicoCraft mod WGSL validation' });
+    if (typeof module.getCompilationInfo !== 'function') return { valid: true, diagnostics: [], executed: false };
+    const info = await module.getCompilationInfo();
+    const diagnostics = (info.messages || []).slice(0, 32).map(item => ({
+      type: String(item.type || 'info'), message: String(item.message || '').slice(0, 500),
+      lineNum: Number(item.lineNum) || 0, linePos: Number(item.linePos) || 0
+    }));
+    return { valid: !diagnostics.some(item => item.type === 'error'), diagnostics, executed: false };
+  }
+  function getShaderModStats() {
+    return { materials: shaderMaterials.size, effects: shaderEffectProfiles.size,
+      effectOrder: shaderEffectOrder.slice(), wgsl: 'compile-only', maxWGSLBytes: 32768 };
   }
 
   function renderFrame(frame = {}) {
@@ -1137,9 +1371,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     const daylightFactor = smoothstep(0.015, 0.98, daylight);
     const twilightFactor = 1 - Math.min(1, Math.abs(sunHeight) / 0.34);
     const twilightBlend = smoothstep(0, 1, twilightFactor);
-    sunLight.intensity = caveMode ? 0.08 : (0.006 + daylightFactor * 3.05) * brightnessScale;
-    moonLight.intensity = caveMode ? 0.10 : (1 - daylightFactor) * 0.20 * brightnessScale;
-    skyFill.intensity = caveMode ? 0.88 : (0.12 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
+    sunLight.intensity = caveMode ? 0.045 : (0.006 + daylightFactor * 3.05) * brightnessScale;
+    moonLight.intensity = caveMode ? 0.035 : (1 - daylightFactor) * 0.085 * brightnessScale;
+    skyFill.intensity = caveMode ? 0.58 : (0.035 + Math.pow(daylightFactor, 0.82) * 1.28) * brightnessScale;
     skyFill.color.setRGB(
       caveMode ? 0.48 : 0.30 + daylightFactor * 0.62 + twilightBlend * 0.08,
       caveMode ? 0.53 : 0.39 + daylightFactor * 0.55 + twilightBlend * 0.025,
@@ -1235,6 +1469,11 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     actorMaterial.dispose();
     animalMaterial.dispose();
     crackMaterial.dispose();
+    for (const material of shaderMaterials.values()) material.dispose();
+    shaderMaterials.clear();
+    shaderMaterialBindings.clear();
+    shaderEffectProfiles.clear();
+    shaderEffectOrder.length = 0;
     renderer.dispose();
   }
 
@@ -1268,6 +1507,9 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     setTextureFilter,
     refreshAtlas,
     setEffects,
+    registerShaderMaterial, attachShaderMaterial, removeShaderMaterial,
+    registerShaderEffect, setShaderEffectEnabled, removeShaderEffect,
+    validateWGSL, getShaderModStats,
     getDeviceInfo: () => ({ ...deviceInfo, deviceLost }),
     renderFrame,
     dispose

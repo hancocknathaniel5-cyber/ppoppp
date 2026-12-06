@@ -1,5 +1,7 @@
 "use strict";
 
+// UPDATE ID: 4.27.0-terrain-ecosystem-coordination. Keep aligned with index.html <title> and script cache keys.
+
 if (location.protocol !== "chrome-extension:" && location.protocol !== "https:") {
   document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>PicoCraft requires a secure context</h1><p>Open the installed PicoCraft Companion extension or use trusted HTTPS.</p></main>';
   throw new Error("PicoCraft requires a secure context.");
@@ -145,7 +147,7 @@ function saveContentLoadout() {
 function initContentLoadout() {
   let saved={};
   try { saved=JSON.parse(localStorage.getItem(CONTENT_LOADOUT_KEY)||"{}"); } catch (_) {}
-  const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","forest-life","stoneworks"];
+  const enabled=Array.isArray(saved.enabledMods)?saved.enabledMods:["wild-garden","stoneworks"];
   $("homeModWildGarden").checked=enabled.includes("wild-garden");
   $("homeModForestLife").checked=enabled.includes("forest-life");
   $("homeModStoneworks").checked=enabled.includes("stoneworks");
@@ -375,6 +377,8 @@ function startGame(gameOptions = null) {
         terrainDither: savedGameSettings.shaderTerrainDither === true,
         waterTint: savedGameSettings.shaderWaterTint !== false,
         inputMode: ["auto", "pc", "touchscreen"].includes(savedGameSettings.inputMode) ? savedGameSettings.inputMode : "auto",
+        sprintMode: ["hold", "toggle"].includes(savedGameSettings.sprintMode) ? savedGameSettings.sprintMode : "toggle",
+        hudPosition: ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(savedGameSettings.hudPosition) ? savedGameSettings.hudPosition : "top-right",
         playerCombat: true,
         onPlayerAttack: attack => {
           if (worldRoomCode && worldRoomStarted) {
@@ -438,7 +442,7 @@ function startGame(gameOptions = null) {
       }
 
       applyEngineSkin();
-      if (!gameOptions && !worldRoomCode && window.PicoCraftQA) {
+      if (!gameOptions && !worldRoomCode && engineMode === "creative" && window.PicoCraftQA) {
         window.PicoCraftQA.attach(picoGame);
       }
       if (gameOptions) {
@@ -617,6 +621,7 @@ function startMiniTicker(tick) {
 }
 
 function setupMinigame(game) {
+  // 4.26.0: deterministic arena setup; keep online clients building identical layouts.
   if (!picoGame || !game) return;
 
   const random = createMinigameRandom(game.seed);
@@ -627,6 +632,17 @@ function setupMinigame(game) {
   // Each minigame is assembled in its own empty arena around the generated spawn.
   // The host seed determines every random layout so online players see the same map.
   picoGame.clearInventory();
+
+  // Themed start-line pylons add an arena landmark without changing routes,
+  // spawn coordinates or the central walking lane.
+  if (["parkour","pvp","spleef","hide_seek"].includes(game.type)) {
+    const trim = game.type === "pvp" ? 45 : game.type === "spleef" ? 28 : game.type === "hide_seek" ? 50 : 49;
+    for (const [dx,dz] of [[-2,-2],[2,-2],[-2,2],[2,2]]) {
+      picoGame.setWorldBlock(x+dx,y+1,z+dz,trim);
+      picoGame.setWorldBlock(x+dx,y+2,z+dz,trim);
+    }
+    picoGame.setWorldBlock(x,y+1,z+2,trim);
+  }
 
   if (game.type === "parkour") {
     const parkourMaps = [
@@ -1492,6 +1508,8 @@ function loadSettings() {
 
     $("themeSelect").value = saved.theme || "forest";
     $("inputMode").value = ["auto", "pc", "touchscreen"].includes(saved.inputMode) ? saved.inputMode : "auto";
+    $("sprintMode").value = ["hold", "toggle"].includes(saved.sprintMode) ? saved.sprintMode : "toggle";
+    $("hudPosition").value = ["top-left", "top-center", "top-right", "center-left", "center-right", "bottom-left", "bottom-center", "bottom-right"].includes(saved.hudPosition) ? saved.hudPosition : "top-right";
     $("showPerformance").checked =
       saved.showPerformance !== false;
 
@@ -1524,6 +1542,8 @@ function saveSettings() {
   const settings = {
     theme: $("themeSelect").value,
     inputMode: $("inputMode").value,
+    sprintMode: $("sprintMode").value,
+    hudPosition: $("hudPosition").value,
     showPerformance: $("showPerformance").checked,
     reducedMotion: $("reducedMotion").checked,
     hudScale: Number($("hudScale").value),
@@ -1587,6 +1607,8 @@ function applySettings() {
       renderScale: Number($("renderScale").value),
       fieldOfView: Number($("fieldOfView").value),
       lookSensitivity: Number($("lookSensitivity").value),
+      sprintMode: $("sprintMode").value,
+      hudPosition: $("hudPosition").value,
       waterWaves: $("shaderWaterWaves").checked,
       waterShimmer: $("shaderWaterShimmer").checked,
       colorGrading: $("shaderColorGrading").checked,
@@ -1600,6 +1622,8 @@ function applySettings() {
 [
   "themeSelect",
   "inputMode",
+  "sprintMode",
+  "hudPosition",
   "showPerformance",
   "reducedMotion",
   "hudScale",
@@ -1624,9 +1648,17 @@ function applySettings() {
   });
 });
 
+$("hudPosition").addEventListener("change", () => {
+  if (picoGame && typeof picoGame.setGraphicsSettings === "function") {
+    picoGame.setGraphicsSettings({ hudPosition: $("hudPosition").value, resetHudPosition: true });
+  }
+});
+
 $("resetSettings").addEventListener("click", () => {
   $("themeSelect").value = "forest";
   $("inputMode").value = "auto";
+  $("sprintMode").value = "toggle";
+  $("hudPosition").value = "top-right";
   $("showPerformance").checked = true;
   $("reducedMotion").checked = false;
   $("hudScale").value = 100;
@@ -1645,6 +1677,9 @@ $("resetSettings").addEventListener("click", () => {
   $("shaderTerrainDither").checked = true;
   $("shaderWaterTint").checked = true;
 
+  if (picoGame && typeof picoGame.setGraphicsSettings === "function") {
+    picoGame.setGraphicsSettings({ hudPosition:"top-right", resetHudPosition:true });
+  }
   saveSettings();
   showToast("Settings reset.");
 });

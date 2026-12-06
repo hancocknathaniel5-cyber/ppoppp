@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>PicoCraft Companion – 4.16</title>
+<title>PicoCraft Companion – 4.27.0 Terrain Ecosystem Coordination</title>
 
 <style>
 :root {
@@ -1560,7 +1560,7 @@ body[data-theme="sunset"] {
 }
 
 
-/* PicoCraft 3.5: brighter, clearer navigation and minigame cards. */
+/* UPDATE ID: 4.27.0-terrain-ecosystem-coordination — keep this marker, app.js and engine.js aligned with the browser tab title. */
 .hero-actions { display:flex; flex-wrap:wrap; gap:10px; }
 .hero-actions button { min-height:46px; border-radius:12px; box-shadow:0 8px 22px #0003; }
 .nav button { border-radius:10px; transition:transform .16s ease,background .16s ease; }
@@ -1697,6 +1697,10 @@ body[data-theme="sunset"] {
 #pc-engine-ui .pc-offhand-slot{cursor:pointer;box-shadow:inset 0 1px #ffffff20,0 3px 8px #0005}
 #pc-engine-ui .pc-player-panel{background:linear-gradient(145deg,#2c4035,#1e2d27);border:1px solid #536a54;border-radius:12px;padding:13px}
 #pc-engine-ui .pc-player-title,#pc-engine-ui .pc-inventory-label,#pc-engine-ui .pc-hotbar-label{color:#d7e5d1;letter-spacing:1px}
+
+
+/* 4.26.0 Arena Refresh — arcade page presentation */
+#miniScreen .subpage{padding-bottom:42px}.mini-hero{position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:230px;margin:18px 0 30px;padding:30px 34px;overflow:hidden;border:1px solid #b5d89b33;border-radius:22px;background:radial-gradient(circle at 78% 45%,#91c95b35,transparent 27%),linear-gradient(120deg,#1d382b,#111d20 72%);box-shadow:0 20px 55px #0005}.mini-hero-copy{position:relative;z-index:2;max-width:620px}.mini-hero h1{font-size:clamp(34px,5vw,58px);letter-spacing:-2px;margin:8px 0}.mini-hero p{max-width:560px;color:#c0d0c0;line-height:1.6;margin:8px 0 16px}.mini-hero-stats{display:flex;flex-wrap:wrap;gap:8px}.mini-hero-stats span,.mini-difficulty{padding:6px 9px;border:1px solid #c5e8a633;border-radius:999px;background:#d7f4c20d;color:#d7f4c2;font-size:9px;font-weight:900;letter-spacing:1px}.mini-hero>.back-button{position:absolute;right:18px;top:18px;z-index:3}.mini-hero-art{position:absolute;right:8%;top:10%;width:210px;height:190px;display:grid;place-items:center;transform:rotate(-12deg);opacity:.85}.mini-hero-art b{font-size:120px;color:#a8d875;text-shadow:0 18px 45px #6aa64c88}.mini-hero-art span,.mini-hero-art i,.mini-hero-art em{position:absolute;color:#f5d58a;font-size:34px}.mini-hero-art span{top:0;left:22px}.mini-hero-art i{right:4px;top:35px}.mini-hero-art em{left:18px;bottom:10px}.mini-section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:0 0 14px}.mini-section-head h2{margin:4px 0;font-size:25px}.mini-section-note{font-size:11px;color:var(--muted)}.mini-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.mini-card{min-height:220px;padding:20px;border-radius:17px;background:linear-gradient(145deg,#23372d,#15221e 78%);border-color:#ffffff20}.mini-card::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--card-accent,#9bd46d)}.mini-card-top{display:flex;align-items:center;justify-content:space-between;width:100%}.mini-card .big-icon{width:48px;height:48px;font-size:25px}.mini-card .mini-tag{margin-top:13px}.mini-card h3{font-size:22px;margin:7px 0}.mini-card p{font-size:13px;line-height:1.55;max-width:560px}.mini-card-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;margin-top:14px;padding-top:12px;border-top:1px solid #ffffff16}.mini-card-foot>span{font-size:10px;color:#b9cbb9}.mini-card .mini-play{margin:0;white-space:nowrap;font-size:10px;letter-spacing:.4px}.mini-parkour{--card-accent:#7dd8ed}.mini-bedwars{--card-accent:#f18a86}.mini-skyblock{--card-accent:#83d58e}.mini-oneblock{--card-accent:#a8bdf7}.mini-pvp{--card-accent:#f4a66f}.mini-spleef{--card-accent:#8ed8ed}.mini-hide{--card-accent:#c4a4ef}@media(max-width:700px){.mini-hero{min-height:250px;padding:24px 20px;align-items:flex-start}.mini-hero-art{right:-55px;top:70px;opacity:.28}.mini-hero>.back-button{right:12px;top:12px}.mini-hero h1{max-width:75%;font-size:38px}.mini-grid{grid-template-columns:1fr}.mini-section-head{align-items:flex-start;flex-direction:column}.mini-card-foot{align-items:flex-start;flex-direction:column}.mini-card .mini-play{width:100%}}
 
 </style>
 </head>
@@ -1973,70 +1977,25 @@ body[data-theme="sunset"] {
 <section id="miniScreen" class="screen">
   <div class="wrap subpage">
 
-    <div class="page-heading">
-      <div>
-        <div class="eyebrow">Extra activities</div>
-        <h1>Mini games</h1>
-        <p class="muted">Different ways to play PicoCraft.</p>
+    <div class="mini-hero">
+      <div class="mini-hero-copy">
+        <div class="eyebrow">PICOCRAFT ARCADE · 7 GAME MODES</div>
+        <h1>Choose your challenge.</h1>
+        <p>Race above the clouds, defend your bed, build a sky island or outlast the arena. Every mode starts in its own world.</p>
+        <div class="mini-hero-stats"><span>7 MODES</span><span>VOID ARENAS</span><span>SOLO + ONLINE</span></div>
       </div>
+      <div class="mini-hero-art" aria-hidden="true"><span>✦</span><b>▰</b><i>◆</i><em>✧</em></div>
       <button class="back-button" data-home>← Back</button>
     </div>
-
+    <div class="mini-section-head"><div><div class="eyebrow">THE ARCADE</div><h2>Pick a game</h2></div><span class="mini-section-note">Select a mode to prepare a lobby</span></div>
     <div class="mini-grid">
-
-      <article class="mini-card">
-        <div class="big-icon">🏃</div>
-        <div class="mini-tag">CHECKPOINT COURSE · TIME TRIAL</div>
-        <h3>Parkour Run</h3>
-        <p>Six rotating parkour maps: Sky Steps, Zigzag Clouds, Spiral Ascent, Long Jump, Frost Path and Cloud Garden. Every course has checkpoints; falling restarts at spawn.</p>
-        <button class="mini-play" data-minigame="parkour">PLAY PARKOUR →</button>
-      </article>
-
-      <article class="mini-card">
-        <div class="big-icon">🛏️</div>
-        <div class="mini-tag">2 TEAMS · UP TO 8 PLAYERS · RESOURCE GENERATORS</div>
-        <h3>Bedwars</h3>
-        <p>Two teams with up to four players each, larger coloured bases, beds, iron/gold generators and a central emerald island. Visit your base shop for blocks, weapons, tools and armour. Build every bridge yourself.</p>
-        <button class="mini-play" data-minigame="bedwars">PLAY BEDWARS →</button>
-      </article>
-
-      <article class="mini-card">
-        <div class="big-icon">🏝️</div>
-        <div class="mini-tag">STARTER ISLAND · OPEN-ENDED</div>
-        <h3>Skyblock</h3>
-        <p>Begin on a tiny island in the void with a tree and starter supplies. Expand carefully; falling or being eliminated restarts at spawn.</p>
-        <button class="mini-play" data-minigame="skyblock">PLAY SKYBLOCK →</button>
-      </article>
-
-      <article class="mini-card">
-        <div class="big-icon">🧊</div>
-        <div class="mini-tag">ENDLESS BLOCK · PROGRESSIVE PHASES</div>
-        <h3>Oneblock</h3>
-        <p>One block regenerates endlessly in a dedicated void. Progress takes 100, then 200, then 300 breaks per phase; falling restarts at spawn.</p>
-        <button class="mini-play" data-minigame="oneblock">PLAY ONEBLOCK →</button>
-      </article>
-
-      <article class="mini-card">
-        <div class="big-icon">⚔️</div>
-        <div class="mini-tag">FREE-FOR-ALL · SWORD COMBAT · RESPAWNS</div>
-        <h3>PvP Arena</h3>
-        <p>Fight other players in a floating arena. Land confirmed sword hits, score eliminations and respawn at your coloured starting pad.</p>
-        <button class="mini-play" data-minigame="pvp">PLAY PVP →</button>
-      </article>
-      <article class="mini-card">
-        <div class="big-icon">❄️</div>
-        <div class="mini-tag">BREAK THE FLOOR · LAST PLAYER STANDING</div>
-        <h3>Spleef</h3>
-        <p>Use a shovel to break the snow floor beneath other players. Stay on the platform and be the last player above the void. Falling eliminates you for that round.</p>
-        <button class="mini-play" data-minigame="spleef">PLAY SPLEEF →</button>
-      </article>
-      <article class="mini-card">
-        <div class="big-icon">🕵️</div>
-        <div class="mini-tag">HIDE · SEEK · TAG THE HIDERS</div>
-        <h3>Hide &amp; Seek</h3>
-        <p>One player becomes the seeker while everyone else hides in a small block-built village. The seeker gets a short countdown, then must tag every hider.</p>
-        <button class="mini-play" data-minigame="hide_seek">PLAY HIDE &amp; SEEK →</button>
-      </article>
+      <article class="mini-card mini-parkour"><div class="mini-card-top"><div class="big-icon">🏃</div><span class="mini-difficulty">TIME TRIAL</span></div><div class="mini-tag">MOVEMENT · CHECKPOINTS</div><h3>Parkour Run</h3><p>Master six rotating sky courses. Chain jumps, hit checkpoints and chase your best finish time.</p><div class="mini-card-foot"><span>Solo or room match</span><button class="mini-play" data-minigame="parkour">SELECT COURSE ↗</button></div></article>
+      <article class="mini-card mini-bedwars"><div class="mini-card-top"><div class="big-icon">🛏️</div><span class="mini-difficulty">TEAM STRATEGY</span></div><div class="mini-tag">BUILD · DEFEND · ATTACK</div><h3>Bedwars</h3><p>Protect your bed, gather iron and gold, shop for gear and bridge to the rival base and emerald island.</p><div class="mini-card-foot"><span>2 teams · up to 8</span><button class="mini-play" data-minigame="bedwars">SELECT MATCH ↗</button></div></article>
+      <article class="mini-card mini-skyblock"><div class="mini-card-top"><div class="big-icon">🏝️</div><span class="mini-difficulty">SANDBOX</span></div><div class="mini-tag">GROW YOUR ISLAND</div><h3>Skyblock</h3><p>Start with a tiny island and a tree. Expand over the void, gather resources and build your own safe haven.</p><div class="mini-card-foot"><span>Open-ended survival</span><button class="mini-play" data-minigame="skyblock">START ISLAND ↗</button></div></article>
+      <article class="mini-card mini-oneblock"><div class="mini-card-top"><div class="big-icon">🧊</div><span class="mini-difficulty">PROGRESSION</span></div><div class="mini-tag">BREAK · REBUILD · ADVANCE</div><h3>Oneblock</h3><p>Mine the regenerating centre block. Each phase raises the target: 100 breaks, then 200, then 300 and onward.</p><div class="mini-card-foot"><span>Endless phases</span><button class="mini-play" data-minigame="oneblock">START RUN ↗</button></div></article>
+      <article class="mini-card mini-pvp"><div class="mini-card-top"><div class="big-icon">⚔️</div><span class="mini-difficulty">COMBAT</span></div><div class="mini-tag">FREE-FOR-ALL</div><h3>PvP Arena</h3><p>Enter a floating combat arena, fight for eliminations and return to your starting pad after each round.</p><div class="mini-card-foot"><span>Player combat</span><button class="mini-play" data-minigame="pvp">ENTER ARENA ↗</button></div></article>
+      <article class="mini-card mini-spleef"><div class="mini-card-top"><div class="big-icon">❄️</div><span class="mini-difficulty">LAST STANDING</span></div><div class="mini-tag">BREAK THE FLOOR</div><h3>Spleef</h3><p>Use your shovel to open gaps under your rivals. Keep moving, avoid the holes and stay above the void.</p><div class="mini-card-foot"><span>Elimination round</span><button class="mini-play" data-minigame="spleef">JOIN ROUND ↗</button></div></article>
+      <article class="mini-card mini-hide"><div class="mini-card-top"><div class="big-icon">🕵️</div><span class="mini-difficulty">HIDE OR SEEK</span></div><div class="mini-tag">VILLAGE · TAG · SURVIVE</div><h3>Hide &amp; Seek</h3><p>Blend into a compact block-built village. Hiders get a head start before the seeker begins the search.</p><div class="mini-card-foot"><span>Round-based roles</span><button class="mini-play" data-minigame="hide_seek">ENTER VILLAGE ↗</button></div></article>
     </div>
     <div class="section-card" id="miniLobbyPanel" style="margin-top:20px">
       <h3>Online minigame lobby</h3>
@@ -2082,6 +2041,17 @@ body[data-theme="sunset"] {
           <option value="auto" selected>Auto detect</option>
           <option value="pc">PC · Keyboard + mouse</option>
           <option value="touchscreen">Touchscreen · On-screen controls</option>
+        </select>
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Sprint behavior</strong>
+          <small>Toggle sprint with one press, or keep the key/button held to sprint.</small>
+        </div>
+        <select id="sprintMode">
+          <option value="toggle" selected>Toggle sprint</option>
+          <option value="hold">Hold to sprint</option>
         </select>
       </div>
 
@@ -2134,6 +2104,23 @@ body[data-theme="sunset"] {
           <small>Adjust the in-game hotbar size.</small>
         </div>
         <input type="range" id="hudScale" min="80" max="120" value="100">
+      </div>
+
+      <div class="setting">
+        <div>
+          <strong>Status HUD position</strong>
+          <small>Choose a preset, then drag the status HUD anywhere on screen.</small>
+        </div>
+        <select id="hudPosition">
+          <option value="top-left">Top left</option>
+          <option value="top-center">Top centre</option>
+          <option value="top-right" selected>Top right</option>
+          <option value="center-left">Middle left</option>
+          <option value="center-right">Middle right</option>
+          <option value="bottom-left">Bottom left</option>
+          <option value="bottom-center">Bottom centre</option>
+          <option value="bottom-right">Bottom right</option>
+        </select>
       </div>
 
       <div class="setting">
@@ -2283,8 +2270,8 @@ body[data-theme="sunset"] {
 
     <div class="section-card controls-help" style="margin-top:18px">
       <h3>Controls</h3>
-      <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> · Shift sneak · F flight in Creative · F5 camera · E inventory · X drop item · Shift+X drop stack · 1–9 hotbar.</p>
-      <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Run, Mine, Place, Sneak and Bag buttons. Multitouch is supported.</p>
+      <p><b>PC mode:</b> WASD move · Mouse look · Space jump · <b>Q sprint</b> (toggle or hold, set above) · Shift sneak · F flight in Creative · F5 camera · E inventory · X drop item · Shift+X drop stack · 1–9 hotbar.</p>
+      <p><b>Touchscreen mode:</b> Left joystick move · Drag the open screen area to look · Jump, Sprint, Mine, Place, Sneak and Bag buttons. Sprint follows the Toggle/Hold setting above. Multitouch is supported.</p>
       <p><b>Auto detect:</b> Shows touchscreen controls when the device reports touch support. You can change modes while the game is paused.</p>
       <p class="muted">PicoCraft uses Three.js r187 with the strict WebGPU backend and native NodeMaterials; no alternate graphics backend is started. Graphics run on each player's device, not on the Pico host. Render distance is measured in 16×16 chunks and defaults to sixteen chunks. Higher settings can lower FPS and increase browser memory use, especially on phones.</p>
     </div>
@@ -2372,9 +2359,9 @@ body[data-theme="sunset"] {
 <div id="appToast"></div>
 
 <!-- The gameplay engine coordinates world simulation and dynamically loads the Three.js WebGPU renderer. -->
-<script src="engine.js"></script>
+<script src="engine.js?v=4.27.0-terrain-ecosystem-coordination"></script>
 <script src="mod-runtime.js"></script>
 <script src="qa-bot.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=4.27.0-terrain-ecosystem-coordination"></script>
 </body>
 </html>

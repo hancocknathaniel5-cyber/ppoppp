@@ -6,14 +6,16 @@
 (function (global) {
   'use strict';
 
+  // UPDATE ID: 4.27.0-terrain-ecosystem-coordination.
+
   // Resolve sibling modules against this script's real URL. Dynamic import() in a
   // classic script loaded cross-origin can otherwise inherit an about:blank base.
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.27.0-terrain-ecosystem-coordination', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.21.0-rust-entity-worldgen-preview';
+  const VERSION = '4.27.0-terrain-ecosystem-coordination';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -171,7 +173,8 @@
     146: { name: 'Diamond Pickaxe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
     147: { name: 'Diamond Sword', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
     148: { name: 'Diamond Axe', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
-    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' }
+    149: { name: 'Diamond Shovel', solid: false, color: [0.30, 0.91, 0.88], material: 'diamond' },
+    150: { name: 'Acacia Leaves', solid: true, color: [0.40, 0.53, 0.25] }
   };
 
   const registeredMods = new Map();
@@ -679,7 +682,7 @@
         for (let x = 2; x < 16; x += 4) rect(ox + x, oy, 1, 16, '#55391f');
         rect(ox + 1, oy + 2, 1, 5, '#a67849');
         rect(ox + 10, oy + 9, 1, 5, '#a67849');
-      } else if ([5,33,66,128,130].includes(id)) {
+      } else if ([5,33,66,128,130,150].includes(id)) {
         // Leaf blocks use individual pixel clusters with transparent gaps,
         // layered highlights and darker edges instead of a few flat blobs.
         ctx.clearRect(ox, oy, tile, tile);
@@ -688,7 +691,8 @@
           33:  ['#173e32','#285c43','#477d52','#83a96a'],
           66:  ['#496d35','#709848','#9dbd60','#c7dc83'],
           128: ['#843e5c','#b7577b','#df8baa','#f5c2d4'],
-          130: ['#793b20','#a95025','#d77b32','#f2b34e']
+          130: ['#793b20','#a95025','#d77b32','#f2b34e'],
+          150: ['#4b642b','#687d35','#899746','#b6bd63']
         };
         const palette = leafPalettes[id] || leafPalettes[5];
         const clusters = [[1,1],[7,1],[13,1],[4,7],[10,7],[1,13],[7,13],[13,13]];
@@ -814,6 +818,36 @@
         rect(ox + 6, oy + 6, 4, 4, '#ffd35b');
         rect(ox + 1, oy + 1, 14, 1, '#969b9e');
         rect(ox + 1, oy + 14, 14, 1, '#292d30');
+      } else if ([110,131,132,133].includes(id)) {
+        // Oak door: four vertical boards, framed inset panels, a small glazed
+        // upper window, brass handle and dark iron hinges.
+        rect(ox,oy,16,16,'#674329');
+        rect(ox+1,oy,14,16,'#93643b');
+        rect(ox+3,oy,3,16,'#a87949');
+        rect(ox+7,oy,3,16,'#79502f');
+        rect(ox+11,oy,3,16,'#a06f40');
+        rect(ox+1,oy,1,16,'#4e321f');
+        rect(ox+14,oy,1,16,'#4e321f');
+        rect(ox+2,oy+1,12,1,'#c08c55');
+        rect(ox+2,oy+14,12,1,'#4c301e');
+        // Upper four-pane window with a thick wooden surround.
+        rect(ox+4,oy+2,8,4,'#4d3827');
+        rect(ox+5,oy+3,2,2,'#83b9c9');
+        rect(ox+9,oy+3,2,2,'#a8d7df');
+        rect(ox+7,oy+3,1,3,'#493522');
+        rect(ox+5,oy+5,6,1,'#d0a06a');
+        // Middle and lower recessed panels.
+        rect(ox+3,oy+7,10,3,'#573820');
+        rect(ox+4,oy+8,8,1,'#b17b46');
+        rect(ox+3,oy+11,10,3,'#573820');
+        rect(ox+4,oy+12,8,1,'#a87542');
+        rect(ox+2,oy+6,12,1,'#c18a51');
+        rect(ox+2,oy+10,12,1,'#59391f');
+        // Hinges and a bright handle on the latch side.
+        rect(ox+2,oy+3,1,2,'#343638');
+        rect(ox+2,oy+12,1,2,'#343638');
+        rect(ox+12,oy+8,2,2,'#d5a842');
+        rect(ox+12,oy+8,1,1,'#fff0a0');
       } else if (id === 18) {
         // Detailed bark tile: an irregular grain base with a tapered, split-cut
         // twig, alternating bark bands, a knot and a bright wood edge.
@@ -1354,15 +1388,32 @@
     let inventoryGrid = null;
     const animals = [];
     const villagerVillageKeys = new Set();
+    const JOURNEY_TRACK_DEFS = {
+      wood:    { label:'Woodcutter', task:'Gather logs', unit:'logs', base:10, step:5, reward:9, rewardBase:12, rewardStep:4 },
+      stone:   { label:'Stoneworker', task:'Mine stone', unit:'blocks', base:20, step:10, reward:35, rewardBase:1, rewardStep:1 },
+      ore:     { label:'Prospector', task:'Mine ore', unit:'ores', base:3, step:2, reward:69, rewardBase:1, rewardStep:1 },
+      explore: { label:'Naturalist', task:'Discover biomes', unit:'biomes', base:3, step:2, reward:12, rewardBase:4, rewardStep:2 },
+      cave:    { label:'Cave delver', task:'Mine underground', unit:'blocks', base:8, step:4, reward:145, rewardBase:1, rewardStep:1 },
+      village: { label:'Neighbour', task:'Trade with villagers', unit:'trades', base:2, step:1, reward:36, rewardBase:1, rewardStep:1 }
+    };
+    const journey = {
+      tracks: Object.fromEntries(Object.keys(JOURNEY_TRACK_DEFS).map(key => [key, { tier:0, progress:0 }])),
+      visitedBiomes: []
+    };
+    let journeyBiomeScanTimer = 0;
     let animalClock = 0;
     let lastAnimalAttack = 0;
     let lastPlayerAttack = 0;
+    let playerAttackStartedAt = 0;
     let placeHeld = false;
     let placeQueued = false;
     let placeRequestHit = null;
     let placeDelayRemaining = 0;
     let placeRepeatTimer = 0;
     let chunkPrepareTimer = 0;
+    // Remember the last real travel direction so terrain ahead of the player is prepared first.
+    let chunkTravelX = 0;
+    let chunkTravelZ = -1;
     const PLACE_DELAY = 0;
     const PLACE_REPEAT_DELAY = 0.14;
     let pointerLocked = false;
@@ -1371,6 +1422,48 @@
     const deviceHasTouch = () => ('ontouchstart' in global) || Number(navigator.maxTouchPoints || 0) > 0;
     let inputMode = ['auto', 'pc', 'touchscreen'].includes(options.inputMode) ? options.inputMode : 'auto';
     let touchMode = inputMode === 'touchscreen' || (inputMode === 'auto' && deviceHasTouch());
+    let sprintMode = ['hold', 'toggle'].includes(options.sprintMode) ? options.sprintMode : 'toggle';
+    let sprintToggled = false;
+    const HUD_POSITIONS = ['top-left', 'top-center', 'top-right', 'center-left', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'];
+    let hudPosition = HUD_POSITIONS.includes(options.hudPosition) ? options.hudPosition : 'top-right';
+    const HUD_DRAG_STORAGE_KEY = 'picocraft_hud_drag_position_v1';
+    let hudDragPosition = null;
+    let hudDragPointer = null;
+    try {
+      const savedHudPosition = global.localStorage && global.localStorage.getItem(HUD_DRAG_STORAGE_KEY);
+      const parsedHudPosition = savedHudPosition ? JSON.parse(savedHudPosition) : null;
+      if (parsedHudPosition && Number.isFinite(Number(parsedHudPosition.x)) && Number.isFinite(Number(parsedHudPosition.y))) {
+        hudDragPosition = {
+          x: clamp(Number(parsedHudPosition.x), 0, 1),
+          y: clamp(Number(parsedHudPosition.y), 0, 1)
+        };
+      }
+    } catch (_) {}
+
+    function isSprinting() {
+      return sprintMode === 'toggle' ? sprintToggled : keys.has('q');
+    }
+
+    function updateSprintButton() {
+      if (!touchControls) return;
+      const button = touchControls.querySelector('[data-action="sprint"]');
+      if (!button) return;
+      const active = isSprinting();
+      button.textContent = sprintMode === 'toggle' ? (active ? 'Sprint ON' : 'Sprint') : 'Run';
+      button.setAttribute('aria-pressed', String(active));
+      button.classList.toggle('pc-sprinting', active);
+    }
+
+    function pressSprint() {
+      if (sprintMode === 'toggle') sprintToggled = !sprintToggled;
+      else keys.add('q');
+      updateSprintButton();
+    }
+
+    function releaseSprint() {
+      if (sprintMode === 'hold') keys.delete('q');
+      updateSprintButton();
+    }
     let worldDirty = false;
     let saveTimer = 0;
     const remotePlayers = new Map();
@@ -1387,6 +1480,7 @@
     canvasParent.appendChild(nameTagLayer);
     canvasParent.appendChild(heldItemOverlay);
     const chunks = new Map();
+    const chunkGenerationQueue = [];
     const edits = new Map();
     // Client-side light index is bucketed by chunk so only nearby sources are
     // considered each frame. It never creates extra world entities or Pico work.
@@ -1558,7 +1652,21 @@
     let pitch = -0.12;
     let moveSpeed = mode === 'creative' ? 7.5 : 5.0;
     let playerStepAccumulator = 0;
-    const player = { x: 0.5, y: voidWorld ? 24 : heightAt(0, 0) + 2, z: 0.5, radius: 0.30, height: 1.75 };
+    // Terrain fields are pure functions of world coordinates and seed.
+    // A small bounded LRU avoids recalculating multi-octave noise for columns
+    // queried repeatedly by neighbouring chunks, coast checks and structures.
+    const TERRAIN_CACHE_LIMIT = 4096;
+    const rawHeightCache = new Map();
+    const waterLevelCache = new Map();
+    const shorelineCache = new Map();
+    const biomeCache = new Map();
+    const terrainPlanCache = new Map();
+
+    const PLAYER_HITBOX = Object.freeze({ radius:0.30, height:1.75, eyeHeight:1.62 });
+    const player = {
+      x:0.5, y:voidWorld ? 24 : heightAt(0,0)+2, z:0.5,
+      radius:PLAYER_HITBOX.radius, height:PLAYER_HITBOX.height
+    };
     const camera = { x: player.x, y: player.y + 1.62, z: player.z };
     const renderCamera = { x: camera.x, y: camera.y, z: camera.z };
     let activeRenderCamera = renderCamera;
@@ -1643,6 +1751,7 @@
 
     let threeRendererActive = false;
     let threeRendererDisposed = false;
+    let shaderModRuntime = null;
     const rendererReady = import(WEBGPU_RENDERER_URL).then(module =>
       module.createPicoCraftWebGPURenderer({
         canvas,
@@ -1656,7 +1765,7 @@
           showMessage('WebGPU device lost. Reload PicoCraft to continue.');
         }
       })
-    ).then(renderer => {
+    ).then(async renderer => {
       if (threeRendererDisposed) {
         renderer.dispose();
         return false;
@@ -1664,6 +1773,13 @@
       threeRenderer = renderer;
       threeRendererActive = true;
       threeRenderer.setTextureFilter(textureFilter);
+      try {
+        const shaderRuntimeModule = await import(new URL('./shader-mod-runtime.js', ENGINE_SCRIPT_URL).href);
+        shaderModRuntime = shaderRuntimeModule.createShaderModRuntime(threeRenderer);
+      } catch (shaderError) {
+        reportEngineError('shader-mod-runtime-init', shaderError);
+        shaderModRuntime = null;
+      }
       for (const chunk of chunks.values()) {
         chunk.meshBuild = null;
         chunk.needsMesh = true;
@@ -1702,6 +1818,7 @@
     }
     let uiRoot = null;
     let debugOverlayElement = null;
+    let journeyPanelElement = null;
     let diagnosticsVisible = false;
     let lastDebugRefresh = 0;
     let engineErrorCount = 0;
@@ -1713,6 +1830,7 @@
     let statusElement = null;
     let biomeElement = null;
     let messageElement = null;
+    let deadOverlayElement = null;
     let crosshairElement = null;
     let touchControls = null;
     let joystick = null;
@@ -1726,6 +1844,69 @@
       eventHandlers.push(() => target.removeEventListener(type, handler, opts));
     }
 
+    // Position the status panel within the visible game viewport, respecting
+    // device cutouts and the narrow widths of mobile browser windows.
+    function saveHudDragPosition() {
+      try {
+        if (hudDragPosition) global.localStorage.setItem(HUD_DRAG_STORAGE_KEY, JSON.stringify(hudDragPosition));
+        else global.localStorage.removeItem(HUD_DRAG_STORAGE_KEY);
+      } catch (_) {}
+    }
+
+    // Presets establish a starting point. The panel can then be dragged to
+    // any safe point in the game viewport and that exact placement is saved.
+    function applyHudPosition(nextPosition, resetCustom = false) {
+      const presetChanged = HUD_POSITIONS.includes(nextPosition) && nextPosition !== hudPosition;
+      if (HUD_POSITIONS.includes(nextPosition)) hudPosition = nextPosition;
+      if (resetCustom || presetChanged) {
+        hudDragPosition = null;
+        try { global.localStorage.removeItem(HUD_DRAG_STORAGE_KEY); } catch (_) {}
+      }
+      if (!statusElement) return false;
+
+      if (hudDragPosition && uiRoot) {
+        const bounds = uiRoot.getBoundingClientRect();
+        const panelWidth = statusElement.offsetWidth || 0;
+        const panelHeight = statusElement.offsetHeight || 0;
+        const maxLeft = Math.max(8, bounds.width - panelWidth - 8);
+        const maxTop = Math.max(8, bounds.height - panelHeight - 92);
+        const left = 8 + (maxLeft - 8) * clamp(hudDragPosition.x, 0, 1);
+        const top = 8 + (maxTop - 8) * clamp(hudDragPosition.y, 0, 1);
+        statusElement.style.setProperty('top', top + 'px', 'important');
+        statusElement.style.setProperty('left', left + 'px', 'important');
+        statusElement.style.setProperty('right', 'auto', 'important');
+        statusElement.style.setProperty('bottom', 'auto', 'important');
+        statusElement.style.setProperty('transform', 'none', 'important');
+      } else {
+        const safeTop = 'max(12px, env(safe-area-inset-top))';
+        const safeLeft = 'max(12px, env(safe-area-inset-left))';
+        const safeRight = 'max(12px, env(safe-area-inset-right))';
+        const safeBottom = 'max(12px, env(safe-area-inset-bottom))';
+        const anchors = {
+          'top-left': { top:safeTop, right:'auto', bottom:'auto', left:safeLeft, transform:'none' },
+          'top-center': { top:safeTop, right:'auto', bottom:'auto', left:'50%', transform:'translateX(-50%)' },
+          'top-right': { top:safeTop, right:safeRight, bottom:'auto', left:'auto', transform:'none' },
+          'center-left': { top:'50%', right:'auto', bottom:'auto', left:safeLeft, transform:'translateY(-50%)' },
+          'center-right': { top:'50%', right:safeRight, bottom:'auto', left:'auto', transform:'translateY(-50%)' },
+          'bottom-left': { top:'auto', right:'auto', bottom:safeBottom, left:safeLeft, transform:'none' },
+          'bottom-center': { top:'auto', right:'auto', bottom:'78px', left:'50%', transform:'translateX(-50%)' },
+          'bottom-right': { top:'auto', right:safeRight, bottom:safeBottom, left:'auto', transform:'none' }
+        };
+        const anchor = anchors[hudPosition] || anchors['top-right'];
+        for (const [property, value] of Object.entries(anchor)) {
+          statusElement.style.setProperty(property, value, 'important');
+        }
+      }
+      statusElement.dataset.position = hudPosition;
+      if (journeyPanelElement) {
+        if (!hudDragPosition && hudPosition === 'top-left') {
+          journeyPanelElement.style.setProperty('top', 'max(72px, calc(env(safe-area-inset-top) + 60px))', 'important');
+        } else {
+          journeyPanelElement.style.removeProperty('top');
+        }
+      }
+      return true;
+    }
     // Broad ocean basins are generated from a low-frequency field. The
     // separate archipelago field raises coherent groups of islands inside those
     // basins; it never creates one-block "islands" from height noise.
@@ -1735,16 +1916,31 @@
 
     function islandStrengthAt(x, z) {
       const basin = oceanFieldAt(x, z);
-      const archipelago = valueNoise(x * 0.0088, z * 0.0088, seed ^ 0x6a94);
-      const islandDetail = valueNoise(x * 0.021, z * 0.021, seed ^ 0x6a95);
-      const islandField = archipelago * 0.82 + islandDetail * 0.18;
-      const offshoreZone = smooth(clamp((0.37 - basin) / 0.16, 0, 1));
-      return smooth(clamp((islandField - 0.70) / 0.12, 0, 1)) * offshoreZone;
+      // Broad low-frequency masses form connected island groups. A lighter
+      // secondary field roughens the coasts without breaking each island apart.
+      const archipelago = valueNoise(x * 0.0058, z * 0.0058, seed ^ 0x6a94);
+      const islandDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a95);
+      const islandField = archipelago * 0.90 + islandDetail * 0.10;
+      const offshoreZone = smooth(clamp((0.395 - basin) / 0.18, 0, 1));
+      // A wide ramp prevents small noise peaks becoming narrow, tower-like islands.
+      return smooth(clamp((islandField - 0.57) / 0.30, 0, 1)) * offshoreZone;
     }
 
     function oceanPotentialAt(x, z) {
       if (Math.hypot(x, z) <= 42) return false;
-      return oceanFieldAt(x, z) < 0.315 && islandStrengthAt(x, z) < 0.20;
+      return oceanFieldAt(x, z) < 0.41 && islandStrengthAt(x, z) < 0.95;
+    }
+
+    // Deep ocean starts as a broad shelf, then gradually rises toward islands.
+    // The blend is continuous in both the basin and island fields, so no single
+    // boolean ocean-column test can create a sheer underwater wall.
+    function oceanShelfBlendAt(x, z, knownIslandStrength) {
+      const basinBlend = smooth(clamp((0.41 - oceanFieldAt(x, z)) / 0.18, 0, 1));
+      const islandStrength = Number.isFinite(knownIslandStrength)
+        ? knownIslandStrength
+        : islandStrengthAt(x, z);
+      const islandShoreFade = 1 - smooth(clamp((islandStrength - 0.03) / 0.98, 0, 1));
+      return clamp(basinBlend * islandShoreFade, 0, 1);
     }
 
     // Reject isolated low columns. A true ocean cell belongs to a broad,
@@ -1776,15 +1972,6 @@
       return clamp((0.245 - basin) / 0.065, 0, 1) * (0.72 + edge * 0.28);
     }
 
-    // Terrain fields are pure functions of world coordinates and seed.
-    // A small bounded LRU avoids recalculating multi-octave noise for columns
-    // queried repeatedly by neighbouring chunks, coast checks and structures.
-    const TERRAIN_CACHE_LIMIT = 4096;
-    const rawHeightCache = new Map();
-    const waterLevelCache = new Map();
-    const shorelineCache = new Map();
-    const biomeCache = new Map();
-
     function rememberTerrainValue(cache, key, value) {
       if (cache.size >= TERRAIN_CACHE_LIMIT) {
         const oldestKey = cache.keys().next().value;
@@ -1794,63 +1981,143 @@
       return value;
     }
 
-    function rawHeightAtUncached(x, z) {
+    // Terrain participants submit deterministic proposals for each world column.
+    // The coordinator combines overlapping proposals before chunks are written.
+    // Land supplies the baseline; islands and ridges shape it; rivers, lakes,
+    // mangroves and oceans negotiate how much space they need. All consumers
+    // use this same result, independent of which chunk loads first.
+    function terrainPlanAt(x, z) {
+      const key = key2(x, z);
+      if (terrainPlanCache.has(key)) return terrainPlanCache.get(key);
+
+      // LAND PARTICIPANT: continents, hills, local detail and mountain ridges.
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
       const hills = (valueNoise(x * 0.026, z * 0.026, seed ^ 0x51f2) - 0.5) * 13;
       const detail = (valueNoise(x * 0.092, z * 0.092, seed ^ 0x61a7) - 0.5) * 3.2;
       const ridgeNoise = valueNoise(x * 0.014, z * 0.014, seed ^ 0x33b1);
       const ridge = 1 - Math.abs(ridgeNoise * 2 - 1);
       const mountainLift = smooth(clamp((ridge - 0.58) / 0.36, 0, 1)) * 10;
-
       const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
+
+      // ISLAND PARTICIPANT: raises coherent island groups in the land baseline.
       const islandStrength = islandStrengthAt(x, z);
       const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
-      const islandLift = Math.round(islandStrength * (22 + islandVariation * 10));
+      const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7));
       const landSurface = baseSurface + islandLift;
-
       const distanceFromSpawn = Math.hypot(x, z);
       const temperature = temperatureAt(x, z, landSurface);
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const coldTaigaClimate = temperature < 0.42 && moisture > 0.48;
+      const proposals = [];
 
-      // Ocean floors are deliberately far below sea level. The support test
-      // prevents isolated holes from becoming water columns or seabed divots.
-      if (!coldTaigaClimate && oceanSupportAt(x, z) && distanceFromSpawn > 42) {
+      function propose(participant, biome, targetHeight, influence, waterLevel, priority) {
+        const strength = clamp(influence, 0, 1);
+        if (strength > 0.005) proposals.push({
+          participant, biome, targetHeight, influence:strength, waterLevel, priority
+        });
+      }
+
+      // OCEAN: broad shelves can continue under cold-climate biomes.
+      const offshoreFade = smooth(clamp((distanceFromSpawn - 34) / 30, 0, 1));
+      const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade;
+      if (oceanBlend > 0.005) {
         const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
-        const oceanBed = -24 - Math.floor(depthNoise * 24);
-        return Math.max(WORLD_MIN_Y + 4, oceanBed);
+        const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
+        propose('ocean', 'ocean', oceanBed, oceanBlend, WATER_BIOME_LEVELS.ocean, 4);
       }
 
-      // Rivers get a real channel bed and gently sloped banks. The centre of
-      // the channel is consistently below its waterline, even where the
-      // surrounding land is hilly.
+      // RIVER: proposes a meandering channel with climate- and distance-aware banks.
       const riverStrength = riverStrengthAt(x, z);
-      if (distanceFromSpawn > 35 && riverStrength > 0.46 &&
-          temperature < 0.78 && moisture > 0.18) {
+      const riverDistanceFade = smooth(clamp((distanceFromSpawn - 30) / 20, 0, 1));
+      const riverClimateFade =
+        (1 - smooth(clamp((temperature - 0.72) / 0.12, 0, 1))) *
+        smooth(clamp((moisture - 0.12) / 0.12, 0, 1));
+      const riverBlend = smooth(clamp((riverStrength - 0.16) / 0.68, 0, 1)) *
+        riverDistanceFade * riverClimateFade;
+      if (riverBlend > 0.005) {
         const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
-        const riverBlend = smooth(clamp((riverStrength - 0.40) / 0.20, 0, 1));
-        return Math.floor(landSurface + (riverBed - landSurface) * riverBlend);
+        propose('river', 'river', riverBed, riverBlend, WATER_BIOME_LEVELS.river, 3);
       }
 
-      // Keep lakes and mangrove wetlands as distinct, shallow water features.
+      // LAKE: negotiates a basin with a soft edge instead of cutting a hard rim.
       const lakeStrength = lakeStrengthAt(x, z);
-      if (!coldTaigaClimate && lakeStrength > 0.70 && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22 && landSurface < 28) {
+      const lakeDistanceFade = smooth(clamp((distanceFromSpawn - 27) / 18, 0, 1));
+      const lakeClimateFade =
+        (1 - smooth(clamp((temperature - 0.74) / 0.12, 0, 1))) *
+        smooth(clamp((moisture - 0.16) / 0.14, 0, 1)) *
+        (1 - smooth(clamp((landSurface - 24) / 8, 0, 1)));
+      const lakeBlend = smooth(clamp((lakeStrength - 0.12) / 0.78, 0, 1)) *
+        lakeDistanceFade * lakeClimateFade;
+      if (lakeBlend > 0.005) {
         const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
-        const lakeBlend = smooth(clamp((lakeStrength - 0.50) / 0.25, 0, 1));
-        return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
+        propose('lake', 'lake', lakeBed, lakeBlend, WATER_BIOME_LEVELS.lake, 2);
       }
 
-      if (temperature > 0.68 && moisture > 0.78 && landSurface < 24) {
+      // MANGROVE: requests warm, wet lowland rather than an isolated biome wall.
+      const mangroveBlend =
+        smooth(clamp((temperature - 0.64) / 0.12, 0, 1)) *
+        smooth(clamp((moisture - 0.46) / 0.12, 0, 1)) *
+        (1 - smooth(clamp((landSurface - 20) / 8, 0, 1)));
+      if (mangroveBlend > 0.005) {
         const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
-        const mangroveBlend = smooth(clamp((moisture - 0.70) / 0.20, 0, 1));
-        return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
+        propose('mangrove_swamp', 'mangrove_swamp', mangroveBed, mangroveBlend,
+          WATER_BIOME_LEVELS.mangrove_swamp, 1);
       }
 
-      // A dry low column is land, not a random hole below the surrounding
-      // surface. Only the explicitly shaped river/lake/ocean systems go below
-      // this natural-land floor.
-      return Math.max(14, landSurface);
+      // NEGOTIATION: overlapping features share influence. No one feature
+      // overwrites a whole column; combined targets create gentler transitions.
+      let totalInfluence = 0;
+      let weightedTarget = 0;
+      for (const proposal of proposals) {
+        totalInfluence += proposal.influence;
+        weightedTarget += proposal.targetHeight * proposal.influence;
+      }
+      const agreedInfluence = clamp(totalInfluence, 0, 1);
+      const negotiatedTarget = totalInfluence > 0 ? weightedTarget / totalInfluence : landSurface;
+      const height = totalInfluence > 0
+        ? Math.floor(landSurface + (negotiatedTarget - landSurface) * agreedInfluence)
+        : Math.max(14, landSurface);
+
+      // Water must agree with the resulting elevation and local conditions.
+      const finalTemperature = temperatureAt(x, z, height);
+      const waterCandidates = proposals.filter(proposal => {
+        if (height >= proposal.waterLevel) return false;
+        if (proposal.participant === 'ocean') {
+          return distanceFromSpawn > 42 && oceanSupportAt(x, z);
+        }
+        if (proposal.participant === 'river') {
+          return riverStrength > 0.55 && distanceFromSpawn > 35 &&
+            finalTemperature < 0.78 && moisture > 0.18;
+        }
+        if (proposal.participant === 'lake') {
+          return lakeStrength > 0.55 && distanceFromSpawn > 32 &&
+            finalTemperature < 0.80 && moisture > 0.22;
+        }
+        if (proposal.participant === 'mangrove_swamp') {
+          return finalTemperature > 0.68 && moisture > 0.78;
+        }
+        return false;
+      });
+      waterCandidates.sort((a, b) => b.influence - a.influence || b.priority - a.priority);
+      const waterAgreement = waterCandidates[0] || null;
+      const plan = {
+        height,
+        landSurface,
+        islandStrength,
+        dominantFeature: proposals.slice().sort((a, b) =>
+          b.influence - a.influence || b.priority - a.priority
+        )[0]?.participant || 'land',
+        waterLevel: waterAgreement ? waterAgreement.waterLevel : null,
+        waterBiome: waterAgreement ? waterAgreement.biome : null
+      };
+      if (terrainPlanCache.size >= TERRAIN_CACHE_LIMIT) {
+        terrainPlanCache.delete(terrainPlanCache.keys().next().value);
+      }
+      terrainPlanCache.set(key, plan);
+      return plan;
+    }
+
+    function rawHeightAtUncached(x, z) {
+      return terrainPlanAt(x, z).height;
     }
 
     // Temperature is a world climate field, cooled by elevation. These three
@@ -1876,28 +2143,8 @@
     }
 
     function naturalWaterLevelAtUncached(x, z) {
-      const elevation = rawHeightAt(x, z);
-      const distanceFromSpawn = Math.hypot(x, z);
-      if (distanceFromSpawn < 28) return null;
-
-      const temperature = temperatureAt(x, z, elevation);
-      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
-      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
-
-      if (!coldTaigaClimate && oceanSupportAt(x, z) &&
-          elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
-        return WATER_BIOME_LEVELS.ocean;
-      }
-      if (!coldTaigaClimate && riverStrengthAt(x, z) > 0.55 &&
-          elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
-          temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
-      if (!coldTaigaClimate && lakeStrengthAt(x, z) > 0.70 &&
-          elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
-      if (temperatureBand === 'hot' && moisture > 0.78 &&
-          elevation < WATER_BIOME_LEVELS.mangrove_swamp) return WATER_BIOME_LEVELS.mangrove_swamp;
-      return null;
+      // Water comes from the same agreement that set this column's elevation.
+      return terrainPlanAt(x, z).waterLevel;
     }
 
     // Beaches only exist beside generated water. The shoreline is flattened to
@@ -1910,7 +2157,6 @@
 
     function shorelineWaterLevelAtUncached(x, z, knownElevation) {
       const elevation = rawHeightAt(x, z);
-      if (temperatureBandAt(x, z, elevation) === 'cold') return null;
       const ownWaterLevel = naturalWaterLevelAt(x, z);
       if (ownWaterLevel !== null && elevation < ownWaterLevel) return null;
 
@@ -1948,35 +2194,29 @@
       return rememberTerrainValue(shorelineCache, key, shorelineWaterLevelAtUncached(x, z, knownElevation));
     }
 
-    // Shared surface-height query: coastal land columns use the adjacent
-    // waterline, so player spawn, structures, vegetation and terrain agree.
+    // Shared surface-height query. Gradual water-edge slopes are already part
+    // of raw terrain; the shoreline scan only selects sand/beach materials.
     function heightAt(x, z) {
-      const raw = rawHeightAt(x, z);
-      const shoreline = shorelineWaterLevelAt(x, z, raw);
-      return shoreline === null ? raw : shoreline;
+      return rawHeightAt(x, z);
     }
 
     // Broad climate fields use deterministic cold, warm and hot temperature bands.
     function biomeAtUncached(x, z, knownElevation) {
-      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      const terrainPlan = terrainPlanAt(x, z);
+      const elevation = Number.isFinite(knownElevation) ? knownElevation : terrainPlan.height;
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return 'plains';
 
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const riverStrength = riverStrengthAt(x, z);
-      const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
-      const coldTaigaClimate = temperatureBand === 'cold' && moisture > 0.48;
 
-      if (!coldTaigaClimate && oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (!coldTaigaClimate && riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
-          temperature < 0.78 && moisture > 0.18) return 'river';
-      if (!coldTaigaClimate && lakeStrength > 0.70 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22) return 'lake';
-      if (temperatureBand !== 'cold' && shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
+      // The water biome follows the accepted terrain proposal, so a climate
+      // biome cannot independently erase a river or lake channel.
+      if (terrainPlan.waterBiome) return terrainPlan.waterBiome;
+      if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
       if (elevation > 31 && temperatureBand === 'cold' && localMoisture > 0.40) return 'grove';
@@ -2010,6 +2250,20 @@
       return moisture > 0.53 ? 'lush_caves' : 'dripstone_caves';
     }
 
+    // The HUD previously displayed the surface biome even inside a cave.
+    function biomeAtPlayer(x, y, z) {
+      const bx = Math.floor(x), bz = Math.floor(z);
+      const surfaceTop = heightAt(bx, bz);
+      const feetY = Math.floor(y + 0.08);
+      if (feetY < surfaceTop - 7 &&
+          getLoadedBlock(bx, feetY, bz) === 0 &&
+          getLoadedBlock(bx, feetY + 1, bz) === 0 &&
+          isCaveVoxel(bx, feetY, bz, surfaceTop)) {
+        return caveBiomeAt(bx, bz);
+      }
+      return biomeAt(bx, bz, surfaceTop);
+    }
+
     function isWaterBiome(biome) {
       return biome === 'ocean' || biome === 'river' || biome === 'lake' || biome === 'mangrove_swamp';
     }
@@ -2021,7 +2275,8 @@
         savanna: 'Savanna', badlands: 'Badlands', ocean: 'Deep Ocean', river: 'River',
         lake: 'Lake', beach: 'Beach', cherry: 'Cherry Grove', autumn: 'Autumn Forest',
         meadow: 'Meadow', flower_forest: 'Flower Forest', dark_forest: 'Dark Forest',
-        old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp'
+        old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp',
+        lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves'
       })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
@@ -2051,31 +2306,27 @@
     }
 
     function isCaveVoxel(x, y, z, surfaceTop) {
-      if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 3) return false;
+      if (y < WORLD_MIN_Y + 4 || y > surfaceTop - 8) return false;
 
-      const broad = valueNoise3(
-        x * 0.055,
-        y * 0.075,
-        z * 0.055,
+      // Two world-space fields replace the old three-field carve test. The very
+      // broad field opens mega chambers; the higher-frequency field connects
+      // them with winding tunnels and roughens their walls. Coordinates are
+      // global, so the networks remain continuous at chunk borders.
+      const megaField = valueNoise3(
+        x * 0.020,
+        y * 0.030,
+        z * 0.020,
         seed ^ 0x2a71
       );
-      const detail = valueNoise3(
-        x * 0.105,
-        y * 0.135,
-        z * 0.105,
-        seed ^ 0x5c31
-      );
-      const tunnel = valueNoise3(
-        x * 0.032,
-        y * 0.095,
-        z * 0.032,
+      const tunnelField = valueNoise3(
+        x * 0.052,
+        y * 0.082,
+        z * 0.052,
         seed ^ 0x73a9
       );
 
-      // The broad field creates caverns; the finer field gives them winding,
-      // uneven walls. The lower-frequency field occasionally connects chambers.
-      return (broad > 0.61 && detail > 0.39) ||
-        (tunnel > 0.69 && detail > 0.45);
+      return (megaField > 0.68 && tunnelField > 0.38) ||
+        (megaField > 0.53 && tunnelField > 0.72);
     }
 
     function isCaveEntrance(x, y, z, surfaceTop) {
@@ -2116,6 +2367,8 @@
         waterUvOffset: 0,
         needsMesh: true,
         meshBuild: null,
+        generationComplete: !!voidWorld,
+        generationFailed: false,
         lastUsed: frameCounter
       };
       if (voidWorld) {
@@ -2125,9 +2378,15 @@
             chunk.blocks[chunkIndex(mod(p[0], CHUNK_SIZE), p[1], mod(p[2], CHUNK_SIZE))] = id;
           }
         }
-        return chunk;
       }
+      return chunk;
+    }
 
+    // Chunk terrain is generated in resumable column/row slices. This keeps
+    // expensive noise, caves and structure placement from blocking a render frame.
+    function* generateChunkContent(chunk) {
+      const cx = chunk.cx;
+      const cz = chunk.cz;
       const baseX = cx * CHUNK_SIZE;
       const baseZ = cz * CHUNK_SIZE;
 
@@ -2137,8 +2396,7 @@
           const z = baseZ + lz;
           const naturalTop = heightAt(x, z);
           const biome = biomeAt(x, z, naturalTop);
-          const shorelineLevel = biome === 'beach' ? shorelineWaterLevelAt(x, z, naturalTop) : null;
-          const top = biome === 'beach' && shorelineLevel !== null ? shorelineLevel : naturalTop;
+          const top = naturalTop;
           const riverStrength = riverStrengthAt(x, z);
           const beach = biome === 'beach';
           const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
@@ -2146,7 +2404,7 @@
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
             if (y === WORLD_MIN_Y || (y < WORLD_MIN_Y + 3 && hash3(x, y, z, seed ^ 0x7bed) > 0.48)) id = 7;
-            else if (isCaveEntrance(x, y, z, top)) continue;
+            else if (y >= top - 16 && isCaveEntrance(x, y, z, top)) continue;
             else if (y === top) {
               if (biome === 'snowy' || biome === 'taiga' || (biome === 'mountains' && top > 38)) id = 28;
               else if (biome === 'mountains') id = 3;
@@ -2194,7 +2452,7 @@
             const minCaveY = WORLD_MIN_Y + 10;
             const maxCaveY = Math.min(top - 5, WORLD_MAX_Y - 2);
             let lushDecorations = 0;
-            for (let sampleY = minCaveY; sampleY <= maxCaveY; sampleY += 2) {
+            for (let sampleY = minCaveY; sampleY <= maxCaveY; sampleY += 4) {
               const sampleIndex = chunkIndex(lx, sampleY, lz);
               if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
               const aboveId = chunk.blocks[chunkIndex(lx, sampleY + 1, lz)];
@@ -2218,7 +2476,7 @@
             const minCaveY = WORLD_MIN_Y + 9;
             const yOffset = Math.floor(hash2(x, z, seed ^ 0xcca4) * 2);
             let placedDripstone = false;
-            for (let sampleY = minCaveY + yOffset; sampleY < top - 4; sampleY += 2) {
+            for (let sampleY = minCaveY + yOffset; sampleY < top - 4; sampleY += 4) {
               const sampleIndex = chunkIndex(lx, sampleY, lz);
               if (chunk.blocks[sampleIndex] !== 0 || !isCaveVoxel(x, sampleY, z, top)) continue;
               const aboveId = sampleY < WORLD_MAX_Y ? chunk.blocks[chunkIndex(lx, sampleY + 1, lz)] : 0;
@@ -2303,8 +2561,8 @@
           // Rare exposed lava springs carve a small, mostly level basin into
           // dry terrain. The surrounding columns use the same world-grid seed.
           const surfaceLava = findNaturalPool(x, z, 64, 0x5b82, 0.035, 2.4, 3.8);
-          if (surfaceLava && top > 12 && !inWaterway &&
-              biome !== 'snowy' && biome !== 'taiga' && biome !== 'swamp' &&
+          const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';
+          if (surfaceLava && volcanicSurfaceBiome && top > 12 && !inWaterway &&
               !isWaterBiome(biome) && top >= surfaceLava.y && top - surfaceLava.y <= 3) {
             for (let clearY = surfaceLava.y; clearY <= top; clearY++) {
               chunk.blocks[chunkIndex(lx, clearY, lz)] = 0;
@@ -2312,6 +2570,7 @@
             chunk.blocks[chunkIndex(lx, surfaceLava.y, lz)] = 144;
             trackLocalLight(x, surfaceLava.y, z, 144);
           }
+          yield;
         }
       }
 
@@ -2339,7 +2598,7 @@
           const conifer = biome === 'snowy' || biome === 'taiga' ||
             biome === 'old_growth_taiga' || biome === 'grove';
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
+          const leafId = biome === 'savanna' ? 150 : biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
             conifer ? 33 : biome === 'birch' ? 66 : 5;
           const h = hash2(x,z,seed ^ 0x23a1);
           const trunkHeight = biome === 'jungle' ? 8+Math.floor(h*4) :
@@ -2404,6 +2663,7 @@
             leafLayer(x,crownY-1,z,2,2,.20); branch(1,0,crownY-2,2);
           }
         }
+        yield;
       }
 
       // Sparse cacti give deserts a distinct silhouette. Their positions and heights
@@ -2417,6 +2677,7 @@
           const height = 1 + Math.floor(hash2(x, z, seed ^ 0x6c42) * 3);
           for (let y = top + 1; y <= top + height; y++) putLocalGenerated(chunk, x, y, z, 30);
         }
+        yield;
       }
 
       // Deterministic boulder groups add silhouettes to mountain slopes and taiga edges.
@@ -2431,42 +2692,42 @@
           if (hash2(x, z, seed ^ 0x6d22) > 0.48) putLocalGenerated(chunk, x + 1, ground + 1, z, 3);
           if (hash2(x, z, seed ^ 0x6d23) > 0.65) putLocalGenerated(chunk, x, ground + 1, z + 1, 10);
         }
+        yield;
       }
 
-      // Small broken stone rings act as low-cost landmarks. Anchors are selected
-      // from a coarse world grid, so every neighbouring chunk builds the same ruin.
-      const ruinGrid = 72;
-      const minRuinX = floorDiv(baseX - 4, ruinGrid);
-      const maxRuinX = floorDiv(baseX + CHUNK_SIZE + 4, ruinGrid);
-      const minRuinZ = floorDiv(baseZ - 4, ruinGrid);
-      const maxRuinZ = floorDiv(baseZ + CHUNK_SIZE + 4, ruinGrid);
+      // Buried, irregular stone fragments add old-world texture without making
+      // obvious circles, pillars or perfectly repeated ground patterns.
+      const ruinGrid = 96;
+      const minRuinX = floorDiv(baseX - 5, ruinGrid);
+      const maxRuinX = floorDiv(baseX + CHUNK_SIZE - 1 + 5, ruinGrid);
+      const minRuinZ = floorDiv(baseZ - 5, ruinGrid);
+      const maxRuinZ = floorDiv(baseZ + CHUNK_SIZE - 1 + 5, ruinGrid);
       for (let rz = minRuinZ; rz <= maxRuinZ; rz++) {
         for (let rx = minRuinX; rx <= maxRuinX; rx++) {
-          if (hash2(rx, rz, seed ^ 0x51a7) < 0.82) continue;
-          const ruinX = rx * ruinGrid + 8 + Math.floor(hash2(rx, rz, seed ^ 0x51a8) * 56);
-          const ruinZ = rz * ruinGrid + 8 + Math.floor(hash2(rz, rx, seed ^ 0x51a9) * 56);
+          if (hash2(rx, rz, seed ^ 0x51a7) < 0.90) continue;
+          const ruinX = rx * ruinGrid + 12 + Math.floor(hash2(rx, rz, seed ^ 0x51a8) * 72);
+          const ruinZ = rz * ruinGrid + 12 + Math.floor(hash2(rz, rx, seed ^ 0x51a9) * 72);
           if (Math.abs(ruinX - (baseX + 8)) > 13 || Math.abs(ruinZ - (baseZ + 8)) > 13) continue;
           const ruinBiome = biomeAt(ruinX, ruinZ);
-          if (ruinBiome === 'snowy' || ruinBiome === 'taiga' || heightAt(ruinX, ruinZ) <= 12) continue;
+          const anchorGround = heightAt(ruinX, ruinZ);
+          if (ruinBiome === 'snowy' || ruinBiome === 'taiga' || isWaterBiome(ruinBiome) ||
+              ruinBiome === 'beach' || anchorGround <= 12) continue;
           const material = (ruinBiome === 'desert' || ruinBiome === 'badlands') ? 29 : 32;
-          for (let dz = -2; dz <= 2; dz++) {
-            for (let dx = -2; dx <= 2; dx++) {
-              const edge = Math.abs(dx) === 2 || Math.abs(dz) === 2;
-              if (!edge) continue;
+          let fragments = 0;
+          for (let dz = -4; dz <= 4 && fragments < 8; dz++) {
+            for (let dx = -4; dx <= 4 && fragments < 8; dx++) {
               const wx = ruinX + dx, wz = ruinZ + dz;
-              const floorY = heightAt(wx, wz) + 1;
-              const corner = Math.abs(dx) === 2 && Math.abs(dz) === 2;
+              const groundY = heightAt(wx, wz);
+              if (Math.abs(groundY - anchorGround) > 2) continue;
               const roll = hash2(wx, wz, seed ^ 0x51aa);
-              if (!corner && roll < 0.48) continue;
-              const pillarHeight = corner ? 2 + Math.floor(roll * 3) : 1;
-              for (let h = 0; h < pillarHeight; h++) {
-                putLocalGenerated(chunk, wx, floorY + h, wz, material);
-              }
+              if (roll < 0.92) continue;
+              // Replacing the surface block buries most of each fragment; only
+              // a very rare piece has one extra block above the ground.
+              putLocalGenerated(chunk, wx, groundY, wz, material);
+              if (roll > 0.997) putLocalGenerated(chunk, wx, groundY + 1, wz, material);
+              fragments++;
             }
           }
-          // A small broken centre marker makes the site readable from a distance.
-          putLocalGenerated(chunk, ruinX, heightAt(ruinX, ruinZ) + 1, ruinZ,
-            (ruinBiome === 'desert' || ruinBiome === 'badlands') ? 29 : 10);
         }
       }
 
@@ -2556,22 +2817,27 @@
             }
           }
         }
+        yield;
       }
 
       // Mangrove water has floating lily pads on shallow, calm surface cells.
-      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
-        const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
-        if(biome!=='mangrove_swamp')continue;
-        const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
-        const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
-        const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
-        if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
-          putLocalGenerated(chunk,wx,waterY+1,wz,142);
+      for (let lz=0;lz<CHUNK_SIZE;lz++) {
+        for (let lx=0;lx<CHUNK_SIZE;lx++) {
+          const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
+          if(biome!=='mangrove_swamp')continue;
+          const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
+          const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
+          const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
+          if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
+            putLocalGenerated(chunk,wx,waterY+1,wz,142);
+          }
         }
+        yield;
       }
 
       // Biome-specific grass, flowers and ferns add surface detail without changing collision.
-      for (let lz=0;lz<CHUNK_SIZE;lz++) for (let lx=0;lx<CHUNK_SIZE;lx++) {
+      for (let lz=0;lz<CHUNK_SIZE;lz++) {
+        for (let lx=0;lx<CHUNK_SIZE;lx++) {
         const wx=baseX+lx,wz=baseZ+lz,top=heightAt(wx,wz),biome=biomeAt(wx,wz,top);
         const groundId=chunk.blocks[chunkIndex(lx,top,lz)];
         if (!groundId || isWaterBiome(biome) || biome==='beach' || biome==='mountains') continue;
@@ -2586,6 +2852,8 @@
           if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
         } else if (roll>0.94) plant=136;
         if (plant) putLocalGenerated(chunk,wx,top+1,wz,plant);
+        }
+        yield;
       }
 
       // Mod world features use world-space seeded rolls, so chunk borders stay deterministic.
@@ -2681,8 +2949,9 @@
           trackLocalLight(p[0], p[1], p[2], id);
         }
       }
-      return chunk;
+      return true;
     }
+
 
     function putLocalGenerated(chunk, x, y, z, id) {
       if (y < WORLD_MIN_Y || y > WORLD_MAX_Y) return;
@@ -2704,20 +2973,70 @@
       if (urgent) chunk.meshUrgent = true;
     }
 
+    function refreshChunkNeighbors(chunk) {
+      for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const neighbor = chunks.get(key2(chunk.cx + dx, chunk.cz + dz));
+        if (neighbor && neighbor.generationComplete) markChunkMeshDirty(neighbor);
+      }
+    }
+
+    function finishChunkGeneration(chunk) {
+      if (!chunk) return;
+      chunk.generationComplete = true;
+      chunk.generationFailed = false;
+      chunk.needsMesh = true;
+      refreshChunkNeighbors(chunk);
+    }
+
     function getChunk(cx, cz) {
       const k = key2(cx, cz);
       let chunk = chunks.get(k);
       if (!chunk) {
         chunk = makeChunk(cx, cz);
         chunks.set(k, chunk);
-        // Existing neighbours may have temporarily treated this chunk edge as air.
-        for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const neighbor = chunks.get(key2(cx + dx, cz + dz));
-          if (neighbor) markChunkMeshDirty(neighbor);
+        if (!chunk.generationComplete) {
+          chunkGenerationQueue.push({ chunk, iterator: generateChunkContent(chunk) });
+        } else {
+          refreshChunkNeighbors(chunk);
         }
       }
       chunk.lastUsed = frameCounter;
       return chunk;
+    }
+
+    function processChunkGeneration() {
+      if (!chunkGenerationQueue.length) return;
+      const scale = chunkWorkScale;
+      const maxSteps = scale >= 0.85 ? 16 : scale >= 0.60 ? 10 : scale >= 0.35 ? 5 : 2;
+      const timeBudgetMs = scale >= 0.85 ? 4.0 : scale >= 0.60 ? 2.8 : scale >= 0.35 ? 1.8 : 1.0;
+      const clock = () => global.performance && typeof global.performance.now === 'function'
+        ? global.performance.now()
+        : Date.now();
+      const started = clock();
+      let steps = 0;
+
+      // Candidate creation is nearest-first. Process the front job in bounded
+      // slices so the spawn chunk completes before distant terrain is touched.
+      while (chunkGenerationQueue.length && steps < maxSteps) {
+        const job = chunkGenerationQueue[0];
+        if (!job || chunks.get(key2(job.chunk.cx, job.chunk.cz)) !== job.chunk) {
+          chunkGenerationQueue.shift();
+          continue;
+        }
+        try {
+          const result = job.iterator.next();
+          steps++;
+          if (result.done) {
+            chunkGenerationQueue.shift();
+            finishChunkGeneration(job.chunk);
+          }
+        } catch (error) {
+          chunkGenerationQueue.shift();
+          job.chunk.generationFailed = true;
+          reportEngineError('chunk-generation', error);
+        }
+        if (clock() - started >= timeBudgetMs) break;
+      }
     }
 
     function getBlock(x, y, z) {
@@ -2725,6 +3044,7 @@
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = getChunk(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE));
+      if (!chunk.generationComplete) return 0;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -2733,7 +3053,7 @@
       if (y < WORLD_MIN_Y) return 7;
       if (y > WORLD_MAX_Y) return 0;
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
-      if (!chunk) return 0;
+      if (!chunk || !chunk.generationComplete) return 0;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -2755,9 +3075,47 @@
       return heightAt(bx, bz) + 1;
     }
 
+    function getAnimalHitbox(animal) {
+      const type = animal && animal.type ? String(animal.type) : '';
+      const scale = clamp(Number(animal && animal.scale) || 1, 0.35, 1.5);
+      const defaults = {
+        pig:{ radius:0.34, height:0.88 },
+        cow:{ radius:0.46, height:1.08 },
+        sheep:{ radius:0.39, height:0.98 },
+        dog:{ radius:0.32, height:0.86 },
+        cat:{ radius:0.27, height:0.72 },
+        villager:{ radius:0.34, height:1.86 },
+        mod_entity:{ radius:0.34, height:1.25 }
+      };
+      const fallback = defaults[type] || defaults.pig;
+      const radius = Number.isFinite(Number(animal && animal.radius)) ? Number(animal.radius) : fallback.radius;
+      const height = Number.isFinite(Number(animal && animal.height)) ? Number(animal.height) : fallback.height;
+      return { radius:clamp(radius*scale,0.12,0.65), height:clamp(height*scale,0.45,2.15) };
+    }
+
+    function animalAabbOverlapsPlayer(x, z, feetY, hitbox) {
+      const verticalOverlap = feetY < player.y + player.height && feetY + hitbox.height > player.y;
+      return verticalOverlap &&
+        Math.abs(x-player.x) < hitbox.radius + player.radius &&
+        Math.abs(z-player.z) < hitbox.radius + player.radius;
+    }
+
     function animalCanOccupy(x, z, feetY, dimensions = null) {
-      const radius = dimensions && Number.isFinite(Number(dimensions.radius)) ? clamp(Number(dimensions.radius),0.12,0.55) : 0.23;
-      const height = dimensions && Number.isFinite(Number(dimensions.height)) ? clamp(Number(dimensions.height),0.45,1.8) : 0.88;
+      const hitbox = dimensions && dimensions.type
+        ? getAnimalHitbox(dimensions)
+        : dimensions
+          ? { radius:clamp(Number(dimensions.radius) || 0.23,0.12,0.65), height:clamp(Number(dimensions.height) || 0.88,0.45,2.15) }
+          : { radius:0.23, height:0.88 };
+      const radius = hitbox.radius, height = hitbox.height;
+      if (animalAabbOverlapsPlayer(x,z,feetY,hitbox)) return false;
+      for (const other of animals) {
+        if (other === dimensions) continue;
+        const otherHitbox = getAnimalHitbox(other);
+        const verticalOverlap = feetY < other.y + otherHitbox.height && feetY + height > other.y;
+        if (verticalOverlap &&
+            Math.abs(x-other.x) < radius + otherHitbox.radius &&
+            Math.abs(z-other.z) < radius + otherHitbox.radius) return false;
+      }
       const samples = [
         [-radius, -radius], [radius, -radius],
         [-radius, radius], [radius, radius], [0, 0]
@@ -2801,7 +3159,7 @@
       // Player edits rebuild the touched chunk immediately. The old renderer
       // spread urgent work over 24 vertical layers per frame, leaving stale
       // blocks visible after the click had already succeeded.
-      if (immediateRender && threeRendererActive) rebuildChunkMesh(chunk);
+      if (immediateRender && threeRendererActive && chunk.generationComplete) rebuildChunkMesh(chunk);
       // Rebuild loaded neighbours too when an edit touches a chunk boundary.
       const dirtyNeighbour = neighbour => {
         if (!neighbour) return;
@@ -2909,7 +3267,7 @@
       }
     }
 
-    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130; }
+    function isLeafBlock(id) { return id === 5 || id === 33 || id === 66 || id === 128 || id === 130 || id === 150; }
 
     function isOpaque(id) {
       if (!id || isWaterBlock(id) || isLeafBlock(id)) return false;
@@ -2927,6 +3285,22 @@
       // the native WebGPU Standard material supplies the actual sunlight.
       const directionalShade = 0.88 + clamp(shade, 0.45, 1.0) * 0.12;
       const finalShade = clamp(variation * caveShade * directionalShade, 0.70, 1.08);
+      // The top of grass blends between dry gold-green, temperate meadow and
+      // deep wet green using continuous climate fields, not hard biome edges.
+      if (id === 1 && faceIndex === 2) {
+        const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+        const temperature = temperatureAt(x, z, surface);
+        const dry = smooth(clamp((0.48 - moisture) / 0.32, 0, 1));
+        const lush = smooth(clamp((moisture - 0.48) / 0.36, 0, 1));
+        const cold = smooth(clamp((0.42 - temperature) / 0.28, 0, 1));
+        const warm = smooth(clamp((temperature - 0.50) / 0.38, 0, 1));
+        const tint = [
+          0.98 + dry * 0.16 - lush * 0.18 + warm * 0.02,
+          1.02 + dry * 0.02 + lush * 0.10 - cold * 0.03,
+          0.91 - dry * 0.19 - lush * 0.10 + cold * 0.20
+        ];
+        return tint.map(channel => channel * finalShade);
+      }
       return [finalShade, finalShade, finalShade];
     }
 
@@ -3009,7 +3383,7 @@
       uvs.push(...localUV);
     }
 
-    const MESH_Y_LAYERS_PER_FRAME = 20;
+    const MESH_Y_LAYERS_PER_FRAME = 24;
 
     function seedRenderedChunkWater(chunk) {
       if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
@@ -3089,8 +3463,8 @@
       }
 
       const layerBudget = chunk.meshUrgent
-        ? Math.max(MESH_Y_LAYERS_PER_FRAME, MESH_Y_LAYERS_PER_FRAME * 2)
-        : (chunkWorkScale < 0.45 ? 4 : chunkWorkScale < 0.75 ? 8 : MESH_Y_LAYERS_PER_FRAME);
+        ? Math.max(MESH_Y_LAYERS_PER_FRAME, Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5))
+        : (chunkWorkScale < 0.75 ? 8 : chunkWorkScale < 0.90 ? 16 : MESH_Y_LAYERS_PER_FRAME);
       const sliceEndY = Math.min(WORLD_MAX_Y, build.nextY + layerBudget - 1);
       for (let y = build.nextY; y <= sliceEndY; y++) {
         for (let z = 0; z < CHUNK_SIZE; z++) {
@@ -3411,72 +3785,113 @@
       return true;
     }
 
+    // Candidate offsets are immutable for a given render radius. Building and
+    // sorting ~900 objects every 75 ms starved entity updates and new chunks.
+    let cachedChunkOffsetRadius = -1;
+    let cachedChunkOffsets = [];
+    function getChunkCandidateOffsets(radius) {
+      if (cachedChunkOffsetRadius === radius) return cachedChunkOffsets;
+      const offsets = [];
+      for (let dz = -radius; dz <= radius; dz++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const distanceSq = dx * dx + dz * dz;
+          if (distanceSq <= radius * radius + 2) offsets.push({ dx, dz, distanceSq });
+        }
+      }
+      offsets.sort((a, b) => a.distanceSq - b.distanceSq);
+      cachedChunkOffsetRadius = radius;
+      cachedChunkOffsets = offsets;
+      return cachedChunkOffsets;
+    }
+
+    // Mesh work is sliced vertically, so advance one mesh slice every frame.
+    // Previously this only ran with the 110 ms chunk-generation timer, stretching
+    // a seven-slice mesh into nearly a second even when the GPU was idle.
+    function prepareChunkMeshes() {
+      if (!threeRendererActive || !threeRenderer || chunkWorkScale < 0.60) return;
+      const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
+      const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
+      const maxDistanceSq = (renderDistance + 1) * (renderDistance + 1);
+      let urgentChunk = null;
+      let urgentDistanceSq = Infinity;
+      let nearestChunk = null;
+      let nearestDistanceSq = Infinity;
+
+      for (const chunk of chunks.values()) {
+        if (!chunk.needsMesh || !chunk.generationComplete) continue;
+        const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
+        const distanceSq = dx * dx + dz * dz;
+        if (distanceSq > maxDistanceSq + 2) continue;
+        if (chunk.meshUrgent && distanceSq < urgentDistanceSq) {
+          urgentChunk = chunk;
+          urgentDistanceSq = distanceSq;
+        }
+        if (distanceSq < nearestDistanceSq) {
+          nearestChunk = chunk;
+          nearestDistanceSq = distanceSq;
+        }
+      }
+
+      const target = urgentChunk || nearestChunk;
+      if (target) rebuildChunkMesh(target);
+    }
+
     function prepareVisibleChunks() {
       const pcx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const pcz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
-      const candidates = [];
-      for (let dz = -renderDistance; dz <= renderDistance; dz++) {
-        for (let dx = -renderDistance; dx <= renderDistance; dx++) {
-          const distanceSq = dx * dx + dz * dz;
-          if (distanceSq <= renderDistance * renderDistance + 2) candidates.push({ dx, dz, distanceSq });
-        }
-      }
-      candidates.sort((a, b) => a.distanceSq - b.distanceSq);
+      const preloadRadius = Math.min(17, renderDistance + 1);
+      const candidates = getChunkCandidateOffsets(preloadRadius);
 
-      // Always allow one nearest missing chunk to generate. Pausing all
-      // generation on a slow frame made collision treat the next chunk as a
-      // wall, causing a visible stop/start movement stutter at chunk borders.
-      // Mesh work remains separately sliced to one chunk per preparation pass.
-      // Edited chunks are rebuilt before background terrain work.
-      const urgentMeshes = [];
-      for (const chunk of chunks.values()) {
-        if (chunk.needsMesh && chunk.meshUrgent) {
-          const dx = chunk.cx - pcx, dz = chunk.cz - pcz;
-          if (dx * dx + dz * dz <= (renderDistance + 1) * (renderDistance + 1)) {
-            urgentMeshes.push({ chunk, distanceSq: dx * dx + dz * dz });
+      // Chunk shells enter a small queue immediately; terrain content is filled
+      // in frame-sized slices. Back-pressure keeps unfinished chunks from piling up.
+      let generationBudget = chunkWorkScale >= 0.60 && chunkGenerationQueue.length < 3 ? 1 : 0;
+
+      // Generate the player's current chunk first. It is the only terrain the
+      // player must have immediately underfoot before nearby rings can stream.
+
+      if (generationBudget > 0 && !chunks.has(key2(pcx, pcz))) {
+        getChunk(pcx, pcz);
+        generationBudget--;
+      }
+
+      // Warm the next chunk in the direction of travel first, then fall back
+      // to the cached nearest-first ring around the player.
+      if (generationBudget > 0) {
+        const leadCx = pcx + Math.round(chunkTravelX);
+        const leadCz = pcz + Math.round(chunkTravelZ);
+        if (leadCx !== pcx || leadCz !== pcz) {
+          const leadKey = key2(leadCx, leadCz);
+          if (!chunks.has(leadKey)) {
+            getChunk(leadCx, leadCz);
+            generationBudget--;
           }
         }
       }
-      urgentMeshes.sort((a, b) => a.distanceSq - b.distanceSq);
-      const urgentProcessed = urgentMeshes.length > 0;
-      if (urgentProcessed) rebuildChunkMesh(urgentMeshes[0].chunk);
 
-      // Keep a small ready-to-render buffer around the player. Generate two
-      // nearby chunks per pass, and mesh two only when frame time is healthy.
-      // Under load, the adaptive scale automatically falls back to one mesh.
-      let generationBudget = chunkWorkScale < 0.45 ? 1 : 2;
-      let meshBudget = urgentProcessed ? 0 : (chunkWorkScale >= 0.95 ? 2 : 1);
       for (const entry of candidates) {
-        const key = key2(pcx + entry.dx, pcz + entry.dz);
-        let chunk = chunks.get(key);
-        if (!chunk && generationBudget > 0) {
-          chunk = getChunk(pcx + entry.dx, pcz + entry.dz);
+        const cx = pcx + entry.dx, cz = pcz + entry.dz;
+        const key = key2(cx, cz);
+        if (!chunks.has(key) && generationBudget > 0) {
+          getChunk(cx, cz);
           generationBudget--;
         }
-        if (chunk && chunk.needsMesh && meshBudget > 0) {
-          rebuildChunkMesh(chunk);
-          meshBudget--;
-        }
-        if (generationBudget <= 0 && meshBudget <= 0) break;
+        if (generationBudget <= 0) break;
       }
 
-      // Keep the current view plus a small travel buffer. Chunk generation is
-      // incremental, so this cap protects memory during long exploration.
+      // Keep the current view plus a small travel buffer. This cap protects
+      // memory during long exploration while allowing the preload ring to fill.
       const cacheLimit = Math.max(100, Math.min(1100, Math.ceil(Math.PI * (renderDistance + 1) * (renderDistance + 1)) + 100));
       if (chunks.size > cacheLimit) {
         for (const [key, chunk] of chunks) {
           if (Math.abs(chunk.cx - pcx) > renderDistance + 1 || Math.abs(chunk.cz - pcz) > renderDistance + 1) {
             if (threeRenderer) threeRenderer.removeChunk(chunk.cx, chunk.cz);
             chunks.delete(key);
-            // Generated lights are rebuilt with their chunk; saved placed lights
-            // are re-indexed when that chunk is generated again.
             lightSourcesByChunk.delete(key);
             localLightCacheDirty = true;
           }
         }
       }
     }
-
     function getDirection() {
       const cp = Math.cos(pitch);
       return [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
@@ -3648,9 +4063,9 @@
       const amount = dropStack ? slot.count : 1;
       const direction = getDirection();
       const drop = spawnItemDrop(id, amount,
-        player.x + direction[0] * 0.55,
-        player.y + 0.72,
-        player.z + direction[2] * 0.55);
+        player.x + direction[0] * 1.9,
+        player.y + 0.85,
+        player.z + direction[2] * 1.9);
       if (!drop) return false;
       slot.count -= amount;
       if (slot.count <= 0) inventory[selectedSlot] = { id: 0, count: 0 };
@@ -3713,7 +4128,7 @@
         // above the feet, outside the previous feet-to-feet pickup test.
         const pickupDx = d.x - player.x, pickupDz = d.z - player.z;
         const pickupDy = d.y - (player.y + player.height * 0.52);
-        if (!d.pending && pickupDx * pickupDx + pickupDz * pickupDz < 1.55 * 1.55 && Math.abs(pickupDy) < 1.65) {
+        if (!d.pending && d.age > 1.0 && pickupDx * pickupDx + pickupDz * pickupDz < 1.55 * 1.55 && Math.abs(pickupDy) < 1.65) {
           if (canAddItem(d.id, d.count)) {
             if (typeof options.onItemPickup === 'function') {
               d.pending = true;
@@ -3828,35 +4243,18 @@
 
     function raycastAnimal(maxDistance) {
       const dir = getDirection();
+      const origin = { x:camera.x, y:camera.y, z:camera.z };
       let nearest = null;
       let nearestDistance = maxDistance;
-
       for (const animal of animals) {
-        const centerX = animal.x;
-        const centerY = animal.y + 0.46;
-        const centerZ = animal.z;
-        const dx = centerX - camera.x;
-        const dy = centerY - camera.y;
-        const dz = centerZ - camera.z;
-        const along = dx * dir[0] + dy * dir[1] + dz * dir[2];
-
-        if (along < 0 || along > nearestDistance) continue;
-
-        const closestX = camera.x + dir[0] * along;
-        const closestY = camera.y + dir[1] * along;
-        const closestZ = camera.z + dir[2] * along;
-        const distanceSquared =
-          (centerX - closestX) ** 2 +
-          (centerY - closestY) ** 2 +
-          (centerZ - closestZ) ** 2;
-
-        // Approximate the transparent billboard's hit area.
-        if (distanceSquared <= 0.48 * 0.48) {
-          nearest = { animal, distance: along };
-          nearestDistance = along;
-        }
+        const hitbox = getAnimalHitbox(animal);
+        const hit = rayAabbHit(origin, dir,
+          { x:animal.x-hitbox.radius, y:animal.y+0.03, z:animal.z-hitbox.radius },
+          { x:animal.x+hitbox.radius, y:animal.y+hitbox.height, z:animal.z+hitbox.radius });
+        if (!hit || hit.distance > nearestDistance) continue;
+        nearest = { animal, distance:hit.distance, hitbox };
+        nearestDistance = hit.distance;
       }
-
       return nearest;
     }
 
@@ -4002,6 +4400,7 @@
         const recoverablePlacedBlock = !!(BLOCKS[harvestBlockId] &&
           (BLOCKS[harvestBlockId].solid || BLOCKS[harvestBlockId].placeable || harvestBlockId === 18));
         if (canHarvest && recoverablePlacedBlock) spawnItemDrop(drop, 1, hit.x + .5, hit.y + .65, hit.z + .5);
+        if (canHarvest) recordJourneyMining(harvestBlockId, hit);
         playBreakSound(current);
         if (!canHarvest) {
           const requiredName = requiredTier >= 3 ? 'Iron Pickaxe' : requiredTier === 2 ? 'Stone Pickaxe' : 'Wooden Pickaxe';
@@ -4625,7 +5024,7 @@
       const chunk = chunks.get(key2(floorDiv(x, CHUNK_SIZE), floorDiv(z, CHUNK_SIZE)));
       // Keep "not generated yet" distinct from bedrock. Movement treats an
       // unloaded footprint as temporarily blocked, never as a real floor.
-      if (!chunk) return COLLISION_UNLOADED;
+      if (!chunk || !chunk.generationComplete) return COLLISION_UNLOADED;
       return chunk.blocks[chunkIndex(mod(x, CHUNK_SIZE), y, mod(z, CHUNK_SIZE))];
     }
 
@@ -4667,6 +5066,13 @@
             }
           }
         }
+      }
+      for (const animal of animals) {
+        const hitbox = getAnimalHitbox(animal);
+        const verticalOverlap = y < animal.y + hitbox.height - 0.04 && y + player.height > animal.y + 0.04;
+        if (verticalOverlap &&
+            Math.abs(x-animal.x) < player.radius + hitbox.radius &&
+            Math.abs(z-animal.z) < player.radius + hitbox.radius) return true;
       }
       return false;
     }
@@ -5198,8 +5604,21 @@
       uiRoot.className = 'pc-engine-ui';
       uiRoot.innerHTML = `
         <div id="pc-status" class="pc-status"><span class="pc-health">♥ 20</span><span class="pc-hunger">● 20</span><span class="pc-armor-status">◆ 0</span><span class="pc-biome">Plains</span><span class="pc-time">☀ 12:00</span><span class="pc-coords">0, 0, 0</span></div>
-        <div id="pc-crosshair" class="pc-crosshair">+</div>
+        <section id="pc-journey" class="pc-journey" aria-label="Frontier Journal">
+          <div class="pc-journey-head"><strong>FRONTIER JOURNAL</strong><span id="pc-journey-rank">Rank 1</span></div>
+          <div id="pc-journey-list"></div>
+          <div class="pc-journey-foot">Press R or Use near a villager to trade. Progress saves with this world.</div>
+        </section>
+        <div id="pc-crosshair" class="pc-crosshair" aria-hidden="true"><span class="pc-crosshair-arm pc-crosshair-top"></span><span class="pc-crosshair-arm pc-crosshair-right"></span><span class="pc-crosshair-arm pc-crosshair-bottom"></span><span class="pc-crosshair-arm pc-crosshair-left"></span><span class="pc-crosshair-dot"></span></div>
         <div id="pc-message" class="pc-message"></div>
+        <div id="pc-death-overlay" hidden style="position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:rgba(3,7,5,.78);backdrop-filter:blur(8px);pointer-events:auto">
+          <section style="width:min(420px,100%);padding:28px 24px;text-align:center;border:1px solid rgba(255,255,255,.2);border-radius:16px;background:linear-gradient(160deg,#202a25,#101713);box-shadow:0 20px 70px #000b;color:#fff">
+            <div style="font-size:11px;letter-spacing:3px;color:#a8d58a;font-weight:900">PICOCRAFT</div>
+            <h2 style="font-size:32px;margin:12px 0 6px">You died</h2>
+            <p style="margin:0 0 22px;color:#c5d0c4">You fell into the void. Your inventory is still with you.</p>
+            <button type="button" id="pc-respawn-button" style="width:100%;padding:13px 18px;border:0;border-radius:9px;background:linear-gradient(135deg,#9bd66b,#5b9c42);color:#14200f;font-weight:900;font-size:15px;cursor:pointer">RESPAWN</button>
+          </section>
+        </div>
         <div id="pc-hotbar" class="pc-hotbar"></div>
         <div id="pc-inventory" class="pc-inventory" style="display:none">
           <div class="pc-inventory-head"><strong id="pc-inventory-title">INVENTORY</strong><button type="button" id="pc-close-inventory">×</button></div>
@@ -5257,12 +5676,62 @@
       creativeGrid = uiRoot.querySelector('#pc-creative-grid');
       furnacePanel = uiRoot.querySelector('#pc-furnace-panel');
       statusElement = uiRoot.querySelector('#pc-status');
+      journeyPanelElement = uiRoot.querySelector('#pc-journey');
       biomeElement = uiRoot.querySelector('.pc-biome');
       messageElement = uiRoot.querySelector('#pc-message');
+      deadOverlayElement = uiRoot.querySelector('#pc-death-overlay');
+      const respawnButton = uiRoot.querySelector('#pc-respawn-button');
+      if (respawnButton) listen(respawnButton, 'click', respawn);
       crosshairElement = uiRoot.querySelector('#pc-crosshair');
       touchControls = uiRoot.querySelector('#pc-touch-controls');
+      applyHudPosition(hudPosition);
+      if (statusElement) {
+        statusElement.title = 'Drag to move the status HUD';
+        listen(statusElement, 'pointerdown', event => {
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          const rect = statusElement.getBoundingClientRect();
+          hudDragPointer = {
+            id:event.pointerId,
+            offsetX:event.clientX - rect.left,
+            offsetY:event.clientY - rect.top
+          };
+          statusElement.classList.add('pc-hud-dragging');
+          try { statusElement.setPointerCapture(event.pointerId); } catch (_) {}
+          event.preventDefault();
+        });
+        listen(statusElement, 'pointermove', event => {
+          if (!hudDragPointer || event.pointerId !== hudDragPointer.id || !uiRoot) return;
+          const bounds = uiRoot.getBoundingClientRect();
+          const maxLeft = Math.max(8, bounds.width - statusElement.offsetWidth - 8);
+          const maxTop = Math.max(8, bounds.height - statusElement.offsetHeight - 92);
+          const left = clamp(event.clientX - bounds.left - hudDragPointer.offsetX, 8, maxLeft);
+          const top = clamp(event.clientY - bounds.top - hudDragPointer.offsetY, 8, maxTop);
+          hudDragPosition = {
+            x:maxLeft > 8 ? (left - 8) / (maxLeft - 8) : 0,
+            y:maxTop > 8 ? (top - 8) / (maxTop - 8) : 0
+          };
+          applyHudPosition();
+          event.preventDefault();
+        });
+        const finishHudDrag = event => {
+          if (!hudDragPointer || event.pointerId !== hudDragPointer.id) return;
+          const pointerId = hudDragPointer.id;
+          hudDragPointer = null;
+          statusElement.classList.remove('pc-hud-dragging');
+          try {
+            if (statusElement.hasPointerCapture(pointerId)) statusElement.releasePointerCapture(pointerId);
+          } catch (_) {}
+          saveHudDragPosition();
+        };
+        listen(statusElement, 'pointerup', finishHudDrag);
+        listen(statusElement, 'pointercancel', finishHudDrag);
+        listen(global, 'resize', () => {
+          if (hudDragPosition) applyHudPosition();
+        });
+      }
       joystick = uiRoot.querySelector('.pc-joystick');
       debugOverlayElement = uiRoot.querySelector('#pc-debug-overlay');
+      refreshJourneyUI();
 
       const styleElement = document.createElement('style');
       styleElement.id = 'pc-engine-default-style';
@@ -5273,11 +5742,21 @@
         .pc-debug-head button{width:26px;height:26px;border:1px solid #78906f;border-radius:5px;background:#243a2a;color:white;font-size:18px;}
         .pc-debug-overlay pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:9px 0;font:inherit;color:#cfe0ca;}
         .pc-debug-actions{display:flex;align-items:center;gap:10px}.pc-debug-actions button{padding:7px 10px;border:1px solid #83c957;border-radius:5px;background:#29452d;color:white;font-weight:700;font-size:11px;}
-        .pc-status{position:absolute;top:14px;left:14px;display:flex;gap:14px;padding:9px 13px;background:#101b16d0;border:1px solid #ffffff26;border-radius:9px;font-size:14px;font-weight:800;box-shadow:0 4px 18px #0008;}
+        .pc-status{position:absolute;top:14px;right:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:9px 13px;background:#101b16e8;border:1px solid #ffffff32;border-radius:9px;font-size:14px;font-weight:800;line-height:1.35;box-shadow:0 4px 18px #0008;white-space:normal;overflow-wrap:anywhere;backdrop-filter:blur(8px);pointer-events:auto;touch-action:none;user-select:none;cursor:grab;transition:top .16s ease,left .16s ease,right .16s ease,bottom .16s ease,transform .16s ease;will-change:top,left;}
+        .pc-status.pc-hud-dragging{cursor:grabbing;transition:none!important;}
+        .pc-journey{position:absolute;top:62px;left:max(12px,env(safe-area-inset-left));width:min(238px,calc(100vw - 28px));max-height:38vh;overflow:auto;padding:9px 10px 8px;background:rgba(11,24,17,.88);border:1px solid rgba(198,231,182,.34);border-radius:9px;box-shadow:0 5px 18px #0007;pointer-events:none;text-shadow:0 1px 2px #000;}
+        .pc-journey[hidden]{display:none!important}.pc-journey-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;letter-spacing:1px;color:#d9edcf;margin-bottom:6px}.pc-journey-head span{color:#f3d48b;font-size:10px;letter-spacing:0}
+        .pc-journey-row{margin:5px 0 7px}.pc-journey-row-top{display:flex;justify-content:space-between;gap:8px;font-size:10px;font-weight:700;color:#fff}.pc-journey-row-top small{font-size:9px;color:#d4decf;font-weight:500;white-space:nowrap}.pc-journey-bar{height:4px;margin-top:3px;background:#ffffff24;border-radius:5px;overflow:hidden}.pc-journey-fill{height:100%;background:linear-gradient(90deg,#84b95f,#d5ce73);border-radius:5px}.pc-journey-foot{font-size:9px;color:#b9c9b2;opacity:.88;margin-top:4px;line-height:1.35}
         .pc-hud-hidden #pc-status,.pc-hud-hidden #pc-hotbar,.pc-hud-hidden #pc-vitals,.pc-hud-hidden #pc-crosshair,.pc-hud-hidden #pc-breakbar{opacity:0!important;pointer-events:none!important;transition:opacity .15s ease;}
 
         .pc-health{color:#ff7777}.pc-hunger{color:#ffc86b}.pc-biome{color:#b8e1b1}.pc-time{color:#ffe8a6}.pc-coords{color:#d9e8d9;opacity:.9}.pc-armor-status{color:#c7d9ef}
-        .pc-crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px Arial;color:white;opacity:.9;}
+        #pc-engine-ui #pc-crosshair{position:absolute!important;left:50%!important;top:50%!important;width:22px!important;height:22px!important;display:block!important;transform:translate(-50%,-50%)!important;pointer-events:none;opacity:.98;filter:drop-shadow(0 1px 2px #000b);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-arm{position:absolute;display:block;border-radius:1px;background:#f2ffe9;box-shadow:0 0 0 1px #17251a88;}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-top{left:50%;top:0;width:2px;height:5px;transform:translateX(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-right{right:0;top:50%;width:5px;height:2px;transform:translateY(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-bottom{left:50%;bottom:0;width:2px;height:5px;transform:translateX(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-left{left:0;top:50%;width:5px;height:2px;transform:translateY(-50%);}
+        #pc-engine-ui #pc-crosshair .pc-crosshair-dot{position:absolute;left:50%;top:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:#c9f49d;box-shadow:0 0 0 1px #101a12;}
         .pc-message{position:absolute;left:50%;top:63%;transform:translate(-50%,-50%);padding:7px 12px;background:#101b16e8;border-radius:7px;font-size:13px;opacity:0;transition:opacity .15s;}.pc-message.visible{opacity:1}
         .pc-hotbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:4px;pointer-events:auto;}
         .pc-slot{width:43px;height:43px;display:flex;align-items:center;justify-content:center;position:relative;background:#17231de8;border:2px solid #9aab9a88;border-radius:5px;box-sizing:border-box;cursor:pointer;color:white;font-size:10px;}
@@ -5293,10 +5772,11 @@
         .pc-creative-screen{display:none;flex-direction:column;gap:7px;min-height:300px;}.pc-creative-toolbar input{width:100%;box-sizing:border-box;padding:8px;border:2px solid #666;border-top-color:#eee;border-left-color:#eee;background:#eee;color:#222;font-size:12px;}.pc-creative-categories{display:flex;flex-wrap:wrap;gap:4px;}.pc-creative-hint{font-size:10px;color:#424242;}.pc-creative-grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px;max-height:410px;overflow:auto;padding:2px;}.pc-creative-item{min-width:0;min-height:58px;border:2px solid #4d4d4d;border-top-color:#eee;border-left-color:#eee;background:#858585;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:grab;color:white;font-size:8px;text-align:center;padding:2px;}.pc-creative-item span:last-child{max-width:100%;overflow-wrap:anywhere;line-height:1.05;}.pc-creative-item:active{cursor:grabbing;}.pc-slot.drag-over,.pc-craft-slot.drag-over,.pc-equipment-slot.drag-over,.pc-furnace-slot.drag-over{outline:2px solid #f5d75f;filter:brightness(1.2);}
         .pc-furnace-panel{display:flex;flex-direction:column;gap:12px;padding:14px;background:#aaa;border:2px solid #777;border-top-color:#eee;border-left-color:#eee;min-height:210px;}.pc-inventory.pc-furnace-mode .pc-inventory-screen{grid-template-columns:minmax(0,1fr);}.pc-inventory.pc-furnace-mode .pc-player-panel,.pc-inventory.pc-furnace-mode #pc-recipes{display:none;}.pc-furnace-title{font-weight:bold;font-size:13px;letter-spacing:1px;color:#222;}.pc-furnace-work{display:flex;align-items:center;justify-content:center;gap:22px;}.pc-furnace-input-wrap,.pc-furnace-output-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:9px;font-weight:bold;color:#333;}.pc-furnace-slot{width:50px;height:50px;background:#777;border:2px solid #555;border-top-color:#eee;border-left-color:#eee;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;}.pc-furnace-slot .pc-item-icon{width:36px;height:36px;}.pc-furnace-meter{display:flex;align-items:center;gap:8px;}.pc-furnace-burn{width:12px;height:42px;border:1px solid #555;background:#555;display:flex;align-items:flex-end;}.pc-furnace-burn-fill{width:100%;height:0;background:#ef892e;}.pc-furnace-arrow{width:55px;height:13px;border:1px solid #555;background:#777;position:relative;overflow:hidden;}.pc-furnace-cook-fill{height:100%;width:0;background:#d9d5a3;}.pc-furnace-note{font-size:10px;color:#333;margin:0;text-align:center;}
         .pc-breakbar{position:absolute;left:50%;top:calc(50% + 23px);transform:translateX(-50%);width:100px;height:6px;background:#1119;border:1px solid #fff8;border-radius:9px;overflow:hidden;opacity:0;}.pc-breakbar.active{opacity:1;}#pc-breakbar-fill{width:0;height:100%;background:#e7eadc;transition:width .04s linear;}
-        .pc-touch-controls{position:absolute;inset:0;pointer-events:none;touch-action:none;}.pc-joystick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#0b171b88;border:2px solid #ffffff8a;box-shadow:inset 0 0 0 8px #ffffff0c,0 6px 20px #0005;pointer-events:auto;touch-action:none;}.pc-joystick-knob{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#ffffffd8,#bcd4d2aa);border:1px solid #fff;box-shadow:0 2px 8px #0005;}.pc-touch-actions{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(17px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(48px,58px));gap:6px;pointer-events:auto;}.pc-touch-actions button{min-width:48px;height:46px;padding:0 4px;border:1px solid #ffffffa6;border-radius:13px;background:linear-gradient(145deg,#243d3beF,#101b20ee);box-shadow:0 4px 12px #0005,inset 0 1px #ffffff2a;color:white;font-weight:800;font-size:10px;letter-spacing:.2px;touch-action:none;user-select:none;-webkit-user-select:none;}.pc-touch-actions button:active{transform:scale(.94);background:#4f7b69;}.pc-touch-actions button[data-action=break]{background:linear-gradient(145deg,#9a493d,#542821);}.pc-touch-actions button[data-action=jump]{background:linear-gradient(145deg,#3b805c,#204834);}.pc-touch-actions button[data-action=sprint]{background:linear-gradient(145deg,#4c7395,#27435d);}
-        @media(max-width:650px){.pc-status{top:max(7px,env(safe-area-inset-top));left:7px;font-size:10px;gap:7px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
+        .pc-touch-controls{position:absolute;inset:0;pointer-events:none;touch-action:none;}.pc-joystick{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:116px;height:116px;border-radius:50%;background:#0b171b88;border:2px solid #ffffff8a;box-shadow:inset 0 0 0 8px #ffffff0c,0 6px 20px #0005;pointer-events:auto;touch-action:none;}.pc-joystick-knob{position:absolute;left:35px;top:35px;width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#ffffffd8,#bcd4d2aa);border:1px solid #fff;box-shadow:0 2px 8px #0005;}.pc-touch-actions{position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(17px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,minmax(48px,58px));gap:6px;pointer-events:auto;}.pc-touch-actions button{min-width:48px;height:46px;padding:0 4px;border:1px solid #ffffffa6;border-radius:13px;background:linear-gradient(145deg,#243d3beF,#101b20ee);box-shadow:0 4px 12px #0005,inset 0 1px #ffffff2a;color:white;font-weight:800;font-size:10px;letter-spacing:.2px;touch-action:none;user-select:none;-webkit-user-select:none;}.pc-touch-actions button:active{transform:scale(.94);background:#4f7b69;}.pc-touch-actions button[data-action=break]{background:linear-gradient(145deg,#9a493d,#542821);}.pc-touch-actions button[data-action=jump]{background:linear-gradient(145deg,#3b805c,#204834);}.pc-touch-actions button[data-action=sprint]{background:linear-gradient(145deg,#4c7395,#27435d);}.pc-touch-actions button.pc-sprinting{background:linear-gradient(145deg,#5b974d,#2d5a35);border-color:#d6f5ad;box-shadow:0 0 0 2px #8fca5c44,0 4px 12px #0005,inset 0 1px #ffffff45;}
+        @media(max-width:650px){.pc-status{font-size:10px;gap:5px 8px;padding:7px 9px;max-width:calc(100vw - 16px)}.pc-crosshair{width:22px;height:22px}.pc-crosshair-arm{width:5px;height:2px}.pc-hotbar{bottom:8px;gap:2px;transform:translateX(-50%) scale(.88)}.pc-slot{width:36px;height:38px}.pc-touch-controls{display:block}.pc-inventory{width:96vw;padding:7px;max-height:88%;}.pc-inventory-screen{grid-template-columns:84px minmax(0,1fr);gap:6px;}.pc-player-panel{min-height:220px;padding:4px;gap:6px;}.pc-player-doll{width:62px;height:80px;}.pc-armor-slots{grid-template-columns:repeat(2,34px);gap:3px;}.pc-equipment-slot{width:34px;height:34px;}.pc-inventory-grid{gap:2px;}.pc-inventory .pc-slot{height:34px;}.pc-inventory .pc-slot .pc-item-icon{width:25px;height:25px;}.pc-craft-workbench{gap:8px;padding:5px;}.pc-craft-grid.two{grid-template-columns:repeat(2,34px);}.pc-craft-grid.three{grid-template-columns:repeat(3,31px);}.pc-craft-slot,.pc-craft-grid.three .pc-craft-slot{height:34px;}.pc-craft-slot .pc-item-icon,.pc-craft-output .pc-item-icon{width:25px;height:25px;}.pc-craft-output{width:46px;height:48px;}.pc-creative-grid{grid-template-columns:repeat(6,minmax(0,1fr));max-height:300px;}.pc-creative-item{min-height:52px;}.pc-creative-item .pc-item-icon{width:27px;height:27px;}.pc-craft-recipe-list{grid-template-columns:1fr 1fr;max-height:58px;}.pc-furnace-work{gap:10px;}}
       `;
       parent.appendChild(styleElement);
+      applyHudPosition();
       uiRoot.querySelector('#pc-debug-close').addEventListener('click', () => setDiagnosticsVisible(false));
       uiRoot.querySelector('#pc-debug-run').addEventListener('click', () => {
         const results = runLocalDiagnostics();
@@ -5408,7 +5888,7 @@
             }
           }
           if (action === 'jump') keys.add(' ');
-          if (action === 'sprint') keys.add('q');
+          if (action === 'sprint' && (activeActionCounts.get(action) || 1) === 1) pressSprint();
           if (action === 'sneak') keys.add('shift');
           if (action === 'break') { ensureAudio(); beginBreaking(); }
           if (action === 'place') { if (!eatSelectedFood()) { placeHeld = true; requestPlaceBlock(); } }
@@ -5428,7 +5908,7 @@
           }
           if (event.cancelable) event.preventDefault();
           if (action === 'jump') keys.delete(' ');
-          if (action === 'sprint') keys.delete('q');
+          if (action === 'sprint') releaseSprint();
           if (action === 'sneak') keys.delete('shift');
           if (action === 'break') stopBreaking();
           if (action === 'place') placeHeld = false;
@@ -5440,6 +5920,7 @@
       });
       setupJoystick();
       applyInputMode(inputMode);
+      updateSprintButton();
       updateUI();
     }
 
@@ -5501,6 +5982,10 @@
 
     function updateUI() {
       if (!uiRoot) return;
+      if (deadOverlayElement) {
+        deadOverlayElement.hidden = !dead;
+        deadOverlayElement.style.display = dead ? 'flex' : 'none';
+      }
       if (statusElement) {
         const healthEl = statusElement.querySelector('.pc-health');
         const hungerEl = statusElement.querySelector('.pc-hunger');
@@ -5517,7 +6002,7 @@
           const minutes = Math.floor((clockHours - hours) * 60);
           timeEl.textContent = (Math.sin(worldTime * Math.PI * 2) > 0 ? '☀ ' : '☾ ') + String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
         }
-        if (biomeElement) biomeElement.textContent = biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z)));
+        if (biomeElement) biomeElement.textContent = biomeLabel(biomeAtPlayer(player.x, player.y, player.z));
       }
       const offhandEl = uiRoot.querySelector('#pc-offhand-slot');
       if (offhandEl) { offhandEl.innerHTML = offhandSlot.id ? itemIconMarkup(offhandSlot.id) + '<small style="position:absolute;right:2px;bottom:0">' + offhandSlot.count + '</small>' : '<span>OFFHAND</span><small>CLICK / G</small>'; offhandEl.title = offhandSlot.id && BLOCKS[offhandSlot.id] ? 'Offhand: ' + BLOCKS[offhandSlot.id].name + ' ×' + offhandSlot.count + ' · press G to swap' : 'Offhand empty · press G to swap'; }
@@ -5551,6 +6036,85 @@
         if (armorStat) armorStat.textContent = 'Armor ' + armorPoints() + ' / 7';
       }
       updateBreakUI();
+      refreshJourneyUI();
+    }
+
+    function journeyGoal(key) {
+      const definition = JOURNEY_TRACK_DEFS[key], track = journey.tracks[key];
+      return definition.base + track.tier * definition.step;
+    }
+
+    function refreshJourneyUI() {
+      if (!journeyPanelElement) return;
+      journeyPanelElement.hidden = voidWorld || mode === 'creative';
+      if (journeyPanelElement.hidden) return;
+      const rank = 1 + Object.values(journey.tracks).reduce((sum, track) => sum + track.tier, 0);
+      const rankElement = journeyPanelElement.querySelector('#pc-journey-rank');
+      if (rankElement) rankElement.textContent = 'Rank ' + rank;
+      const list = journeyPanelElement.querySelector('#pc-journey-list');
+      if (!list) return;
+      list.innerHTML = Object.entries(JOURNEY_TRACK_DEFS).map(([key, definition]) => {
+        const track = journey.tracks[key], goal = journeyGoal(key);
+        const percent = clamp(track.progress / goal * 100, 0, 100);
+        const rewardAmount = Math.min(64, definition.rewardBase + track.tier * definition.rewardStep);
+        const rewardName = BLOCKS[definition.reward] ? BLOCKS[definition.reward].name : 'Supplies';
+        return '<div class="pc-journey-row"><div class="pc-journey-row-top"><span>' +
+          definition.label + ' · ' + definition.task + '</span><small>' +
+          Math.min(track.progress, goal) + '/' + goal + ' ' + definition.unit +
+          '</small></div><div class="pc-journey-bar"><div class="pc-journey-fill" style="width:' +
+          percent.toFixed(1) + '%"></div></div><div class="pc-journey-row-top"><small>Reward: ' +
+          rewardAmount + ' ' + rewardName + '</small><small>Tier ' + (track.tier + 1) + '</small></div></div>';
+      }).join('');
+    }
+
+    function advanceJourneyTrack(key, amount = 1) {
+      if (voidWorld || mode === 'creative' || !JOURNEY_TRACK_DEFS[key]) return;
+      const definition = JOURNEY_TRACK_DEFS[key], track = journey.tracks[key];
+      const increment = Math.max(0, Math.floor(Number(amount) || 0));
+      if (!increment) return;
+      track.progress += increment;
+      while (track.progress >= journeyGoal(key)) {
+        const previousTier = track.tier;
+        track.progress -= journeyGoal(key);
+        track.tier++;
+        const rewardAmount = Math.min(64, definition.rewardBase + previousTier * definition.rewardStep);
+        if (!addItem(definition.reward, rewardAmount)) {
+          spawnItemDrop(definition.reward, rewardAmount, player.x, player.y + 0.6, player.z);
+        }
+        showMessage(definition.label + ' contract complete · +' + rewardAmount + ' ' + BLOCKS[definition.reward].name);
+      }
+      refreshJourneyUI();
+      scheduleSave();
+    }
+
+    function recordJourneyBiome() {
+      if (voidWorld || mode === 'creative') return;
+      const x = Math.floor(player.x), z = Math.floor(player.z);
+      const biome = biomeAt(x, z, heightAt(x, z));
+      if (journey.visitedBiomes.includes(biome)) return;
+      journey.visitedBiomes.push(biome);
+      if (journey.visitedBiomes.length > 48) journey.visitedBiomes.shift();
+      advanceJourneyTrack('explore');
+      showMessage('Discovered biome: ' + biomeLabel(biome));
+      scheduleSave();
+    }
+
+    function updateJourneyDiscovery(dt) {
+      if (voidWorld || mode === 'creative') return;
+      journeyBiomeScanTimer += dt;
+      if (journeyBiomeScanTimer < 1.0) return;
+      journeyBiomeScanTimer = 0;
+      recordJourneyBiome();
+    }
+
+    function recordJourneyMining(blockId, hit) {
+      if (voidWorld || mode === 'creative') return;
+      if ([4,65,127].includes(blockId)) advanceJourneyTrack('wood');
+      if ([3,10,32,74,75,76,77,78].includes(blockId)) advanceJourneyTrack('stone');
+      if (isOreBlock(blockId)) advanceJourneyTrack('ore');
+      if (heightAt(hit.x, hit.z) - hit.y >= 12 && [2,3,10,32,67,68,74,75,76,77,78].includes(blockId)) {
+        advanceJourneyTrack('cave');
+      }
     }
 
     function escapeHTML(value) {
@@ -5724,6 +6288,7 @@
       return {
         type,
         profession: type === 'villager' ? 'farmer' : '',
+        greet: false,
         x,
         z,
         y: surface,
@@ -5738,7 +6303,7 @@
         vy: 0,
         grounded: true,
         blockedTime: 0,
-        pathTimer: 0,
+        pathTimer: Math.random() * 0.32,
         stepChoice: null,
         health: type === 'villager' ? 99 : 3,
         hurtTimer: 0
@@ -5981,14 +6546,42 @@
 
     function updateAnimals(dt) {
       animalClock += dt;
+      // Path probes are the expensive part of animal AI. Stagger them so only
+      // two animals recalculate navigation in any rendered frame.
+      let pathBudget = 2;
 
       for (const animal of animals) {
+        // Entity simulation LOD: keep nearby actors fully responsive, tick
+        // mid-distance AI at 4 Hz, and sleep actors beyond eight chunks.
+        // Actors remain in the scene; this only skips expensive behaviour work.
+        const simDx = animal.x - player.x, simDz = animal.z - player.z;
+        const simDistanceSq = simDx * simDx + simDz * simDz;
+        const simFarSq = (CHUNK_SIZE * 8) * (CHUNK_SIZE * 8);
+        if (simDistanceSq > simFarSq) continue;
+        if (simDistanceSq > (CHUNK_SIZE * 4) * (CHUNK_SIZE * 4)) {
+          animal.simulationLodTimer = (animal.simulationLodTimer || 0) - dt;
+          if (animal.simulationLodTimer > 0) continue;
+          animal.simulationLodTimer = 0.25;
+        }
         if (animal.type === 'villager' && animal.tradeCooldown > 0) animal.tradeCooldown = Math.max(0, animal.tradeCooldown - dt);
         animal.timer -= dt;
         animal.hurtTimer = Math.max(0, (animal.hurtTimer || 0) - dt);
 
         if (animal.timer <= 0) {
           chooseAnimalTarget(animal);
+        }
+        if (animal.type === 'villager') {
+          const toPlayerX = player.x - animal.x, toPlayerZ = player.z - animal.z;
+          const playerDistance = Math.hypot(toPlayerX, toPlayerZ);
+          animal.greet = playerDistance < 5.2;
+          if (animal.greet) {
+            animal.targetX = animal.x;
+            animal.targetZ = animal.z;
+            animal.timer = Math.max(animal.timer, 0.45);
+            const desiredYaw = Math.atan2(toPlayerX, toPlayerZ);
+            const yawDelta = Math.atan2(Math.sin(desiredYaw - animal.yaw), Math.cos(desiredYaw - animal.yaw));
+            animal.yaw += clamp(yawDelta, -dt * 4.5, dt * 4.5);
+          }
         }
 
         // Gravity and landing: the feet are always kept above the block surface.
@@ -6015,9 +6608,10 @@
 
           // Recalculate nearby block navigation several times per second,
           // rather than doing expensive voxel checks on every rendered frame.
-          if (animal.pathTimer <= 0 || !animal.stepChoice) {
+          if (animal.pathTimer <= 0 && pathBudget > 0) {
             animal.stepChoice = chooseAnimalStep(animal, desiredAngle);
-            animal.pathTimer = 0.14;
+            animal.pathTimer = 0.32 + Math.random() * 0.12;
+            pathBudget--;
           }
 
           const step = animal.stepChoice;
@@ -6035,7 +6629,7 @@
               const nx = animal.x + Math.cos(step.angle) * travel;
               const nz = animal.z + Math.sin(step.angle) * travel;
 
-              if (animalCanOccupy(nx, nz, animal.y)) {
+              if (animalCanOccupy(nx, nz, animal.y, animal)) {
                 animal.x = nx;
                 animal.z = nz;
                 animal.yaw = step.angle;
@@ -6079,7 +6673,7 @@
           entry = { id, name: String(raw.name || 'Player').slice(0,16), x, y, z, tx:x, ty:y, tz:z,
             yaw:Number(raw.yaw)||0, tyaw:Number(raw.yaw)||0, pitch:Number(raw.pitch)||0,
             health:20, hunger:20, dead:false, held:0, tag:null, walk:0, moving:false, lastX:x, lastZ:z, swing:0,
-            samples:[{t:performance.now(),x,y,z,yaw:Number(raw.yaw)||0}], velocity:0, walkPhase:0 };
+            samples:[{t:performance.now(),x,y,z,yaw:Number(raw.yaw)||0}], velocity:0, verticalVelocity:0, walkPhase:0 };
           entry.tag = document.createElement('div');
           entry.tag.textContent = entry.name;
           entry.tag.style.cssText = 'position:absolute;transform:translate(-50%,-100%);white-space:nowrap;padding:2px 6px;border-radius:5px;background:rgba(8,15,12,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font:600 12px Arial,sans-serif;text-shadow:0 1px 2px #000;';
@@ -6219,12 +6813,14 @@
         const y = light.y;
         const z = light.z;
         if (light.id === 12) {
-          // A bright two-tone cubic flame sits just above the wooden torch head.
-          const flicker = 0.94 + Math.sin(frameCounter * 0.42 + x * 2.7 + z * 3.9) * 0.06;
-          appendRemoteBox([x, y + 0.02, z, 0.18 * flicker, 0.28 * flicker, 0.18 * flicker, 0],
-            [1.0, 0.27, 0.035], positions, colors, uvs);
-          appendRemoteBox([x, y + 0.06, z, 0.085 * flicker, 0.17 * flicker, 0.085 * flicker, 0],
-            [1.0, 0.82, 0.24], positions, colors, uvs);
+          // Compact torch ember. The previous oversized orange cube could
+          // cover a large part of the first-person view when this is a held light.
+          const flicker = 0.96 + Math.sin(frameCounter * 0.42 + x * 2.7 + z * 3.9) * 0.04;
+          const flameScale = light.held ? 0.34 : 0.58;
+          appendRemoteBox([x, y + 0.025, z, 0.055 * flameScale * flicker, 0.105 * flameScale * flicker, 0.055 * flameScale * flicker, 0],
+            [1.0, 0.31, 0.045], positions, colors, uvs);
+          appendRemoteBox([x, y + 0.045, z, 0.028 * flameScale * flicker, 0.065 * flameScale * flicker, 0.028 * flameScale * flicker, 0],
+            [1.0, 0.84, 0.34], positions, colors, uvs);
         } else if (light.id === 144) {
           // Small hot flicker over each nearby lava source; actual light falloff
           // is supplied by the capped point-light pool in the WebGPU renderer.
@@ -6318,9 +6914,9 @@
           : rawSpeed;
         const movingTarget = entry.animSpeed > .07 ? 1 : 0;
         entry.walkBlend = (entry.walkBlend || 0) + (movingTarget - (entry.walkBlend || 0)) * (1 - Math.exp(-animDt * 12));
-        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*2.8;
-        const stride=Math.sin(entry.walkPhase)*.14*entry.walkBlend;
-        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.085*entry.walkBlend;
+        entry.walkPhase=(entry.walkPhase||0)+Math.min(7,entry.animSpeed)*animDt*1.7;
+        const stride=Math.sin(entry.walkPhase)*.16*entry.walkBlend;
+        const armSwing=Math.sin(entry.walkPhase+Math.PI)*.10*entry.walkBlend;
         const bob=Math.abs(Math.sin(entry.walkPhase))*.012*entry.walkBlend;
         const skinKey = String(entry.skinName || 'classic');
         actors.push({
@@ -6349,14 +6945,18 @@
     let localAvatarLastPosition = null;
     let localAvatarWalkPhase = 0;
     let localAvatarLastFrameTime = 0;
+    let localAvatarSpeed = 0;
     let localAvatarMovementBlend = 0;
+    let localAvatarSprintBlend = 0;
+    let localAvatarCrouchBlend = 0;
+    let localAvatarPose = { walkBlend:0, walkPhase:0, sprint:0, crouch:0, jump:0, attack:0, stride:0, armSwing:0, bob:0, bodyLean:0, actionSwing:0 };
     function renderLocalAvatar() {
-      // Travel distance controls cadence, while a time-based blend smooths
-      // small collision and frame-step changes so the arms do not chatter.
+      // Travel distance controls cadence; pose channels are shared with the
+      // first-person arms so both camera modes use the same movement feel.
       const currentPosition = { x: player.x, z: player.z };
       const now = performance.now();
       const animDt = localAvatarLastFrameTime
-        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.05)
+        ? clamp((now - localAvatarLastFrameTime) * 0.001, 0, 0.12)
         : 0;
       localAvatarLastFrameTime = now;
       let movedDistance = 0;
@@ -6365,25 +6965,48 @@
           currentPosition.x - localAvatarLastPosition.x,
           currentPosition.z - localAvatarLastPosition.z
         );
-        if (movedDistance < 0.75) localAvatarWalkPhase += movedDistance * 2.8;
-        else movedDistance = 0;
       }
       localAvatarLastPosition = currentPosition;
-      const movingTarget = movedDistance > 0.0015 ? 1 : 0;
-      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 14));
+      const plausibleTravel = movedDistance <= Math.max(0.85, animDt * 10);
+      const measuredSpeed = plausibleTravel && animDt > 0.001
+        ? clamp(movedDistance / animDt, 0, 9.5)
+        : 0;
+      localAvatarSpeed += (measuredSpeed - localAvatarSpeed) * (1 - Math.exp(-animDt * 9));
+      localAvatarWalkPhase += localAvatarSpeed * animDt * 1.45;
+      const movingTarget = localAvatarSpeed > 0.16 ? 1 : 0;
+      localAvatarMovementBlend += (movingTarget - localAvatarMovementBlend) * (1 - Math.exp(-animDt * 11));
+      const sprintTarget = isSprinting() && !keys.has('shift') && localAvatarMovementBlend > 0.04 ? 1 : 0;
+      localAvatarSprintBlend += (sprintTarget - localAvatarSprintBlend) * (1 - Math.exp(-animDt * 9));
+      const crouchTarget = keys.has('shift') && !(fly && mode === 'creative') ? 1 : 0;
+      localAvatarCrouchBlend += (crouchTarget - localAvatarCrouchBlend) * (1 - Math.exp(-animDt * 12));
+      const jump = fly && mode === 'creative'
+        ? Math.max(-1, Math.min(1, ((keys.has(' ') ? 1 : 0) - (keys.has('shift') ? 1 : 0)) * 0.45))
+        : Math.max(-1, Math.min(1, verticalVelocity / 7.1));
+      const stride = Math.sin(localAvatarWalkPhase) * (.34 + .08 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend;
+      const bob = Math.abs(Math.sin(localAvatarWalkPhase * 2)) * (.012 + .004 * localAvatarSprintBlend) * localAvatarMovementBlend + Math.max(0, jump) * .014;
+      const attackAge = playerAttackStartedAt ? (now - playerAttackStartedAt) / 340 : 1;
+      const attackProgress = playerAttackStartedAt && attackAge >= 0 && attackAge < 1 ? attackAge : 0;
+      if (playerAttackStartedAt && attackAge >= 1) playerAttackStartedAt = 0;
+      const attackPulse = Math.sin(attackProgress * Math.PI);
+      const actionSwing = breakHeld ? (-.28 + Math.sin(now * .018) * .20) : eatState ? -.18 : attackPulse * .92;
+      const bodyLean = .018 * localAvatarMovementBlend + .045 * localAvatarSprintBlend + Math.max(0, jump) * .025;
+      localAvatarPose = {
+        walkBlend:localAvatarMovementBlend, walkPhase:localAvatarWalkPhase,
+        sprint:localAvatarSprintBlend, crouch:localAvatarCrouchBlend, jump,
+        attack:attackProgress, stride, armSwing, bob, bodyLean, actionSwing
+      };
       if (!threeRenderer || cameraViewMode === 0) {
         if (threeRenderer) threeRenderer.setPlayerActorLayer('local', []);
         return;
       }
-      const stride = Math.sin(localAvatarWalkPhase) * .14 * localAvatarMovementBlend;
-      const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * .085 * localAvatarMovementBlend;
-      const bob = Math.abs(Math.sin(localAvatarWalkPhase)) * .012 * localAvatarMovementBlend;
       const mainHeldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0
         ? Number(inventory[selectedSlot].id) || 0 : 0;
       const offHeldId = Number(offhandSlot.id) || 0;
       threeRenderer.setPlayerActorLayer('local', [{
         id:'local', x:player.x, y:player.y, z:player.z, yaw,
         skin:String(options.playerSkin || 'classic'), stride, armSwing, bob,
+        bodyLean, jump, crouch:localAvatarCrouchBlend, actionSwing,
         held:mainHeldId,offhand:offHeldId,
         mainMaterial:BLOCKS[mainHeldId]&&BLOCKS[mainHeldId].material||'',
         offhandMaterial:BLOCKS[offHeldId]&&BLOCKS[offHeldId].material||'',
@@ -6417,10 +7040,13 @@
           const targetYaw = a.yaw + deltaYaw * f;
           const distance = Math.hypot(b.x - a.x, b.z - a.z);
           const sampleSpeed = distance / (span / 1000);
+          const verticalSpeed = (b.y - a.y) / (span / 1000);
           entry.velocity = (entry.velocity || 0) * 0.72 + Math.min(7, sampleSpeed) * 0.28;
+          entry.verticalVelocity = (Number(entry.verticalVelocity) || 0) * 0.62 + Math.max(-28, Math.min(8, verticalSpeed)) * 0.38;
           entry.x = nx; entry.y = ny; entry.z = nz; entry.yaw = targetYaw;
         } else {
           const blend = 1 - Math.exp(-Math.min(.1, dt) * 10);
+          entry.verticalVelocity *= 0.82;
           entry.x += (entry.tx - entry.x) * blend;
           entry.y += (entry.ty - entry.y) * blend;
           entry.z += (entry.tz - entry.z) * blend;
@@ -6444,6 +7070,7 @@
         uid: animal.id || animal.uid || (animal.type + '-' + index),
         type: animal.modEntity ? 'mod_entity' : animal.type,
         model: animal.model || '', color: animal.color || null, scale: animal.scale || 1,
+        profession: animal.profession || 'farmer', greet: !!animal.greet, animTime: animalClock,
         x: animal.x, y: animal.y, z: animal.z, yaw: animal.yaw || 0, walk: animal.walk || 0
       })));
     }
@@ -6579,7 +7206,8 @@
       const magnitude = Math.hypot(forward, side);
       if (magnitude > 1) { forward /= magnitude; side /= magnitude; }
       const sneaking = keys.has('shift') && !(fly && mode === 'creative');
-      const speed = moveSpeed * (keys.has('q') ? 1.45 : 1) * (sneaking ? 0.48 : 1) * (inWater && !(fly && mode === 'creative') ? 0.62 : 1);
+      const sprinting = isSprinting() && !sneaking;
+      const speed = moveSpeed * (sprinting ? 1.45 : 1) * (sneaking ? 0.48 : 1) * (inWater && !(fly && mode === 'creative') ? 0.62 : 1);
       const dx = (Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
       const dz = (-Math.cos(yaw) * forward + Math.sin(yaw) * side) * speed * dt;
 
@@ -6643,9 +7271,29 @@
         }
         if (!verticalCollision) onGround = false;
       }
-      if (player.y < WORLD_MIN_Y + 1) damage(20);
+      if (player.y < WORLD_MIN_Y + 1 && !dead) {
+        // The void is lethal in every mode, including Creative; ordinary damage
+        // is intentionally disabled there, so set the death state directly.
+        health = 0;
+        dead = true;
+        showMessage('You fell into the void');
+        updateUI();
+      }
       const moved = Math.hypot(player.x - beforeX, player.z - beforeZ) > 0.001;
       updateFootsteps(dt, moved);
+      const travelX = player.x - beforeX;
+      const travelZ = player.z - beforeZ;
+      const travelLength = Math.hypot(travelX, travelZ);
+      if (travelLength > 0.0005) {
+        const targetX = travelX / travelLength;
+        const targetZ = travelZ / travelLength;
+        const directionBlend = 1 - Math.exp(-dt * 9);
+        chunkTravelX += (targetX - chunkTravelX) * directionBlend;
+        chunkTravelZ += (targetZ - chunkTravelZ) * directionBlend;
+        const directionLength = Math.hypot(chunkTravelX, chunkTravelZ) || 1;
+        chunkTravelX /= directionLength;
+        chunkTravelZ /= directionLength;
+      }
       camera.x = player.x;
       camera.y = player.y + 1.62;
       camera.z = player.z;
@@ -6667,6 +7315,7 @@
         playerStepAccumulator = playerStep * 3;
       }
       updateSurvival(dt);
+      updateJourneyDiscovery(dt);
       updateCactusContact(dt);
       updateBreaking(dt);
       updatePlacement(dt);
@@ -6681,11 +7330,12 @@
       updateRemotePlayers(dt);
       updateItemDrops(dt);
       worldTime = (worldTime + dt / 1200) % 1;
-      // Chunk scheduling is throttled rather than repeated on every render
-      // frame; movement and camera updates therefore stay smooth between jobs.
+      // Terrain and mesh work both advance in bounded slices every frame.
+      processChunkGeneration();
+      prepareChunkMeshes();
       chunkPrepareTimer += dt;
-      if (chunkPrepareTimer >= 0.075) {
-        chunkPrepareTimer %= 0.075;
+      if (chunkPrepareTimer >= 0.11) {
+        chunkPrepareTimer %= 0.11;
         prepareVisibleChunks();
       }
     }
@@ -6826,8 +7476,10 @@
           mainIsBlock: !!(BLOCKS[mainHeldId] && BLOCKS[mainHeldId].solid),
           offhandIsBlock: !!(BLOCKS[offHeldId] && BLOCKS[offHeldId].solid),
           firstPerson: cameraViewMode === 0,
-          action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : 'idle',
-          actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : 0,
+          action: eatState ? 'eat' : breakHeld ? 'mine' : placeHeld ? 'place' : localAvatarPose.attack > 0 ? 'attack' : 'idle',
+          actionProgress: eatState ? clamp(eatState.elapsed / eatState.duration,0,1) : localAvatarPose.attack,
+          walkBlend: localAvatarPose.walkBlend, walkPhase: localAvatarPose.walkPhase,
+          sprint: localAvatarPose.sprint, crouch: localAvatarPose.crouch, jump: localAvatarPose.jump,
           skin: String(options.playerSkin || 'classic')
         },
         breakTarget: breakHeld ? breakTarget : null
@@ -6910,7 +7562,7 @@
       if (!force && now - lastDebugRefresh < 500) return;
       lastDebugRefresh = now;
       let pendingMeshes = 0;
-      for (const chunk of chunks.values()) if (chunk.needsMesh || chunk.meshBuild) pendingMeshes++;
+      for (const chunk of chunks.values()) if (chunk.generationComplete && (chunk.needsMesh || chunk.meshBuild)) pendingMeshes++;
       const cx = floorDiv(Math.floor(player.x), CHUNK_SIZE);
       const cz = floorDiv(Math.floor(player.z), CHUNK_SIZE);
       const scanProgress = waterSeedChunks.length
@@ -6920,6 +7572,7 @@
         'FPS: ' + fps + '   Frame: ' + lastFrameMs.toFixed(1) + ' ms',
         'Position: ' + player.x.toFixed(2) + ', ' + player.y.toFixed(2) + ', ' + player.z.toFixed(2),
         'Chunk: ' + cx + ', ' + cz + '   Loaded: ' + chunks.size,
+        'Generation queue: ' + chunkGenerationQueue.length + ' pending',
         'Mesh rebuilds: ' + pendingMeshes,
         'Water queue: ' + waterFrontier.size + '/' + MAX_WATER_FRONTIER + '   Scan: ' + scanProgress,
         'Entities: animals ' + animals.length + ' · remote ' + remotePlayers.size + ' · drops ' + itemDrops.length,
@@ -6984,13 +7637,14 @@
       villager.tradeCooldown = 12;
       playSound('pickup', offer.reward);
       showMessage(profession + ' trade complete: ' + offer.label);
+      advanceJourneyTrack('village');
       return true;
     }
 
     function interactEngineeringBlock() {
       if (paused || inventoryOpen || dead) return false;
       const hit = raycast(5);
-      if (!hit) return false;
+      if (!hit) return tradeWithNearbyVillager();
       if (hit.id === 110 || hit.id === 131 || hit.id === 132 || hit.id === 133) {
         const lowerY=(hit.id===131 || hit.id===133)?hit.y-1:hit.y;
         const lower=getLoadedBlock(hit.x,lowerY,hit.z);
@@ -7034,7 +7688,7 @@
         return true;
       }
       if (hit.id === 101) { playSound('pickup', 101); showMessage('Village bell ringing!'); return true; }
-      return false;
+      return tradeWithNearbyVillager();
     }
 
     function onKeyDown(event) {
@@ -7044,7 +7698,12 @@
       if (key === 'f5' && event.cancelable) event.preventDefault();
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) event.preventDefault();
       if (key === ' ' || key === 'w' || key === 'a' || key === 's' || key === 'd') ensureAudio();
-      keys.add(key);
+      if (key === 'q') {
+        if (sprintMode === 'toggle') { if (!event.repeat) pressSprint(); }
+        else keys.add('q');
+      } else {
+        keys.add(key);
+      }
       if (/^[1-9]$/.test(key)) selectSlot(Number(key) - 1);
       if (!event.repeat && key === 'h' && !inventoryOpen) {
         const hidden = uiRoot && uiRoot.classList.toggle('pc-hud-hidden');
@@ -7063,7 +7722,11 @@
       if (key === 'escape' && inventoryOpen) toggleInventory(false);
     }
 
-    function onKeyUp(event) { keys.delete(event.key.toLowerCase()); }
+    function onKeyUp(event) {
+      const key = event.key.toLowerCase();
+      if (key === 'q') { if (sprintMode === 'hold') releaseSprint(); return; }
+      keys.delete(key);
+    }
 
     function onMouseMove(event) {
       if (!pointerLocked || paused || inventoryOpen) return;
@@ -7074,27 +7737,23 @@
     function tryAttackRemotePlayer() {
       if (!options.playerCombat || paused || inventoryOpen || dead) return false;
       const dir = getDirection();
-      const origin = { x: camera.x, y: camera.y, z: camera.z };
+      const origin = { x:camera.x, y:camera.y, z:camera.z };
       let nearest = null;
       let nearestAlong = 4.35;
       for (const entry of remotePlayers.values()) {
         if (entry.dead) continue;
-        const tx = entry.x - origin.x;
-        const ty = (entry.y + 1.02) - origin.y;
-        const tz = entry.z - origin.z;
-        const along = tx * dir[0] + ty * dir[1] + tz * dir[2];
-        if (along < 0.15 || along > 4.35 || along >= nearestAlong) continue;
-        const px = tx - dir[0] * along;
-        const py = ty - dir[1] * along;
-        const pz = tz - dir[2] * along;
-        if (Math.abs(px) > 0.43 || Math.abs(pz) > 0.43 || py < -0.78 || py > 1.08) continue;
+        const hit = rayAabbHit(origin, dir,
+          { x:entry.x-PLAYER_HITBOX.radius, y:entry.y+0.02, z:entry.z-PLAYER_HITBOX.radius },
+          { x:entry.x+PLAYER_HITBOX.radius, y:entry.y+1.95, z:entry.z+PLAYER_HITBOX.radius });
+        if (!hit || hit.distance < 0.15 || hit.distance > nearestAlong) continue;
         nearest = entry;
-        nearestAlong = along;
+        nearestAlong = hit.distance;
       }
       if (!nearest) return false;
       const now = global.performance && global.performance.now ? global.performance.now() : Date.now();
       if (now - lastPlayerAttack < 420) return true;
       lastPlayerAttack = now;
+      playerAttackStartedAt = now;
       playSound('swing', 0);
       const heldId = inventory[selectedSlot] && inventory[selectedSlot].count > 0 ? inventory[selectedSlot].id : 0;
       const damageByWeapon = { 25: 4, 26: 5, 27: 7, 58: 3, 59: 4, 60: 5, 147: 9, 148: 6 };
@@ -7221,10 +7880,11 @@
       listen(canvas, 'touchcancel', onTouchLookEnd, { passive: true });
       listen(global, 'pointerup', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
       listen(global, 'pointercancel', event => { const release = activeActionPointers.get(event.pointerId); if (release) release(event); });
-      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
+      listen(global, 'blur', () => { activeActionPointers.clear(); activeActionCounts.clear(); keys.clear(); sprintToggled = false; updateSprintButton(); stopBreaking(); placeHeld = false; placeQueued = false; placeRequestHit = null; placeDelayRemaining = 0; });
       listen(document, 'visibilitychange', () => {
         if (document.hidden) {
           activeActionPointers.clear(); activeActionCounts.clear(); keys.clear();
+          sprintToggled = false; updateSprintButton();
           stopBreaking(); placeHeld = false; placeQueued = false;
           placeRequestHit = null; placeDelayRemaining = 0;
         }
@@ -7251,6 +7911,7 @@
         health,
         hunger,
         worldTime,
+        journey: { tracks: Object.fromEntries(Object.entries(journey.tracks).map(([key, track]) => [key, { ...track }])), visitedBiomes: journey.visitedBiomes.slice() },
         inventory,
         offhand: { ...offhandSlot },
         craftingGrid,
@@ -7345,6 +8006,19 @@
         } catch (_) { data = null; }
       }
       if (!data || data.seed !== seed) return false;
+      if (data.journey && typeof data.journey === 'object') {
+        if (data.journey.tracks && typeof data.journey.tracks === 'object') {
+          for (const key of Object.keys(JOURNEY_TRACK_DEFS)) {
+            const saved = data.journey.tracks[key];
+            if (!saved || typeof saved !== 'object') continue;
+            journey.tracks[key].tier = clamp(Math.floor(Number(saved.tier) || 0), 0, 999);
+            journey.tracks[key].progress = clamp(Math.floor(Number(saved.progress) || 0), 0, journeyGoal(key) - 1);
+          }
+        }
+        journey.visitedBiomes = Array.isArray(data.journey.visitedBiomes)
+          ? data.journey.visitedBiomes.filter(name => typeof name === 'string').slice(0, 48)
+          : [];
+      }
       if (!options.skipSavedEdits && Array.isArray(data.edits)) {
         edits.clear();
         for (const entry of data.edits) {
@@ -7520,7 +8194,7 @@
         health,
         hunger,
         fly,
-        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
+        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAtPlayer(player.x, player.y, player.z)),
         player: { x: player.x, y: player.y, z: player.z, yaw, pitch },
         selectedSlot,
         offhand: { ...offhandSlot },
@@ -7545,9 +8219,11 @@
       if (threeRenderer) {
         try { threeRenderer.setGeometryLayer('picocraft-qa-bot', [], [], []); } catch (_) {}
         try { threeRenderer.dispose(); } catch (_) {}
+        shaderModRuntime = null;
         threeRenderer = null;
       }
       chunks.clear();
+      chunkGenerationQueue.length = 0;
       nameTagLayer.remove();
       heldItemOverlay.remove();
       itemDrops.length = 0;
@@ -7595,12 +8271,15 @@
         fps, health, hunger, mode,
         renderingBackend,
         renderer: 'Three.js r187 WebGPU', worldTime,
-        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAt(Math.floor(player.x), Math.floor(player.z))),
+        biome: voidWorld ? 'Void Arena' : biomeLabel(biomeAtPlayer(player.x, player.y, player.z)),
         x: player.x, y: player.y, z: player.z,
         renderDistance, fogMode, textureFilter, brightnessMode, colorProfile, renderScale: Math.round(renderScale * 100),
+        sprintMode, sprinting: isSprinting(), hudPosition,
         shaderEffects: { ...shaderEffectsState },
+        shaderMods: shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' },
         loadedChunks: chunks.size,
-        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.needsMesh || chunk.meshBuild).length,
+        pendingGeneration: chunkGenerationQueue.length,
+        pendingMeshes: Array.from(chunks.values()).filter(chunk => chunk.generationComplete && (chunk.needsMesh || chunk.meshBuild)).length,
         activeWaterCells: waterFrontier.size,
         activeAnimals: animals.length,
         remotePlayers: remotePlayers.size,
@@ -7616,6 +8295,15 @@
       toggleDiagnostics,
       runDiagnostics: runLocalDiagnostics,
       loadResourcePack: applyResourcePack,
+      shaderMods: Object.freeze({
+        register(definition) { if (!shaderModRuntime) throw new Error('Shader mod runtime is not ready.'); return shaderModRuntime.register(definition); },
+        attachMaterial(mesh, materialId) { return shaderModRuntime ? shaderModRuntime.attachMaterial(mesh, materialId) : false; },
+        getScene() { return threeRenderer ? threeRenderer.scene : null; },
+        remove(id) { return shaderModRuntime ? shaderModRuntime.remove(id) : false; },
+        setEffectEnabled(id, enabled) { return shaderModRuntime ? shaderModRuntime.setEffectEnabled(id, enabled) : false; },
+        validateWGSL(source) { return shaderModRuntime ? shaderModRuntime.validateWGSL(source) : Promise.reject(new Error('Shader mod runtime is not ready.')); },
+        getStats() { return shaderModRuntime ? shaderModRuntime.getStats() : { status: 'initializing' }; }
+      }),
       setGraphicsSettings(nextSettings) {
         if (!nextSettings || typeof nextSettings !== 'object') return false;
         if (Number.isFinite(Number(nextSettings.renderDistance))) renderDistance = clamp(Number(nextSettings.renderDistance), 1, 16);
@@ -7629,6 +8317,13 @@
         if (Number.isFinite(Number(nextSettings.renderScale))) renderScale = clamp(Number(nextSettings.renderScale), 65, 115) / 100;
         if (Number.isFinite(Number(nextSettings.fieldOfView))) fieldOfView = clamp(Number(nextSettings.fieldOfView), 60, 100);
         if (Number.isFinite(Number(nextSettings.lookSensitivity))) lookSensitivity = clamp(Number(nextSettings.lookSensitivity), 1, 12) / 1000;
+        if (HUD_POSITIONS.includes(nextSettings.hudPosition) && (nextSettings.hudPosition !== hudPosition || nextSettings.resetHudPosition === true)) applyHudPosition(nextSettings.hudPosition, nextSettings.resetHudPosition === true);
+        if (['hold', 'toggle'].includes(nextSettings.sprintMode) && nextSettings.sprintMode !== sprintMode) {
+          sprintMode = nextSettings.sprintMode;
+          sprintToggled = false;
+          keys.delete('q');
+          updateSprintButton();
+        }
         const shaderUpdate = {};
         for (const key of ['waterWaves', 'waterShimmer', 'colorGrading', 'warmLighting', 'terrainDither', 'waterTint']) {
           if (typeof nextSettings[key] === 'boolean') shaderUpdate[key] = nextSettings[key];
