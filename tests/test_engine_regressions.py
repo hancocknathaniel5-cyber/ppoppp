@@ -767,7 +767,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_biome_generation_shapes_terrain_and_adds_distinct_features(self):
         for marker in ["dunes", "mesas", "alpineRelief", "tropicalHills", "wetlandRelief",
-                       "redwood_forest", "volcanic", "spireHeight"]:
+                       "redwood_forest", "volcanic", "spireHeight", "hoodooHeight"]:
             self.assertIn(marker, ENGINE)
 
     def test_mobile_seed_controls_are_present(self):
@@ -775,6 +775,8 @@ class EngineRegressionChecks(unittest.TestCase):
                        'id="worldRoomSeedRandom"', 'id="worldRoomSeedCopy"']:
             self.assertIn(marker, PAGE)
         self.assertIn("makeRandomWorldSeed()", APP)
+        self.assertIn('id="gameWorldSeed"', PAGE)
+        self.assertIn("seed: seedDisplay", ENGINE)
         self.assertIn("5.0.0-boxcraft-world-reforged", PAGE)
 
 
