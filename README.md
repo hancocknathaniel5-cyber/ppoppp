@@ -15,9 +15,10 @@ world generation, biome identity, mobile UI and an extensible mod ABI.
 - Biomes shape terrain: desert dunes, badlands mesa steps, alpine ridges,
   tropical hills and low wetland floodplains.
 - Redwood Forest and Volcanic Highlands add distinct trees, ground material,
-  rock spires, ferns and rare exposed lava features.
+  rock spires, ferns and rare exposed lava features; Badlands add sandstone
+  hoodoo pillars with hardened caps.
 - Number and text seeds remain deterministic and can now be randomized or copied
-  from single-player and multiplayer setup.
+  from single-player and multiplayer setup, and the active seed is displayed in-game.
 - Mobile menus, touch HUD, hotbar and action controls use a more compact layout.
 - Mod API v3 adds bounded custom-biome and declarative terrain-profile registration.
   ABI v1 and v2 mods remain supported.
