@@ -589,6 +589,9 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("const islandShoreFade = 1 - smooth(", ENGINE)
         self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7))", ENGINE)
         self.assertIn("oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade", ENGINE)
+        self.assertIn("const oceanExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverWaterLevel = oceanBlend > 0.08", ENGINE)
         self.assertIn("function oceanPotentialAt(x, z)", ENGINE)
         self.assertNotIn("Math.hypot(x, z) <= 42", ENGINE)
 
@@ -609,6 +612,21 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("const riverClimateFade =", ENGINE)
         self.assertNotIn("distanceFromSpawn > 35", ENGINE)
         self.assertNotIn("distanceFromSpawn > 32", ENGINE)
+
+    def test_water_bodies_have_exclusive_ownership_at_ocean_and_river_overlaps(self):
+        self.assertIn("const oceanExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("riverWaterLevel = oceanBlend > 0.08", ENGINE)
+        self.assertIn("Lakes are independent inland basins", ENGINE)
+
+    def test_natural_water_does_not_enter_dynamic_water_simulation(self):
+        start = ENGINE.index("function seedRenderedChunkWater(")
+        end = ENGINE.index("function seedNearbyRenderedChunkWater(", start)
+        body = ENGINE[start:end]
+        self.assertIn("Generated oceans, rivers and lakes are static terrain", body)
+        self.assertIn("chunk.waterSimulationSeeded = true;", body)
+        self.assertNotIn("queueWaterCell(", body)
+        self.assertIn("Only player-placed water in edits", body)
 
     def test_lake_and_mangrove_edges_use_gradual_banks(self):
         self.assertIn("(lakeStrength - 0.12) / 0.78", ENGINE)
