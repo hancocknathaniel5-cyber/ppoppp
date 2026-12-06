@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://boxcraft.example/schemas/wasm-mod-v3.json",
+  "$id": "https://github.com/hancocknathaniel5-cyber/ppoppp/blob/release/boxcraft-5.0.0-world-reforged/mods/abi/manifest.schema.json",
   "title": "BoxCraft WebAssembly Mod Manifest ABI v1-v3",
   "type": "object",
   "additionalProperties": false,
