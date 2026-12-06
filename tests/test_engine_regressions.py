@@ -568,6 +568,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.min(7,entry.animSpeed)*animDt*1.7", ENGINE)
         self.assertIn("Math.exp(-animDt * 8)", ENGINE)
         self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*22):1", RENDERER)
+        self.assertIn("limb.rotation.x += (target-limb.rotation.x)*animBlend;", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftLeg, stride + jump*.06);", RENDERER)
+        self.assertNotIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
+        self.assertIn("const stride = Math.sin(localAvatarWalkPhase) * (.29 + .05 * localAvatarSprintBlend)", ENGINE)
+        self.assertIn("const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.23 + .05 * localAvatarSprintBlend)", ENGINE)
 
 
 
