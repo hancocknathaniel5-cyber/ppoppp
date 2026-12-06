@@ -1349,7 +1349,7 @@
       }
     }
     const seed = seedNumber | 0;
-    const seedDisplay = String(options.seed == null ? 0 : options.seed).slice(0,40);
+    const seedDisplay = String(seedInput).slice(0,40);
     const voidWorld = options.worldType === 'void';
     const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
     const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
@@ -2693,7 +2693,7 @@
           if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' ||
               biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' ||
               (x*x+z*z < 11*11)) continue;
-          const treeChance = biome === 'redwood_forest' ? .965 : biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
+          const treeChance = biome === 'redwood_forest' ? .92 : biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
             biome === 'old_growth_taiga' ? .965 : biome === 'flower_forest' ? .974 :
             biome === 'grove' ? .984 : biome === 'cherry' ? .968 :
             biome === 'autumn' ? .972 : biome === 'forest' ? .978 :
@@ -2804,11 +2804,23 @@
         for (let x = baseX - 2; x < baseX + CHUNK_SIZE + 2; x++) {
           const ground = heightAt(x, z);
           const rockBiome = biomeAt(x, z, ground);
-          if (rockBiome !== 'mountains' && rockBiome !== 'taiga' && rockBiome !== 'volcanic') continue;
-          if (hash2(x, z, seed ^ 0x6d21) < (rockBiome === 'volcanic' ? 0.988 : 0.994)) continue;
+          if (rockBiome !== 'mountains' && rockBiome !== 'taiga' && rockBiome !== 'volcanic' && rockBiome !== 'badlands') continue;
+          const featureThreshold = rockBiome === 'volcanic' ? 0.988 : rockBiome === 'badlands' ? 0.996 : 0.994;
+          if (hash2(x, z, seed ^ 0x6d21) < featureThreshold) continue;
           if (ground < 15 || ground >= 34) continue;
           const volcanic = rockBiome === 'volcanic';
-          putLocalGenerated(chunk, x, ground + 1, z, volcanic ? 74 : 10);
+          const badlands = rockBiome === 'badlands';
+          putLocalGenerated(chunk, x, ground + 1, z, volcanic ? 74 : badlands ? 29 : 10);
+          if (badlands) {
+            // Hoodoo pillars have layered sandstone stems and a harder cap.
+            const hoodooHeight = 3 + Math.floor(hash2(x,z,seed ^ 0x6d26) * 5);
+            for (let sy=2;sy<=hoodooHeight;sy++) {
+              putLocalGenerated(chunk,x,ground+sy,z,sy===hoodooHeight?10:29);
+            }
+            for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              if(hash2(x+dx,z+dz,seed ^ 0x6d27)>0.42) putLocalGenerated(chunk,x+dx,ground+hoodooHeight-1,z+dz,29);
+            }
+          }
           if (volcanic) {
             const spireHeight = 2 + Math.floor(hash2(x,z,seed ^ 0x6d24) * 4);
             for (let sy=2;sy<=spireHeight;sy++) putLocalGenerated(chunk,x,ground+sy,z,sy===spireHeight?10:74);
