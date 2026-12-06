@@ -405,13 +405,12 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_player_walk_animation_uses_forward_axis_and_stable_gait(self):
         self.assertIn("group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;", RENDERER)
-        self.assertIn("rig.leftLeg.rotation.x=0", RENDERER)
-        self.assertIn("rig.rightLeg.rotation.x=0", RENDERER)
-        self.assertIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftLeg,stride + jump*.12)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightLeg,-stride + jump*.12)", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftArm,armSwing + actionSwing*.16)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72)", RENDERER)
+        self.assertIn("the character faces along local +Z", RENDERER)
+        self.assertIn("limb.rotation.x += (target-limb.rotation.x)*animBlend;", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftLeg, stride + jump*.06);", RENDERER)
+        self.assertIn("setPivotRotation(rig.rightLeg, -stride + jump*.06);", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftArm, armSwing + actionSwing*.12);", RENDERER)
+        self.assertIn("setPivotRotation(rig.rightArm, -armSwing + actionSwing*.48);", RENDERER)
         self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
@@ -467,7 +466,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("localAvatarSpeed += (measuredSpeed - localAvatarSpeed) * (1 - Math.exp(-animDt * 9));", ENGINE)
         self.assertIn("localAvatarWalkPhase += localAvatarSpeed * animDt * 1.45;", ENGINE)
         self.assertIn("localAvatarMovementBlend", ENGINE)
-        self.assertIn("(.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
+        self.assertIn("(.23 + .05 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
         self.assertNotIn("movedDistance * 10.5", ENGINE)
         self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
 
