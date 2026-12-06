@@ -202,7 +202,7 @@
     const id=String(definition.id||'').trim().toLowerCase();
     if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(id)) throw new Error('Invalid mod id.');
     if (registeredMods.has(id)) throw new Error('Mod already registered: '+id);
-    if (definition.apiVersion != null && ![1,2].includes(Number(definition.apiVersion))) throw new Error('Unsupported PicoCraft Mod API version.');
+    if (definition.apiVersion != null && ![1,2,3].includes(Number(definition.apiVersion))) throw new Error('Unsupported BoxCraft Mod API version.');
     const allocated=[], idsByName=new Map();
     for (const source of (Array.isArray(definition.blocks)?definition.blocks:[])) {
       if (!source || typeof source!=='object' || !String(source.name||'').trim()) continue;
@@ -316,10 +316,63 @@
       });
     }
 
+    // ABI v3 custom biomes are declarative and bounded. Terrain sampling, chunk
+    // scheduling and block writes remain owned by the engine (no JS callbacks).
+    const biomes=[];
+    const validClimateRange=(value,fallback)=>{
+      if(!Array.isArray(value)||value.length!==2)return fallback;
+      const min=Number(value[0]),max=Number(value[1]);
+      if(!Number.isFinite(min)||!Number.isFinite(max)||min<0||max>1||min>max)return fallback;
+      return [min,max];
+    };
+    const profileNames=new Set(['rolling','dunes','ridges','mesa','flat']);
+    for(const source of (Array.isArray(definition.biomes)?definition.biomes:[]).slice(0,8)) {
+      if(!source||typeof source!=='object')continue;
+      const biomeTypeId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(biomeTypeId))continue;
+      const topBlock=resolveBlock(source.topBlock??'Grass');
+      const fillerBlock=resolveBlock(source.fillerBlock??'Dirt');
+      if(!topBlock||!fillerBlock||!BLOCKS[topBlock]||!BLOCKS[fillerBlock])continue;
+      const profile=profileNames.has(String(source.terrainProfile||'rolling'))?String(source.terrainProfile||'rolling'):'rolling';
+      const minY=Number.isFinite(Number(source.minY))?clamp(Number(source.minY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MIN_Y+1;
+      const maxY=Number.isFinite(Number(source.maxY))?clamp(Number(source.maxY),minY,WORLD_MAX_Y):WORLD_MAX_Y;
+      biomes.push({
+        id:id+':'+biomeTypeId,typeId:biomeTypeId,name:String(source.name||biomeTypeId).slice(0,48),
+        temperatureRange:validClimateRange(source.temperature,[0.25,0.65]),
+        moistureRange:validClimateRange(source.moisture,[0.35,0.75]),
+        minY,maxY,topBlock,fillerBlock,terrainProfile:profile,
+        terrainStrength:clamp(Number(source.terrainStrength)||0,0,8),
+        terrainScale:clamp(Number(source.terrainScale)||0.012,0.002,0.05),
+        priority:clamp(Math.floor(Number(source.priority)||0),0,100),
+        seedSalt:modTextSeed(id+':biome:'+biomeTypeId)
+      });
+    }
+
+    const terrainModifiers=[];
+    for(const source of (Array.isArray(definition.terrainModifiers)?definition.terrainModifiers:[]).slice(0,8)) {
+      if(!source||typeof source!=='object')continue;
+      const modifierId=String(source.id||'').trim().toLowerCase();
+      if(!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(modifierId))continue;
+      const profile=profileNames.has(String(source.profile||''))?String(source.profile):'rolling';
+      const minTemperature=clamp(Number(source.minTemperature)||0,0,1);
+      const maxTemperature=clamp(Number(source.maxTemperature??1),0,1);
+      const minMoisture=clamp(Number(source.minMoisture)||0,0,1);
+      const maxMoisture=clamp(Number(source.maxMoisture??1),0,1);
+      if(minTemperature>maxTemperature||minMoisture>maxMoisture)continue;
+      const minY=Number.isFinite(Number(source.minY))?clamp(Number(source.minY),WORLD_MIN_Y,WORLD_MAX_Y):WORLD_MIN_Y;
+      const maxY=Number.isFinite(Number(source.maxY))?clamp(Number(source.maxY),minY,WORLD_MAX_Y):WORLD_MAX_Y;
+      terrainModifiers.push({
+        id:id+':'+modifierId,profile,minTemperature,maxTemperature,minMoisture,maxMoisture,minY,maxY,
+        strength:clamp(Number(source.strength)||0,0,8),
+        scale:clamp(Number(source.scale)||0.012,0.002,0.05),
+        seedSalt:modTextSeed(id+':terrain:'+modifierId)
+      });
+    }
+
     const record=Object.freeze({
       id, name:String(definition.name||id).slice(0,60),
       version:String(definition.version||'1.0.0').slice(0,24),
-      blocks:allocated, recipes, worldFeatures, entities, structures,
+      blocks:allocated, recipes, worldFeatures, entities, structures, biomes, terrainModifiers,
       onWorldReady:typeof definition.onWorldReady==='function'?definition.onWorldReady:null
     });
     registeredMods.set(id,record);
@@ -327,7 +380,7 @@
       id:record.id,name:record.name,version:record.version,
       blocks:allocated.map(block=>({...block})),
       recipes:recipes.length,worldFeatures:worldFeatures.length,
-      entities:entities.length,structures:structures.length
+      entities:entities.length,structures:structures.length,biomes:biomes.length,terrainModifiers:terrainModifiers.length
     };
   }
   async function loadMod(url) {
@@ -1301,6 +1354,8 @@
     const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
     const activeModEntities = activeModRecords.flatMap(mod => mod.entities || []);
     const activeModStructures = activeModRecords.flatMap(mod => mod.structures || []);
+    const activeModBiomes = activeModRecords.flatMap(mod => mod.biomes || []);
+    const activeModTerrainModifiers = activeModRecords.flatMap(mod => mod.terrainModifiers || []);
     const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken', 'entity.spawned', 'entity.damaged', 'entity.despawned']);
     const modEventListeners = new Map();
     function emitModEvent(name, detail = {}) {
@@ -2029,7 +2084,37 @@
       const wetlandMask = smooth(clamp((moisture - 0.74) / 0.18, 0, 1)) *
         (1 - smooth(clamp((temperature - 0.74) / 0.16, 0, 1)));
       const wetlandRelief = -wetlandMask * Math.max(0, provisionalSurface - 17) * 0.24;
-      const landSurface = provisionalSurface + Math.round(dunes + mesas + alpineRelief + tropicalHills + wetlandRelief);
+      const matchingModBiomes = activeModBiomes.filter(biome =>
+        temperature >= biome.temperatureRange[0] && temperature <= biome.temperatureRange[1] &&
+        moisture >= biome.moistureRange[0] && moisture <= biome.moistureRange[1] &&
+        provisionalSurface >= biome.minY && provisionalSurface <= biome.maxY
+      );
+      matchingModBiomes.sort((a,b)=>b.priority-a.priority || a.id.localeCompare(b.id));
+      const customBiome = distanceFromSpawn > 28 ? (matchingModBiomes[0] || null) : null;
+      const profileOffset = (profile,scale,strength,salt) => {
+        if(strength<=0)return 0;
+        const n=valueNoise(x*scale,z*scale,seed^salt);
+        const ridge=1-Math.abs(n*2-1);
+        if(profile==='dunes')return (ridge-0.34)*strength*1.65;
+        if(profile==='ridges')return Math.max(0,ridge-0.30)*strength*1.8;
+        if(profile==='mesa')return Math.round((n-0.5)*strength/3)*3;
+        if(profile==='flat')return (0.5-n)*strength*0.55;
+        return (n-0.5)*strength*2;
+      };
+      const customBiomeRelief = customBiome
+        ? profileOffset(customBiome.terrainProfile,customBiome.terrainScale,customBiome.terrainStrength,customBiome.seedSalt)
+        : 0;
+      let modTerrainRelief=0;
+      for(const modifier of activeModTerrainModifiers) {
+        if(temperature<modifier.minTemperature||temperature>modifier.maxTemperature||
+           moisture<modifier.minMoisture||moisture>modifier.maxMoisture||
+           provisionalSurface<modifier.minY||provisionalSurface>modifier.maxY)continue;
+        modTerrainRelief+=profileOffset(modifier.profile,modifier.scale,modifier.strength,modifier.seedSalt);
+      }
+      const landSurface = provisionalSurface + Math.round(
+        dunes + mesas + alpineRelief + tropicalHills + wetlandRelief +
+        customBiomeRelief + clamp(modTerrainRelief,-12,12)
+      );
       const proposals = [];
 
       function propose(participant, biome, targetHeight, influence, waterLevel, priority) {
@@ -2130,7 +2215,8 @@
           b.influence - a.influence || b.priority - a.priority
         )[0]?.participant || 'land',
         waterLevel: waterAgreement ? waterAgreement.waterLevel : null,
-        waterBiome: waterAgreement ? waterAgreement.biome : null
+        waterBiome: waterAgreement ? waterAgreement.biome : null,
+        customBiome: customBiome ? customBiome.id : null
       };
       if (terrainPlanCache.size >= TERRAIN_CACHE_LIMIT) {
         terrainPlanCache.delete(terrainPlanCache.keys().next().value);
@@ -2240,6 +2326,7 @@
       // biome cannot independently erase a river or lake channel.
       if (terrainPlan.waterBiome) return terrainPlan.waterBiome;
       if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
+      if (terrainPlan.customBiome) return terrainPlan.customBiome;
 
       if (elevation >= 38) return 'mountains';
       if (temperature > 0.70 && moisture < 0.24 && elevation >= 24 && elevation < 38 && climateDetail > 0.54) return 'volcanic';
@@ -2304,7 +2391,7 @@
         old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp',
         redwood_forest: 'Redwood Forest', volcanic: 'Volcanic Highlands',
         lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves'
-      })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
+      })[biome] || activeModBiomes.find(item=>item.id===biome)?.name || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
     // Deterministic coarse-grid pool candidates keep lava basins aligned
@@ -2424,6 +2511,9 @@
           const terrainPlan = terrainPlanAt(x, z);
           const naturalTop = terrainPlan.height;
           const biome = biomeAt(x, z, naturalTop);
+          const customBiomeDef = terrainPlan.customBiome
+            ? activeModBiomes.find(item=>item.id===terrainPlan.customBiome) || null
+            : null;
           const top = naturalTop;
           const riverStrength = riverStrengthAt(x, z);
           const beach = biome === 'beach';
@@ -2434,14 +2524,18 @@
             if (y === WORLD_MIN_Y || (y < WORLD_MIN_Y + 3 && hash3(x, y, z, seed ^ 0x7bed) > 0.48)) id = 7;
             else if (y >= top - 16 && isCaveEntrance(x, y, z, top)) continue;
             else if (y === top) {
-              if (biome === 'snowy' || biome === 'taiga' || (biome === 'mountains' && top > 38)) id = 28;
+              if (customBiomeDef) id = customBiomeDef.topBlock;
+              else if (biome === 'volcanic') id = 74;
+              else if (biome === 'snowy' || biome === 'taiga' || (biome === 'mountains' && top > 38)) id = 28;
               else if (biome === 'mountains') id = 3;
               else if (biome === 'badlands') id = 29;
               else if (biome === 'swamp' && hash2(x, z, seed ^ 0x77a1) > 0.62) id = 67;
               else if (isWaterBiome(biome) || isShore || biome === 'desert') id = 6;
               else id = 1;
             } else if (y >= top - 3) {
-              if (biome === 'badlands') id = 29;
+              if (customBiomeDef) id = customBiomeDef.fillerBlock;
+              else if (biome === 'volcanic') id = 74;
+              else if (biome === 'badlands') id = 29;
               else if (isWaterBiome(biome) || isShore || biome === 'desert') id = 6;
               else if (biome === 'swamp') id = 67;
               else if (riverStrength > 0.45 && y === top - 1) id = 68;
@@ -8302,6 +8396,8 @@
           abiVersion: 3,
           registeredEntityTypes: activeModEntities.length,
           registeredStructures: activeModStructures.length,
+          registeredBiomes: activeModBiomes.length,
+          registeredTerrainModifiers: activeModTerrainModifiers.length,
           spawnedModEntities: animals.reduce((count,animal)=>count+(animal.modEntity?1:0),0),
           activeModIds: Array.from(activeModIds)
         };
