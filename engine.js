@@ -1349,6 +1349,7 @@
       }
     }
     const seed = seedNumber | 0;
+    const seedDisplay = String(options.seed == null ? 0 : options.seed).slice(0,40);
     const voidWorld = options.worldType === 'void';
     const activeModIds = new Set(Array.isArray(options.enabledMods) ? options.enabledMods.map(String) : Array.from(registeredMods.keys()));
     const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
@@ -8311,6 +8312,7 @@
     function getState() {
       return {
         version: VERSION,
+        seed: seedDisplay,
         ready: true,
         renderingBackend,
         worldTime,
