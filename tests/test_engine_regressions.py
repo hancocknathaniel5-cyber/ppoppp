@@ -761,7 +761,7 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_water_uses_one_coordinator_surface_plane_without_overfill(self):
         self.assertIn("waterSurfaceY = Number.isFinite(terrainPlan.waterLevel)", ENGINE)
         self.assertIn("waterY < waterSurfaceY", ENGINE)
-        self.assertIn("height >= proposal.waterLevel - 1", ENGINE)
+        self.assertIn("proposal => height < proposal.waterLevel - 1", ENGINE)
         self.assertIn("ocean: 13, river: 10, lake: 10, mangrove_swamp: 10", ENGINE)
 
     def test_biome_generation_shapes_terrain_and_adds_distinct_features(self):
