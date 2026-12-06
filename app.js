@@ -1,6 +1,6 @@
 "use strict";
 
-// UPDATE ID: 4.26.0-arena-refresh. Keep aligned with index.html <title> and script cache keys.
+// UPDATE ID: 4.27.0-terrain-ecosystem-coordination. Keep aligned with index.html <title> and script cache keys.
 
 if (location.protocol !== "chrome-extension:" && location.protocol !== "https:") {
   document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>PicoCraft requires a secure context</h1><p>Open the installed PicoCraft Companion extension or use trusted HTTPS.</p></main>';

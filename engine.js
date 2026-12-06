@@ -6,14 +6,16 @@
 (function (global) {
   'use strict';
 
+  // UPDATE ID: 4.27.0-terrain-ecosystem-coordination.
+
   // Resolve sibling modules against this script's real URL. Dynamic import() in a
   // classic script loaded cross-origin can otherwise inherit an about:blank base.
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.25.3-terrain-actors-hitboxes', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.27.0-terrain-ecosystem-coordination', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.25.3-terrain-actors-hitboxes';
+  const VERSION = '4.27.0-terrain-ecosystem-coordination';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1658,6 +1660,7 @@
     const waterLevelCache = new Map();
     const shorelineCache = new Map();
     const biomeCache = new Map();
+    const terrainPlanCache = new Map();
 
     const PLAYER_HITBOX = Object.freeze({ radius:0.30, height:1.75, eyeHeight:1.62 });
     const player = {
@@ -1978,38 +1981,51 @@
       return value;
     }
 
-    function rawHeightAtUncached(x, z) {
+    // Terrain participants submit deterministic proposals for each world column.
+    // The coordinator combines overlapping proposals before chunks are written.
+    // Land supplies the baseline; islands and ridges shape it; rivers, lakes,
+    // mangroves and oceans negotiate how much space they need. All consumers
+    // use this same result, independent of which chunk loads first.
+    function terrainPlanAt(x, z) {
+      const key = key2(x, z);
+      if (terrainPlanCache.has(key)) return terrainPlanCache.get(key);
+
+      // LAND PARTICIPANT: continents, hills, local detail and mountain ridges.
       const continent = (valueNoise(x * 0.0085, z * 0.0085, seed) - 0.5) * 15;
       const hills = (valueNoise(x * 0.026, z * 0.026, seed ^ 0x51f2) - 0.5) * 13;
       const detail = (valueNoise(x * 0.092, z * 0.092, seed ^ 0x61a7) - 0.5) * 3.2;
       const ridgeNoise = valueNoise(x * 0.014, z * 0.014, seed ^ 0x33b1);
       const ridge = 1 - Math.abs(ridgeNoise * 2 - 1);
       const mountainLift = smooth(clamp((ridge - 0.58) / 0.36, 0, 1)) * 10;
-
       const baseSurface = Math.floor(15 + continent + hills + detail + mountainLift);
+
+      // ISLAND PARTICIPANT: raises coherent island groups in the land baseline.
       const islandStrength = islandStrengthAt(x, z);
       const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
       const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7));
       const landSurface = baseSurface + islandLift;
-
       const distanceFromSpawn = Math.hypot(x, z);
       const temperature = temperatureAt(x, z, landSurface);
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const proposals = [];
 
-      // Water-shaped terrain fades in over distance and climate bands. Hard
-      // boolean gates here produced visible circular rims and tall terrain walls.
+      function propose(participant, biome, targetHeight, influence, waterLevel, priority) {
+        const strength = clamp(influence, 0, 1);
+        if (strength > 0.005) proposals.push({
+          participant, biome, targetHeight, influence:strength, waterLevel, priority
+        });
+      }
+
+      // OCEAN: broad shelves can continue under cold-climate biomes.
       const offshoreFade = smooth(clamp((distanceFromSpawn - 34) / 30, 0, 1));
-      // Ocean shelves must remain continuous across cold/taiga climates.
-      // Suppressing the shelf in taiga created a sharp biome-border wall.
-      const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) *
-        offshoreFade;
+      const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade;
       if (oceanBlend > 0.005) {
         const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
         const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
-        return Math.floor(landSurface + (oceanBed - landSurface) * oceanBlend);
+        propose('ocean', 'ocean', oceanBed, oceanBlend, WATER_BIOME_LEVELS.ocean, 4);
       }
 
-      // River banks fade in with distance and climate as well as river strength.
+      // RIVER: proposes a meandering channel with climate- and distance-aware banks.
       const riverStrength = riverStrengthAt(x, z);
       const riverDistanceFade = smooth(clamp((distanceFromSpawn - 30) / 20, 0, 1));
       const riverClimateFade =
@@ -2019,11 +2035,10 @@
         riverDistanceFade * riverClimateFade;
       if (riverBlend > 0.005) {
         const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
-        return Math.floor(landSurface + (riverBed - landSurface) * riverBlend);
+        propose('river', 'river', riverBed, riverBlend, WATER_BIOME_LEVELS.river, 3);
       }
 
-      // Lakes have the same continuous edge profile, with lowland suitability
-      // treated as a fade rather than an abrupt elevation cutoff.
+      // LAKE: negotiates a basin with a soft edge instead of cutting a hard rim.
       const lakeStrength = lakeStrengthAt(x, z);
       const lakeDistanceFade = smooth(clamp((distanceFromSpawn - 27) / 18, 0, 1));
       const lakeClimateFade =
@@ -2034,26 +2049,78 @@
         lakeDistanceFade * lakeClimateFade;
       if (lakeBlend > 0.005) {
         const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
-        return Math.floor(landSurface + (lakeBed - landSurface) * lakeBlend);
+        propose('lake', 'lake', lakeBed, lakeBlend, WATER_BIOME_LEVELS.lake, 2);
       }
 
-      // Mangrove lowlands fade across all three climate/elevation boundaries.
+      // MANGROVE: requests warm, wet lowland rather than an isolated biome wall.
       const mangroveBlend =
         smooth(clamp((temperature - 0.64) / 0.12, 0, 1)) *
         smooth(clamp((moisture - 0.46) / 0.12, 0, 1)) *
         (1 - smooth(clamp((landSurface - 20) / 8, 0, 1)));
       if (mangroveBlend > 0.005) {
         const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
-        return Math.floor(landSurface + (mangroveBed - landSurface) * mangroveBlend);
+        propose('mangrove_swamp', 'mangrove_swamp', mangroveBed, mangroveBlend,
+          WATER_BIOME_LEVELS.mangrove_swamp, 1);
       }
 
-      // A dry low column is land, not a random hole below the surrounding
-      // surface. Only the explicitly shaped river/lake/ocean systems go below
-      // this natural-land floor.
-      return Math.max(14, landSurface);
+      // NEGOTIATION: overlapping features share influence. No one feature
+      // overwrites a whole column; combined targets create gentler transitions.
+      let totalInfluence = 0;
+      let weightedTarget = 0;
+      for (const proposal of proposals) {
+        totalInfluence += proposal.influence;
+        weightedTarget += proposal.targetHeight * proposal.influence;
+      }
+      const agreedInfluence = clamp(totalInfluence, 0, 1);
+      const negotiatedTarget = totalInfluence > 0 ? weightedTarget / totalInfluence : landSurface;
+      const height = totalInfluence > 0
+        ? Math.floor(landSurface + (negotiatedTarget - landSurface) * agreedInfluence)
+        : Math.max(14, landSurface);
+
+      // Water must agree with the resulting elevation and local conditions.
+      const finalTemperature = temperatureAt(x, z, height);
+      const waterCandidates = proposals.filter(proposal => {
+        if (height >= proposal.waterLevel) return false;
+        if (proposal.participant === 'ocean') {
+          return distanceFromSpawn > 42 && oceanSupportAt(x, z);
+        }
+        if (proposal.participant === 'river') {
+          return riverStrength > 0.55 && distanceFromSpawn > 35 &&
+            finalTemperature < 0.78 && moisture > 0.18;
+        }
+        if (proposal.participant === 'lake') {
+          return lakeStrength > 0.55 && distanceFromSpawn > 32 &&
+            finalTemperature < 0.80 && moisture > 0.22;
+        }
+        if (proposal.participant === 'mangrove_swamp') {
+          return finalTemperature > 0.68 && moisture > 0.78;
+        }
+        return false;
+      });
+      waterCandidates.sort((a, b) => b.influence - a.influence || b.priority - a.priority);
+      const waterAgreement = waterCandidates[0] || null;
+      const plan = {
+        height,
+        landSurface,
+        islandStrength,
+        dominantFeature: proposals.slice().sort((a, b) =>
+          b.influence - a.influence || b.priority - a.priority
+        )[0]?.participant || 'land',
+        waterLevel: waterAgreement ? waterAgreement.waterLevel : null,
+        waterBiome: waterAgreement ? waterAgreement.biome : null
+      };
+      if (terrainPlanCache.size >= TERRAIN_CACHE_LIMIT) {
+        terrainPlanCache.delete(terrainPlanCache.keys().next().value);
+      }
+      terrainPlanCache.set(key, plan);
+      return plan;
     }
 
-    // Temperature is a world climate field, cooled by elevation. These three
+    function rawHeightAtUncached(x, z) {
+      return terrainPlanAt(x, z).height;
+    }
+
+    // Temperature is a world climate field    // Temperature is a world climate field, cooled by elevation. These three
     // bands are shared by biome selection and shoreline rules.
     function temperatureAt(x, z, knownElevation) {
       const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
@@ -2076,32 +2143,11 @@
     }
 
     function naturalWaterLevelAtUncached(x, z) {
-      const elevation = rawHeightAt(x, z);
-      const distanceFromSpawn = Math.hypot(x, z);
-      if (distanceFromSpawn < 28) return null;
-
-      const temperature = temperatureAt(x, z, elevation);
-      const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
-      const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      // Biome climate selects surface materials, not whether water exists.
-      // Rivers, lakes and oceans continue through taiga when their terrain
-      // fields indicate water at this location.
-      if (oceanSupportAt(x, z) &&
-          elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) {
-        return WATER_BIOME_LEVELS.ocean;
-      }
-      if (riverStrengthAt(x, z) > 0.55 &&
-          elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
-          temperature < 0.78 && moisture > 0.18) return WATER_BIOME_LEVELS.river;
-      if (lakeStrengthAt(x, z) > 0.55 &&
-          elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22) return WATER_BIOME_LEVELS.lake;
-      if (temperatureBand === 'hot' && moisture > 0.78 &&
-          elevation < WATER_BIOME_LEVELS.mangrove_swamp) return WATER_BIOME_LEVELS.mangrove_swamp;
-      return null;
+      // Water comes from the same agreement that set this column's elevation.
+      return terrainPlanAt(x, z).waterLevel;
     }
 
-    // Beaches only exist beside generated water. The shoreline is flattened to
+    // Beaches only exist beside generated water.    // Beaches only exist beside generated water. The shoreline is flattened to
     // that water's surface level, rather than appearing as a sunken sand strip.
     function naturalWaterLevelAt(x, z) {
       const key = key2(x, z);
@@ -2156,24 +2202,20 @@
 
     // Broad climate fields use deterministic cold, warm and hot temperature bands.
     function biomeAtUncached(x, z, knownElevation) {
-      const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
+      const terrainPlan = terrainPlanAt(x, z);
+      const elevation = Number.isFinite(knownElevation) ? knownElevation : terrainPlan.height;
       const distanceFromSpawn = Math.hypot(x, z);
       if (distanceFromSpawn < 28) return 'plains';
 
       const temperature = temperatureAt(x, z, elevation);
       const temperatureBand = temperature < 0.42 ? 'cold' : temperature > 0.68 ? 'hot' : 'warm';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
-      const riverStrength = riverStrengthAt(x, z);
-      const lakeStrength = lakeStrengthAt(x, z);
       const climateDetail = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
       const localMoisture = clamp(moisture + (climateDetail - 0.5) * 0.10, 0, 1);
-      // Water biomes take priority over climate biomes, including taiga.
-      // This keeps river channels connected instead of letting taiga mask them.
-      if (oceanSupportAt(x, z) && elevation < WATER_BIOME_LEVELS.ocean && distanceFromSpawn > 42) return 'ocean';
-      if (riverStrength > 0.55 && elevation < WATER_BIOME_LEVELS.river && distanceFromSpawn > 35 &&
-          temperature < 0.78 && moisture > 0.18) return 'river';
-      if (lakeStrength > 0.55 && elevation < WATER_BIOME_LEVELS.lake && distanceFromSpawn > 32 &&
-          temperature < 0.80 && moisture > 0.22) return 'lake';
+
+      // The water biome follows the accepted terrain proposal, so a climate
+      // biome cannot independently erase a river or lake channel.
+      if (terrainPlan.waterBiome) return terrainPlan.waterBiome;
       if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
@@ -2197,7 +2239,7 @@
       return 'plains';
     }
 
-    function biomeAt(x, z, knownElevation) {
+    function biomeAt(x, z, knownElevation) {    function biomeAt(x, z, knownElevation) {
       const key = key2(x, z);
       if (biomeCache.has(key)) return biomeCache.get(key);
       return rememberTerrainValue(biomeCache, key, biomeAtUncached(x, z, knownElevation));
