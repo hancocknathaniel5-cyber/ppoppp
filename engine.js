@@ -1354,8 +1354,8 @@
     const activeModRecords = Array.from(registeredMods.values()).filter(mod => activeModIds.has(mod.id));
     const activeModEntities = activeModRecords.flatMap(mod => mod.entities || []);
     const activeModStructures = activeModRecords.flatMap(mod => mod.structures || []);
-    const activeModBiomes = activeModRecords.flatMap(mod => mod.biomes || []);
-    const activeModTerrainModifiers = activeModRecords.flatMap(mod => mod.terrainModifiers || []);
+    const activeModBiomes = activeModRecords.flatMap(mod => mod.biomes || []).slice(0,32);
+    const activeModTerrainModifiers = activeModRecords.flatMap(mod => mod.terrainModifiers || []).slice(0,32);
     const MOD_EVENT_NAMES = Object.freeze(['world.ready', 'block.changed', 'block.placed', 'block.broken', 'entity.spawned', 'entity.damaged', 'entity.despawned']);
     const modEventListeners = new Map();
     function emitModEvent(name, detail = {}) {
@@ -2190,7 +2190,7 @@
       const waterCandidates = proposals.filter(proposal => {
         if (height >= proposal.waterLevel - 1) return false;
         if (proposal.participant === 'ocean') {
-          return distanceFromSpawn > 42 && oceanSupportAt(x, z);
+          return distanceFromSpawn > 42 && oceanBlend > 0.22 && oceanPotentialAt(x, z);
         }
         if (proposal.participant === 'river') {
           return riverStrength > 0.38 && distanceFromSpawn > 35 &&
@@ -2683,7 +2683,7 @@
           // Rare exposed lava springs carve a small, mostly level basin into
           // dry terrain. The surrounding columns use the same world-grid seed.
           const surfaceLava = findNaturalPool(x, z, 64, 0x5b82, 0.035, 2.4, 3.8);
-          const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';
+          const volcanicSurfaceBiome = biome === 'volcanic' || biome === 'badlands' || biome === 'mountains' || biome === 'desert';
           if (surfaceLava && volcanicSurfaceBiome && top > 12 && !inWaterway &&
               !isWaterBiome(biome) && top >= surfaceLava.y && top - surfaceLava.y <= 3) {
             for (let clearY = surfaceLava.y; clearY <= top; clearY++) {
@@ -2708,7 +2708,7 @@
           if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' ||
               biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' ||
               (x*x+z*z < 11*11)) continue;
-          const treeChance = biome === 'redwood_forest' ? .90 : biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
+          const treeChance = biome === 'redwood_forest' ? .965 : biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
             biome === 'old_growth_taiga' ? .965 : biome === 'flower_forest' ? .974 :
             biome === 'grove' ? .984 : biome === 'cherry' ? .968 :
             biome === 'autumn' ? .972 : biome === 'forest' ? .978 :
@@ -2720,7 +2720,7 @@
           const conifer = biome === 'snowy' || biome === 'taiga' ||
             biome === 'old_growth_taiga' || biome === 'grove';
           const trunkId = biome === 'cherry' ? 127 : biome === 'birch' ? 65 : 4;
-          const leafId = biome === 'savanna' ? 150 : biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
+          const leafId = biome === 'redwood_forest' ? 33 : biome === 'savanna' ? 150 : biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
             conifer ? 33 : biome === 'birch' ? 66 : 5;
           const h = hash2(x,z,seed ^ 0x23a1);
           const trunkHeight = biome === 'redwood_forest' ? 12+Math.floor(h*7) : biome === 'jungle' ? 8+Math.floor(h*4) :
