@@ -1982,7 +1982,7 @@
     }
 
     function oceanPotentialAt(x, z) {
-      if (Math.hypot(x, z) <= 42) return false;
+      // Radial fade is supplied by the coordinator, not a binary spawn-radius cut.
       return oceanFieldAt(x, z) < 0.41 && islandStrengthAt(x, z) < 0.95;
     }
 
@@ -2185,26 +2185,10 @@
         ? Math.floor(landSurface + (negotiatedTarget - landSurface) * agreedInfluence)
         : Math.max(14, landSurface);
 
-      // Water must agree with the resulting elevation and local conditions.
-      const finalTemperature = temperatureAt(x, z, height);
-      const waterCandidates = proposals.filter(proposal => {
-        if (height >= proposal.waterLevel - 1) return false;
-        if (proposal.participant === 'ocean') {
-          return distanceFromSpawn > 42 && oceanBlend > 0.22 && oceanPotentialAt(x, z);
-        }
-        if (proposal.participant === 'river') {
-          return riverStrength > 0.38 && distanceFromSpawn > 35 &&
-            finalTemperature < 0.78 && moisture > 0.18;
-        }
-        if (proposal.participant === 'lake') {
-          return lakeStrength > 0.55 && distanceFromSpawn > 32 &&
-            finalTemperature < 0.80 && moisture > 0.22;
-        }
-        if (proposal.participant === 'mangrove_swamp') {
-          return finalTemperature > 0.68 && moisture > 0.78;
-        }
-        return false;
-      });
+      // Water exists only where a terrain participant won a real lowland
+      // proposal. Distance and climate were already blended smoothly into each
+      // proposal, so no second binary gate can draw a circular rim on the map.
+      const waterCandidates = proposals.filter(proposal => height < proposal.waterLevel - 1);
       waterCandidates.sort((a, b) => b.influence - a.influence || b.priority - a.priority);
       const waterAgreement = waterCandidates[0] || null;
       const plan = {
