@@ -273,10 +273,10 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.requestAnimationFrame(frame)", body)
 
     def test_water_biome_height_limits_match_their_water_surfaces(self):
-        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 10, mangrove_swamp: 10 });", ENGINE)
+        self.assertIn("waterLevel: waterAgreement ? waterAgreement.waterLevel : null", ENGINE)
+        self.assertIn("height < proposal.waterLevel - 1", ENGINE)
+        self.assertIn("waterY < waterSurfaceY", ENGINE)
 
     def test_water_frontier_prioritises_nearby_cells_and_rescans_loaded_chunks(self):
         self.assertIn("function queueWaterCell(", ENGINE)
@@ -311,7 +311,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.21.0-rust-entity-worldgen-preview.zip", workflow)
+        self.assertIn("BoxCraft-5.0.0-world-reforged.zip", workflow)
         for required_file in ["index.html", "app.js", "engine.js", "mod-runtime.js", "mod-worker.js", "qa-bot.js", "mods", "docs/modding-roadmap.md"]:
             self.assertIn(required_file, workflow)
 
@@ -332,8 +332,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("lightSourcesByChunk.delete(key)", ENGINE)
         self.assertIn("localLights,", ENGINE)
 
-    def test_webgpu_renderer_uses_eight_real_point_lights_without_shadow_maps(self):
-        self.assertIn("const MAX_LOCAL_LIGHTS = 8;", RENDERER)
+    def test_webgpu_renderer_uses_ten_real_point_lights_without_shadow_maps(self):
+        self.assertIn("const MAX_LOCAL_LIGHTS = 10;", RENDERER)
         self.assertIn("new THREE.PointLight(0xffb45c, 0, 12, 2)", RENDERER)
         self.assertIn("light.castShadow = false;", RENDERER)
         self.assertIn("const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];", RENDERER)
@@ -490,7 +490,7 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_kelp_and_seagrass_use_dedicated_aquatic_models(self):
         self.assertIn("if (id === 94)", ENGINE)
         self.assertIn("if (id === 95)", ENGINE)
-        self.assertIn("const waterDepth = waterLevel - top;", ENGINE)
+        self.assertIn("const waterDepth = waterSurfaceY - top - 1;", ENGINE)
         self.assertIn("const kelpHeight = Math.min(", ENGINE)
         self.assertIn("Math.max(1, waterDepth - 1)", ENGINE)
         self.assertIn("if (isWaterBlock(chunk.blocks[kelpIndex]))", ENGINE)
@@ -583,11 +583,13 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("x * 0.0058", ENGINE)
         self.assertIn("x * 0.012", ENGINE)
         self.assertIn("islandField - 0.57", ENGINE)
-        self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(", ENGINE)
+        self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 10, -18 - Math.floor(", ENGINE)
         self.assertIn("function oceanShelfBlendAt(", ENGINE)
         self.assertIn("const islandShoreFade = 1 - smooth(", ENGINE)
         self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7))", ENGINE)
-        self.assertIn("oceanSupportAt(x, z)", ENGINE)
+        self.assertIn("oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade", ENGINE)
+        self.assertIn("function oceanPotentialAt(x, z)", ENGINE)
+        self.assertNotIn("Math.hypot(x, z) <= 42", ENGINE)
 
     def test_mega_caves_use_two_fields_for_large_connected_chambers(self):
         start = ENGINE.index("function isCaveVoxel(")
@@ -598,13 +600,14 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("megaField > 0.53 && tunnelField > 0.72", body)
 
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
-        self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
-        self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
+        self.assertIn("const width = 0.062 + widthNoise * 0.032;", ENGINE)
+        self.assertIn("const riverBed = 6 + Math.floor(", ENGINE)
         self.assertIn("const riverStrength = riverStrengthAt(x, z);", ENGINE)
-        self.assertIn("(riverStrength - 0.16) / 0.68", ENGINE)
+        self.assertIn("(riverStrength - 0.10) / 0.78", ENGINE)
         self.assertIn("const riverDistanceFade = smooth(", ENGINE)
         self.assertIn("const riverClimateFade =", ENGINE)
-        self.assertNotIn("distanceFromSpawn > 35 && riverStrength", ENGINE)
+        self.assertNotIn("distanceFromSpawn > 35", ENGINE)
+        self.assertNotIn("distanceFromSpawn > 32", ENGINE)
 
     def test_lake_and_mangrove_edges_use_gradual_banks(self):
         self.assertIn("(lakeStrength - 0.12) / 0.78", ENGINE)
@@ -614,7 +617,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("temperature > 0.68 && moisture > 0.52 && landSurface < 24", ENGINE)
 
     def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
-        self.assertIn("return Math.max(14, landSurface);", ENGINE)
+        self.assertIn(": Math.max(14, landSurface);", ENGINE)
         self.assertIn("for (let dz = -2; dz <= 2; dz++)", ENGINE)
         self.assertIn("if (distanceSquared > 5) continue;", ENGINE)
         self.assertIn("elevation > shorelineLevel + 5", ENGINE)
@@ -657,7 +660,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("y >= top - 16 && isCaveEntrance(x, y, z, top)", ENGINE)
 
     def test_surface_lava_springs_are_limited_to_rocky_biomes(self):
-        self.assertIn("const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';", ENGINE)
+        self.assertIn("const volcanicSurfaceBiome = biome === 'volcanic' || biome === 'badlands' || biome === 'mountains' || biome === 'desert';", ENGINE)
         self.assertIn("surfaceLava && volcanicSurfaceBiome", ENGINE)
 
     def test_sprint_can_be_toggled_or_held_and_persists_as_a_setting(self):
@@ -720,17 +723,18 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("Math.abs(dx) === 2 || Math.abs(dz) === 2", ENGINE)
 
     def test_water_terrain_has_no_hard_spawn_or_climate_height_rims(self):
-        start = ENGINE.index("function rawHeightAtUncached(")
-        end = ENGINE.index("// Temperature is a world climate field", start)
+        start = ENGINE.index("function terrainPlanAt(")
+        end = ENGINE.index("function rawHeightAtUncached", start)
         terrain = ENGINE[start:end]
         for gate in ["distanceFromSpawn > 42", "distanceFromSpawn > 35", "distanceFromSpawn > 32",
                      "temperature < 0.42 && moisture > 0.48",
                      "temperature < 0.78 && moisture > 0.18",
                      "temperature < 0.80 && moisture > 0.22"]:
             self.assertNotIn(gate, terrain)
-        for fade in ["offshoreFade", "coldTaigaFade", "riverDistanceFade", "riverClimateFade",
+        for fade in ["offshoreFade", "riverDistanceFade", "riverClimateFade",
                      "lakeDistanceFade", "lakeClimateFade", "mangroveBlend"]:
             self.assertIn(fade, terrain)
+        self.assertIn("waterCandidates = proposals.filter(proposal => height < proposal.waterLevel - 1)", terrain)
         # Keep generation scheduling untouched: all changes above are in height sampling.
         self.assertIn("function* generateChunkContent(chunk)", ENGINE)
 
