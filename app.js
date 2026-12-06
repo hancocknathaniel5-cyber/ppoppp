@@ -361,7 +361,7 @@ function startGame(gameOptions = null) {
   $("gameModeName").textContent = gameOptions
     ? "MINIGAME"
     : engineMode.toUpperCase();
-  $("gameWorldSeed").textContent = "SEED " + String(seed);
+  $("gameWorldSeed").textContent = "#" + String(seed);
   $("bedwarsShopButton").hidden = !(gameOptions && gameOptions.type === "bedwars");
   $("bedwarsShopModal").hidden = true;
 
