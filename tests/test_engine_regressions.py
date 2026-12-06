@@ -301,7 +301,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('$("debugButton").addEventListener("click"', APP)
 
     def test_host_uses_local_http_origin_behind_cloudflare_tunnel(self):
-        self.assertIn("PicoCraft HTTP Origin v4.7.2", HOST)
+        self.assertIn("BoxCraft HTTP Origin v5.0.0", HOST)
+        self.assertIn('"game": "BoxCraft", "version": "5.0.0-world-reforged"', HOST)
         self.assertIn('PICOCRAFT_HOST', HOST)
         self.assertIn('PORT', HOST)
         self.assertIn('Cache-Control', HOST)
