@@ -2140,22 +2140,32 @@
       const riverClimateFade =
         (1 - smooth(clamp((temperature - 0.72) / 0.12, 0, 1))) *
         smooth(clamp((moisture - 0.12) / 0.12, 0, 1));
+      // WATER-BODY OWNERSHIP: ocean is the terminal water body. Rivers may
+      // approach and join its shoreline, but their channel proposal fades out
+      // inside the ocean basin. At the mouth, the river adopts sea level so the
+      // join never creates a second, lower water surface.
+      const oceanExclusion = 1 - smooth(clamp((oceanBlend - 0.08) / 0.32, 0, 1));
       const riverBlend = smooth(clamp((riverStrength - 0.10) / 0.78, 0, 1)) *
-        riverDistanceFade * riverClimateFade;
+        riverDistanceFade * riverClimateFade * oceanExclusion;
       if (riverBlend > 0.005) {
         const riverBed = 6 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
-        propose('river', 'river', riverBed, riverBlend, WATER_BIOME_LEVELS.river, 3);
+        const riverWaterLevel = oceanBlend > 0.08
+          ? WATER_BIOME_LEVELS.ocean
+          : WATER_BIOME_LEVELS.river;
+        propose('river', 'river', riverBed, riverBlend, riverWaterLevel, 3);
       }
 
-      // LAKE: negotiates a basin with a soft edge instead of cutting a hard rim.
+      // LAKES are independent inland basins, never overlays on an ocean or
+      // river channel. Soft exclusion bands avoid hard circular cut-offs.
       const lakeStrength = lakeStrengthAt(x, z);
       const lakeDistanceFade = smooth(clamp((distanceFromSpawn - 27) / 18, 0, 1));
       const lakeClimateFade =
         (1 - smooth(clamp((temperature - 0.74) / 0.12, 0, 1))) *
         smooth(clamp((moisture - 0.16) / 0.14, 0, 1)) *
         (1 - smooth(clamp((landSurface - 24) / 8, 0, 1)));
+      const riverExclusion = 1 - smooth(clamp((riverStrength - 0.06) / 0.28, 0, 1));
       const lakeBlend = smooth(clamp((lakeStrength - 0.12) / 0.78, 0, 1)) *
-        lakeDistanceFade * lakeClimateFade;
+        lakeDistanceFade * lakeClimateFade * oceanExclusion * riverExclusion;
       if (lakeBlend > 0.005) {
         const lakeBed = 6 + Math.floor(valueNoise(x * 0.026, z * 0.026, seed ^ 0x6a98) * 3);
         propose('lake', 'lake', lakeBed, lakeBlend, WATER_BIOME_LEVELS.lake, 2);
@@ -3529,30 +3539,12 @@
       if (!chunk || !chunk.threeSynced || chunk.waterSimulationSeeded || voidWorld) return;
       const baseX = chunk.cx * CHUNK_SIZE;
       const baseZ = chunk.cz * CHUNK_SIZE;
-      // Wait until the whole chunk is inside the simulation radius. Otherwise
-      // cells rejected here could be forgotten before the player reaches them.
+      // Generated oceans, rivers and lakes are static terrain, not simulation
+      // sources. Scanning every natural-water column and queuing it caused
+      // thousands of redundant checks and repeated mesh updates around shores.
+      // Only player-placed water in edits is seeded by updateNearbyWaterSeedScan.
       if (Math.max(Math.abs(baseX - player.x), Math.abs(baseX + CHUNK_SIZE - 1 - player.x)) > WATER_ACTIVE_DISTANCE ||
           Math.max(Math.abs(baseZ - player.z), Math.abs(baseZ + CHUNK_SIZE - 1 - player.z)) > WATER_ACTIVE_DISTANCE) return;
-
-      for (let z = 0; z < CHUNK_SIZE; z++) {
-        for (let x = 0; x < CHUNK_SIZE; x++) {
-          const wx = baseX + x, wz = baseZ + z;
-          const top = heightAt(wx, wz);
-          const biome = biomeAt(wx, wz, top);
-          if (!isWaterBiome(biome)) continue;
-          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
-          for (let y = waterLevel; y > top; y--) {
-            const id = chunk.blocks[chunkIndex(x, y, z)];
-            const above = y >= WORLD_MAX_Y ? 0 : chunk.blocks[chunkIndex(x, y + 1, z)];
-            if (isWaterBlock(id) && !isWaterBlock(above)) {
-              // Seed only each column's top water cell. Lower water remains
-              // stable until a surface flow actually reaches it.
-              queueWaterCell(wx, y, wz);
-              break;
-            }
-          }
-        }
-      }
       chunk.waterSimulationSeeded = true;
     }
 
