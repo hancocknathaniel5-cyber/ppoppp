@@ -1,7 +1,7 @@
 'use strict';
 
-const MAX_ABI_VERSION = 2;
-const SUPPORTED_ABI_VERSIONS = new Set([1, 2]);
+const MAX_ABI_VERSION = 3;
+const SUPPORTED_ABI_VERSIONS = new Set([1, 2, 3]);
 const MAX_MEMORY_BYTES = 16 * 1024 * 1024;
 const MAX_TEXT_BYTES = 4096;
 const MAX_BLOCKS = 56;
@@ -9,6 +9,8 @@ const MAX_RECIPES = 64;
 const MAX_WORLD_FEATURES = 128;
 const MAX_ENTITIES = 12;
 const MAX_STRUCTURES = 12;
+const MAX_BIOMES = 8;
+const MAX_TERRAIN_MODIFIERS = 8;
 
 const ABI_V1_IMPORTS = new Set([
   'pico_api_version','pico_log','pico_register_block',
@@ -17,11 +19,17 @@ const ABI_V1_IMPORTS = new Set([
 const ABI_V2_IMPORTS = new Set([
   ...ABI_V1_IMPORTS,'pico_register_entity_json','pico_register_structure_json'
 ]);
+const ABI_V3_IMPORTS = new Set([
+  ...ABI_V2_IMPORTS,'pico_register_biome_json','pico_register_terrain_modifier_json'
+]);
 const ABI_V1_CAPABILITIES = new Set([
   'logging','content.blocks','content.recipes','worldgen.features'
 ]);
 const ABI_V2_CAPABILITIES = new Set([
   ...ABI_V1_CAPABILITIES,'entities.register','worldgen.structures'
+]);
+const ABI_V3_CAPABILITIES = new Set([
+  ...ABI_V2_CAPABILITIES,'biomes.register','worldgen.terrain_profiles'
 ]);
 
 function readU32(bytes, cursor) {
@@ -68,11 +76,11 @@ function validateManifest(manifest) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error('Manifest must be a JSON object.');
   if (manifest.format !== 'picocraft-wasm-mod') throw new Error('Unknown mod manifest format.');
   const abiVersion = Number(manifest.abiVersion);
-  if (!SUPPORTED_ABI_VERSIONS.has(abiVersion)) throw new Error('This mod requires an unsupported PicoCraft ABI version.');
+  if (!SUPPORTED_ABI_VERSIONS.has(abiVersion)) throw new Error('This mod requires an unsupported BoxCraft ABI version.');
   if (!/^[a-z0-9][a-z0-9._-]{1,47}$/.test(String(manifest.id || ''))) throw new Error('Invalid mod ID.');
   if (!String(manifest.name || '').trim() || !String(manifest.version || '').trim()) throw new Error('Manifest name and version are required.');
-  const allowedCapabilities = abiVersion === 1 ? ABI_V1_CAPABILITIES : ABI_V2_CAPABILITIES;
-  const defaultCapabilities = abiVersion === 1 ? Array.from(ABI_V1_CAPABILITIES) : Array.from(ABI_V2_CAPABILITIES);
+  const allowedCapabilities = abiVersion === 1 ? ABI_V1_CAPABILITIES : abiVersion === 2 ? ABI_V2_CAPABILITIES : ABI_V3_CAPABILITIES;
+  const defaultCapabilities = abiVersion === 1 ? Array.from(ABI_V1_CAPABILITIES) : abiVersion === 2 ? Array.from(ABI_V2_CAPABILITIES) : Array.from(ABI_V3_CAPABILITIES);
   const capabilities = Array.isArray(manifest.capabilities) ? manifest.capabilities.map(String) : defaultCapabilities;
   for (const capability of capabilities) {
     if (!allowedCapabilities.has(capability)) throw new Error('Unsupported ABI v' + abiVersion + ' capability: ' + capability);
@@ -109,7 +117,7 @@ async function loadMod(payload) {
   validateMemorySection(new Uint8Array(bytes));
 
   const module = await WebAssembly.compile(bytes);
-  const allowedImports = abiVersion === 1 ? ABI_V1_IMPORTS : ABI_V2_IMPORTS;
+  const allowedImports = abiVersion === 1 ? ABI_V1_IMPORTS : abiVersion === 2 ? ABI_V2_IMPORTS : ABI_V3_IMPORTS;
   const imports = WebAssembly.Module.imports(module);
   for (const item of imports) {
     if (item.module !== 'picocraft' || item.kind !== 'function' || !allowedImports.has(item.name)) {
@@ -123,6 +131,8 @@ async function loadMod(payload) {
   const worldFeatures = [];
   const entities = [];
   const structures = [];
+  const biomes = [];
+  const terrainModifiers = [];
   const logs = [];
   const clamp = (value, min, max) => {
     const number = Number(value);
@@ -191,6 +201,36 @@ async function loadMod(payload) {
         structures.push(value);
         return structures.length;
       } catch (_) { return -1; }
+    },
+    pico_register_biome_json: (pointer, length) => {
+      if (abiVersion < 3 || !capabilities.has('biomes.register') || biomes.length >= MAX_BIOMES) return -1;
+      try {
+        const value=parseJson(memory,pointer,length);
+        if(!value||typeof value!=='object'||Array.isArray(value)||!validId(value.id)) return -1;
+        if(!String(value.name||'').trim()||String(value.name).length>48||value.topBlock==null||value.fillerBlock==null) return -1;
+        const validRange=range=>Array.isArray(range)&&range.length===2&&range.every(v=>Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1)&&Number(range[0])<=Number(range[1]);
+        if(!validRange(value.temperature)||!validRange(value.moisture)) return -1;
+        if(!['rolling','dunes','ridges','mesa','flat'].includes(String(value.terrainProfile||'rolling'))) return -1;
+        biomes.push(value);
+        return biomes.length;
+      } catch (_) { return -1; }
+    },
+    pico_register_terrain_modifier_json: (pointer, length) => {
+      if (abiVersion < 3 || !capabilities.has('worldgen.terrain_profiles') || terrainModifiers.length >= MAX_TERRAIN_MODIFIERS) return -1;
+      try {
+        const value=parseJson(memory,pointer,length);
+        if(!value||typeof value!=='object'||Array.isArray(value)||!validId(value.id)) return -1;
+        if(!['rolling','dunes','ridges','mesa','flat'].includes(String(value.profile||''))) return -1;
+        for(const key of ['minTemperature','maxTemperature','minMoisture','maxMoisture']) {
+          if(value[key]!=null&&(!Number.isFinite(Number(value[key]))||Number(value[key])<0||Number(value[key])>1)) return -1;
+        }
+        if(Number(value.minTemperature||0)>Number(value.maxTemperature??1)||
+           Number(value.minMoisture||0)>Number(value.maxMoisture??1)) return -1;
+        if(value.strength!=null&&(!Number.isFinite(Number(value.strength))||Number(value.strength)<0||Number(value.strength)>8)) return -1;
+        if(value.scale!=null&&(!Number.isFinite(Number(value.scale))||Number(value.scale)<0.002||Number(value.scale)>0.05)) return -1;
+        terrainModifiers.push(value);
+        return terrainModifiers.length;
+      } catch (_) { return -1; }
     }
   };
 
@@ -204,7 +244,8 @@ async function loadMod(payload) {
   const status = Number(instance.exports.pc_mod_init(abiVersion));
   if (status !== 0) throw new Error('Rust mod initialization returned error code ' + status + '.');
   if (memory.buffer.byteLength > MAX_MEMORY_BYTES) throw new Error('Rust mod grew memory beyond the 16 MiB ABI v1 limit.');
-  if (!blocks.length && !recipes.length && !worldFeatures.length && !entities.length && !structures.length) {
+  if (!blocks.length && !recipes.length && !worldFeatures.length && !entities.length &&
+      !structures.length && !biomes.length && !terrainModifiers.length) {
     throw new Error('Rust mod registered no content for ABI v' + abiVersion + '.');
   }
 
@@ -215,12 +256,14 @@ async function loadMod(payload) {
       id: String(manifest.id),
       name: String(manifest.name).slice(0, 60),
       version: String(manifest.version).slice(0, 24),
-      apiVersion: 2,
+      apiVersion: abiVersion,
       blocks,
       recipes,
       worldFeatures,
       entities,
-      structures
+      structures,
+      biomes,
+      terrainModifiers
     }
   };
 }
