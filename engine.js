@@ -2325,7 +2325,7 @@
       // The water biome follows the accepted terrain proposal, so a climate
       // biome cannot independently erase a river or lake channel.
       if (terrainPlan.waterBiome) return terrainPlan.waterBiome;
-      if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
+      if (temperatureBand !== 'cold' && shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
       if (terrainPlan.customBiome) return terrainPlan.customBiome;
 
       if (elevation >= 38) return 'mountains';
@@ -8599,8 +8599,8 @@
 
   global.PicoCraft = {
     version: VERSION,
-    modApiVersion: 2,
-    modAbiVersion: 2,
+    modApiVersion: 3,
+    modAbiVersion: 3,
     create,
     inspectGraphicsSupport,
     registerMod,
@@ -8610,7 +8610,8 @@
         id:mod.id,name:mod.name,version:mod.version,
         blocks:mod.blocks.map(block=>({...block})),
         recipes:mod.recipes.length,worldFeatures:mod.worldFeatures.length,
-        entities:(mod.entities||[]).length,structures:(mod.structures||[]).length
+        entities:(mod.entities||[]).length,structures:(mod.structures||[]).length,
+        biomes:(mod.biomes||[]).length,terrainModifiers:(mod.terrainModifiers||[]).length
       }));
     }
   };
