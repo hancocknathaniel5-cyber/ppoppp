@@ -93,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.25.3-terrain-actors-hitboxes", ENGINE)
+        self.assertIn("5.0.0-boxcraft-world-reforged", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.3-terrain-actors-hitboxes', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=5.0.0-boxcraft-world-reforged', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -157,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.25.3-terrain-actors-hitboxes-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=5.0.0-boxcraft-world-reforged"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -753,6 +753,25 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("object.receiveShadow = true;", RENDERER)
         self.assertIn("emissive:0x000000,emissiveIntensity:0", RENDERER)
         self.assertIn("(1 - daylightFactor) * 0.085 * brightnessScale", RENDERER)
+
+    def test_water_uses_one_coordinator_surface_plane_without_overfill(self):
+        self.assertIn("waterSurfaceY = Number.isFinite(terrainPlan.waterLevel)", ENGINE)
+        self.assertIn("waterY < waterSurfaceY", ENGINE)
+        self.assertIn("height >= proposal.waterLevel - 1", ENGINE)
+        self.assertIn("ocean: 13, river: 10, lake: 10, mangrove_swamp: 10", ENGINE)
+
+    def test_biome_generation_shapes_terrain_and_adds_distinct_features(self):
+        for marker in ["dunes", "mesas", "alpineRelief", "tropicalHills", "wetlandRelief",
+                       "redwood_forest", "volcanic", "spireHeight"]:
+            self.assertIn(marker, ENGINE)
+
+    def test_mobile_seed_controls_are_present(self):
+        for marker in ['id="worldSeedRandom"', 'id="worldSeedCopy"',
+                       'id="worldRoomSeedRandom"', 'id="worldRoomSeedCopy"']:
+            self.assertIn(marker, PAGE)
+        self.assertIn("makeRandomWorldSeed()", APP)
+        self.assertIn("5.0.0-boxcraft-world-reforged", PAGE)
+
 
 if __name__ == "__main__":
     unittest.main()
