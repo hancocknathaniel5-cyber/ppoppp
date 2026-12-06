@@ -498,14 +498,15 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("const ribbonA = [", ENGINE)
         self.assertIn("const fronds = [", ENGINE)
 
-    def test_rendered_chunks_seed_surface_water_into_the_nearby_simulation(self):
+    def test_rendered_chunks_do_not_seed_natural_surface_water_into_simulation(self):
         self.assertIn("waterSimulationSeeded: false", ENGINE)
         self.assertIn("function seedRenderedChunkWater(", ENGINE)
         self.assertIn("function seedNearbyRenderedChunkWater(", ENGINE)
         self.assertIn("seedRenderedChunkWater(chunk);", ENGINE)
         self.assertIn("seedNearbyRenderedChunkWater();", ENGINE)
         self.assertIn("chunk.threeSynced && !chunk.waterSimulationSeeded", ENGINE)
-        self.assertIn("queueWaterCell(wx, y, wz);", ENGINE)
+        self.assertIn("Generated oceans, rivers and lakes are static terrain", ENGINE)
+        self.assertNotIn("queueWaterCell(wx, y, wz);", ENGINE)
 
     def test_grass_top_uses_a_smooth_local_climate_gradient(self):
         start = ENGINE.index("function faceColor(")
@@ -617,7 +618,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("const oceanExclusion = 1 - smooth(", ENGINE)
         self.assertIn("const riverExclusion = 1 - smooth(", ENGINE)
         self.assertIn("riverWaterLevel = oceanBlend > 0.08", ENGINE)
-        self.assertIn("Lakes are independent inland basins", ENGINE)
+        self.assertIn("// LAKES are independent inland basins", ENGINE)
 
     def test_natural_water_does_not_enter_dynamic_water_simulation(self):
         start = ENGINE.index("function seedRenderedChunkWater(")
