@@ -2120,7 +2120,7 @@
       return terrainPlanAt(x, z).height;
     }
 
-    // Temperature is a world climate field    // Temperature is a world climate field, cooled by elevation. These three
+    // Temperature is a world climate field, cooled by elevation. These three
     // bands are shared by biome selection and shoreline rules.
     function temperatureAt(x, z, knownElevation) {
       const elevation = Number.isFinite(knownElevation) ? knownElevation : heightAt(x, z);
@@ -2147,7 +2147,7 @@
       return terrainPlanAt(x, z).waterLevel;
     }
 
-    // Beaches only exist beside generated water.    // Beaches only exist beside generated water. The shoreline is flattened to
+    // Beaches only exist beside generated water. The shoreline is flattened to
     // that water's surface level, rather than appearing as a sunken sand strip.
     function naturalWaterLevelAt(x, z) {
       const key = key2(x, z);
@@ -2239,7 +2239,7 @@
       return 'plains';
     }
 
-    function biomeAt(x, z, knownElevation) {    function biomeAt(x, z, knownElevation) {
+    function biomeAt(x, z, knownElevation) {
       const key = key2(x, z);
       if (biomeCache.has(key)) return biomeCache.get(key);
       return rememberTerrainValue(biomeCache, key, biomeAtUncached(x, z, knownElevation));
