@@ -6,16 +6,16 @@
 (function (global) {
   'use strict';
 
-  // UPDATE ID: 4.27.0-terrain-ecosystem-coordination.
+  // UPDATE ID: 5.0.0-boxcraft-world-reforged.
 
   // Resolve sibling modules against this script's real URL. Dynamic import() in a
   // classic script loaded cross-origin can otherwise inherit an about:blank base.
   const ENGINE_SCRIPT_URL = (global.document && global.document.currentScript && global.document.currentScript.src)
     ? global.document.currentScript.src
     : (global.document ? global.document.baseURI : global.location.href);
-  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=4.27.0-terrain-ecosystem-coordination', ENGINE_SCRIPT_URL).href;
+  const WEBGPU_RENDERER_URL = new URL('./renderer-webgpu.js?v=5.0.0-boxcraft-world-reforged', ENGINE_SCRIPT_URL).href;
 
-  const VERSION = '4.27.0-terrain-ecosystem-coordination';
+  const VERSION = '5.0.0-boxcraft-world-reforged';
   const CHUNK_SIZE = 16;
   const WORLD_MIN_Y = -100;
   const WORLD_MAX_Y = 60;
@@ -1521,7 +1521,7 @@
     const MAX_WATER_CHECKS_PER_TICK = 64;
     const MAX_WATER_CHANGES_PER_TICK = 8;
     const WATER_ACTIVE_DISTANCE = 36;
-    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });
+    const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 10, mangrove_swamp: 10 });
     const WATER_SEED_COLUMNS_PER_TICK = 32;
     let waterSeedChunks = [];
     let waterSeedChunkIndex = 0;
@@ -1962,7 +1962,7 @@
       // changes the banks gradually instead of making narrow vertical cuts.
       const riverField = valueNoise(x * 0.0082, z * 0.0082, seed ^ 0x4ab1);
       const widthNoise = valueNoise(x * 0.018, z * 0.018, seed ^ 0x4ab2);
-      const width = 0.048 + widthNoise * 0.027;
+      const width = 0.062 + widthNoise * 0.032;
       return clamp((width - Math.abs(riverField - 0.5)) / width, 0, 1);
     }
 
@@ -2003,10 +2003,33 @@
       const islandStrength = islandStrengthAt(x, z);
       const islandVariation = valueNoise(x * 0.016, z * 0.016, seed ^ 0x6a96);
       const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7));
-      const landSurface = baseSurface + islandLift;
+      const provisionalSurface = baseSurface + islandLift;
       const distanceFromSpawn = Math.hypot(x, z);
-      const temperature = temperatureAt(x, z, landSurface);
+      const temperature = temperatureAt(x, z, provisionalSurface);
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
+      const localClimate = valueNoise(x * 0.012, z * 0.012, seed ^ 0x79c4);
+
+      const hotDry = smooth(clamp((temperature - 0.58) / 0.20, 0, 1)) *
+        (1 - smooth(clamp((moisture - 0.34) / 0.24, 0, 1)));
+      const duneField = valueNoise(x * 0.009, z * 0.009, seed ^ 0x71d2);
+      const duneRidge = 1 - Math.abs(duneField * 2 - 1);
+      const dunes = hotDry * (duneRidge - 0.34) * 7.5;
+      const mesaField = valueNoise(x * 0.0055, z * 0.0055, seed ^ 0x71d3);
+      const mesas = hotDry * smooth(clamp((temperature - 0.68) / 0.16, 0, 1)) *
+        Math.round((mesaField - 0.5) * 3) * 2;
+      const alpineMask = smooth(clamp((provisionalSurface - 22) / 13, 0, 1)) *
+        (1 - smooth(clamp((temperature - 0.48) / 0.20, 0, 1)));
+      const alpineField = valueNoise(x * 0.021, z * 0.021, seed ^ 0x71d4);
+      const alpineRidge = 1 - Math.abs(alpineField * 2 - 1);
+      const alpineRelief = alpineMask * Math.max(0, alpineRidge - 0.30) * 8;
+      const tropicalMask = smooth(clamp((temperature - 0.58) / 0.18, 0, 1)) *
+        smooth(clamp((moisture - 0.62) / 0.20, 0, 1));
+      const tropicalHills = tropicalMask *
+        (valueNoise(x * 0.012, z * 0.012, seed ^ 0x71d5) - 0.5) * 7;
+      const wetlandMask = smooth(clamp((moisture - 0.74) / 0.18, 0, 1)) *
+        (1 - smooth(clamp((temperature - 0.74) / 0.16, 0, 1)));
+      const wetlandRelief = -wetlandMask * Math.max(0, provisionalSurface - 17) * 0.24;
+      const landSurface = provisionalSurface + Math.round(dunes + mesas + alpineRelief + tropicalHills + wetlandRelief);
       const proposals = [];
 
       function propose(participant, biome, targetHeight, influence, waterLevel, priority) {
@@ -2021,7 +2044,7 @@
       const oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade;
       if (oceanBlend > 0.005) {
         const depthNoise = valueNoise(x * 0.012, z * 0.012, seed ^ 0x6a97);
-        const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(depthNoise * 24));
+        const oceanBed = Math.max(WORLD_MIN_Y + 10, -18 - Math.floor(depthNoise * 18));
         propose('ocean', 'ocean', oceanBed, oceanBlend, WATER_BIOME_LEVELS.ocean, 4);
       }
 
@@ -2031,10 +2054,10 @@
       const riverClimateFade =
         (1 - smooth(clamp((temperature - 0.72) / 0.12, 0, 1))) *
         smooth(clamp((moisture - 0.12) / 0.12, 0, 1));
-      const riverBlend = smooth(clamp((riverStrength - 0.16) / 0.68, 0, 1)) *
+      const riverBlend = smooth(clamp((riverStrength - 0.10) / 0.78, 0, 1)) *
         riverDistanceFade * riverClimateFade;
       if (riverBlend > 0.005) {
-        const riverBed = 4 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
+        const riverBed = 6 + Math.floor(valueNoise(x * 0.031, z * 0.031, seed ^ 0x4ab3) * 3);
         propose('river', 'river', riverBed, riverBlend, WATER_BIOME_LEVELS.river, 3);
       }
 
@@ -2058,7 +2081,7 @@
         smooth(clamp((moisture - 0.46) / 0.12, 0, 1)) *
         (1 - smooth(clamp((landSurface - 20) / 8, 0, 1)));
       if (mangroveBlend > 0.005) {
-        const mangroveBed = 9 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 2);
+        const mangroveBed = 6 + Math.floor(valueNoise(x * 0.024, z * 0.024, seed ^ 0x6a99) * 3);
         propose('mangrove_swamp', 'mangrove_swamp', mangroveBed, mangroveBlend,
           WATER_BIOME_LEVELS.mangrove_swamp, 1);
       }
@@ -2080,12 +2103,12 @@
       // Water must agree with the resulting elevation and local conditions.
       const finalTemperature = temperatureAt(x, z, height);
       const waterCandidates = proposals.filter(proposal => {
-        if (height >= proposal.waterLevel) return false;
+        if (height >= proposal.waterLevel - 1) return false;
         if (proposal.participant === 'ocean') {
           return distanceFromSpawn > 42 && oceanSupportAt(x, z);
         }
         if (proposal.participant === 'river') {
-          return riverStrength > 0.55 && distanceFromSpawn > 35 &&
+          return riverStrength > 0.38 && distanceFromSpawn > 35 &&
             finalTemperature < 0.78 && moisture > 0.18;
         }
         if (proposal.participant === 'lake') {
@@ -2219,6 +2242,9 @@
       if (shorelineWaterLevelAt(x, z, elevation) !== null) return 'beach';
 
       if (elevation >= 38) return 'mountains';
+      if (temperature > 0.70 && moisture < 0.24 && elevation >= 24 && elevation < 38 && climateDetail > 0.54) return 'volcanic';
+      if (elevation > 18 && elevation < 36 && temperature > 0.34 && temperature < 0.66 &&
+          localMoisture > 0.76 && climateDetail > 0.58) return 'redwood_forest';
       if (elevation > 31 && temperatureBand === 'cold' && localMoisture > 0.40) return 'grove';
       if (temperature < 0.25) return 'snowy';
       if (temperatureBand === 'cold' && localMoisture > 0.48 && climateDetail > 0.67) return 'old_growth_taiga';
@@ -2276,6 +2302,7 @@
         lake: 'Lake', beach: 'Beach', cherry: 'Cherry Grove', autumn: 'Autumn Forest',
         meadow: 'Meadow', flower_forest: 'Flower Forest', dark_forest: 'Dark Forest',
         old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp',
+        redwood_forest: 'Redwood Forest', volcanic: 'Volcanic Highlands',
         lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves'
       })[biome] || (voidWorld ? 'Void Arena' : 'Plains');
     }
@@ -2394,12 +2421,13 @@
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const x = baseX + lx;
           const z = baseZ + lz;
-          const naturalTop = heightAt(x, z);
+          const terrainPlan = terrainPlanAt(x, z);
+          const naturalTop = terrainPlan.height;
           const biome = biomeAt(x, z, naturalTop);
           const top = naturalTop;
           const riverStrength = riverStrengthAt(x, z);
           const beach = biome === 'beach';
-          const waterLevel = WATER_BIOME_LEVELS[biome] || WATER_BIOME_LEVELS.ocean;
+          const waterSurfaceY = Number.isFinite(terrainPlan.waterLevel) ? terrainPlan.waterLevel : null;
           const isShore = biome === 'beach';
           for (let y = WORLD_MIN_Y; y <= top; y++) {
             let id;
@@ -2529,10 +2557,10 @@
 
           // Large water sub-biomes have their own water levels and consistently
           // cover connected columns; beaches remain a dry transition zone.
-          const inWaterway = isWaterBiome(biome) && biome !== 'taiga' &&
-            (biome !== 'ocean' || x * x + z * z > 28 * 28);
-          if (inWaterway && top < waterLevel) {
-            for (let waterY = top + 1; waterY <= waterLevel; waterY++) {
+          const inWaterway = isWaterBiome(biome) && terrainPlan.waterBiome === biome &&
+            waterSurfaceY !== null && (biome !== 'ocean' || x * x + z * z > 28 * 28);
+          if (inWaterway && top < waterSurfaceY - 1) {
+            for (let waterY = top + 1; waterY < waterSurfaceY; waterY++) {
               chunk.blocks[chunkIndex(lx, waterY, lz)] = 64;
             }
             const inOcean = biome === 'ocean';
@@ -2541,7 +2569,7 @@
               if (reef > 0.91) {
                 chunk.blocks[chunkIndex(lx, top + 1, lz)] = 88 + Math.floor(hash2(x, z, seed ^ 0x0ceb) * 4);
               } else if (reef > 0.77) {
-                const waterDepth = waterLevel - top;
+                const waterDepth = waterSurfaceY - top - 1;
                 if (reef > 0.85 && waterDepth >= 3) {
                   // Kelp grows upward from the seabed as connected underwater segments.
                   const kelpHeight = Math.min(2 + Math.floor(hash2(x, z, seed ^ 0x0cec) * 4), Math.max(1, waterDepth - 1));
@@ -2586,7 +2614,7 @@
           if (biome === 'desert' || biome === 'badlands' || biome === 'mountains' ||
               biome === 'meadow' || isWaterBiome(biome) || biome === 'beach' ||
               (x*x+z*z < 11*11)) continue;
-          const treeChance = biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
+          const treeChance = biome === 'redwood_forest' ? .90 : biome === 'jungle' ? .958 : biome === 'dark_forest' ? .945 :
             biome === 'old_growth_taiga' ? .965 : biome === 'flower_forest' ? .974 :
             biome === 'grove' ? .984 : biome === 'cherry' ? .968 :
             biome === 'autumn' ? .972 : biome === 'forest' ? .978 :
@@ -2601,11 +2629,17 @@
           const leafId = biome === 'savanna' ? 150 : biome === 'cherry' ? 128 : biome === 'autumn' ? 130 :
             conifer ? 33 : biome === 'birch' ? 66 : 5;
           const h = hash2(x,z,seed ^ 0x23a1);
-          const trunkHeight = biome === 'jungle' ? 8+Math.floor(h*4) :
+          const trunkHeight = biome === 'redwood_forest' ? 12+Math.floor(h*7) : biome === 'jungle' ? 8+Math.floor(h*4) :
             conifer ? 7+Math.floor(h*4) : biome === 'cherry' ? 5+Math.floor(h*3) :
             biome === 'birch' ? 6+Math.floor(h*3) : biome === 'savanna' ? 4+Math.floor(h*3) :
             4+Math.floor(h*3);
           for (let y=top+1;y<=top+trunkHeight;y++) putLocalGenerated(chunk,x,y,z,trunkId);
+          if(biome==='redwood_forest') {
+            for(const [rx,rz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+              putLocalGenerated(chunk,x+rx,top+1,z+rz,trunkId);
+              putLocalGenerated(chunk,x+rx*2,top+1,z+rz*2,trunkId);
+            }
+          }
           const crownY=top+trunkHeight;
           const leafLayer=(cx,cy,cz,rx,rz,sparse=.16)=>{
             for(let dz=-rz;dz<=rz;dz++) for(let dx=-rx;dx<=rx;dx++){
@@ -2620,7 +2654,13 @@
             }
           };
 
-          if(conifer){
+          if(biome==='redwood_forest'){
+            leafLayer(x,crownY+2,z,2,2,.07);
+            leafLayer(x,crownY+1,z,3,3,.08);
+            leafLayer(x,crownY,z,4,4,.10);
+            leafLayer(x,crownY-1,z,4,4,.12);
+            leafLayer(x,crownY-2,z,3,3,.16);
+          }else if(conifer){
             const profile=variant===1
               ? [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,2],[-4,3],[-5,2],[-6,1]]
               : [[2,0],[1,1],[0,1],[-1,2],[-2,2],[-3,3],[-4,2],[-5,1]];
@@ -2685,10 +2725,16 @@
         for (let x = baseX - 2; x < baseX + CHUNK_SIZE + 2; x++) {
           const ground = heightAt(x, z);
           const rockBiome = biomeAt(x, z, ground);
-          if (rockBiome !== 'mountains' && rockBiome !== 'taiga') continue;
-          if (hash2(x, z, seed ^ 0x6d21) < 0.994) continue;
+          if (rockBiome !== 'mountains' && rockBiome !== 'taiga' && rockBiome !== 'volcanic') continue;
+          if (hash2(x, z, seed ^ 0x6d21) < (rockBiome === 'volcanic' ? 0.988 : 0.994)) continue;
           if (ground < 15 || ground >= 34) continue;
-          putLocalGenerated(chunk, x, ground + 1, z, 10);
+          const volcanic = rockBiome === 'volcanic';
+          putLocalGenerated(chunk, x, ground + 1, z, volcanic ? 74 : 10);
+          if (volcanic) {
+            const spireHeight = 2 + Math.floor(hash2(x,z,seed ^ 0x6d24) * 4);
+            for (let sy=2;sy<=spireHeight;sy++) putLocalGenerated(chunk,x,ground+sy,z,sy===spireHeight?10:74);
+            if (hash2(x,z,seed ^ 0x6d25) > 0.992) putLocalGenerated(chunk,x,ground+spireHeight+1,z,144);
+          }
           if (hash2(x, z, seed ^ 0x6d22) > 0.48) putLocalGenerated(chunk, x + 1, ground + 1, z, 3);
           if (hash2(x, z, seed ^ 0x6d23) > 0.65) putLocalGenerated(chunk, x, ground + 1, z + 1, 10);
         }
@@ -2825,11 +2871,12 @@
         for (let lx=0;lx<CHUNK_SIZE;lx++) {
           const wx=baseX+lx,wz=baseZ+lz,biome=biomeAt(wx,wz,heightAt(wx,wz));
           if(biome!=='mangrove_swamp')continue;
-          const waterY=WATER_BIOME_LEVELS.mangrove_swamp;
+          const surfaceY=WATER_BIOME_LEVELS.mangrove_swamp;
+          const waterY=surfaceY-1;
           const waterId=chunk.blocks[chunkIndex(lx,waterY,lz)];
-          const aboveId=chunk.blocks[chunkIndex(lx,waterY+1,lz)];
+          const aboveId=chunk.blocks[chunkIndex(lx,surfaceY,lz)];
           if(isWaterBlock(waterId) && aboveId===0 && hash2(wx,wz,seed^0x1420)>0.93) {
-            putLocalGenerated(chunk,wx,waterY+1,wz,142);
+            putLocalGenerated(chunk,wx,surfaceY,wz,142);
           }
         }
         yield;
@@ -2844,6 +2891,8 @@
         const roll=hash2(wx,wz,seed^0x44f10);
         let plant=0;
         if (biome==='desert' || biome==='badlands') { if (roll>0.992) plant=141; }
+        else if (biome==='redwood_forest') { if (roll>0.91) plant=137; }
+        else if (biome==='volcanic') { if (roll>0.995) plant=141; }
         else if (biome==='swamp' || biome==='mangrove_swamp') { if (roll>0.978) plant=140; }
         else if (biome==='flower_forest') { if (roll>0.84) plant=roll>0.94?139:roll>0.89?138:143; }
         else if (biome==='meadow') { if (roll>0.79) plant=roll>0.93?139:roll>0.87?138:143; }
@@ -8250,7 +8299,7 @@
       getState,
       getModContentSummary() {
         return {
-          abiVersion: 2,
+          abiVersion: 3,
           registeredEntityTypes: activeModEntities.length,
           registeredStructures: activeModStructures.length,
           spawnedModEntities: animals.reduce((count,animal)=>count+(animal.modEntity?1:0),0),
