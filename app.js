@@ -1,10 +1,10 @@
 "use strict";
 
-// UPDATE ID: 4.27.0-terrain-ecosystem-coordination. Keep aligned with index.html <title> and script cache keys.
+// UPDATE ID: 5.0.0-boxcraft-world-reforged. Keep aligned with index.html <title> and script cache keys.
 
 if (location.protocol !== "chrome-extension:" && location.protocol !== "https:") {
-  document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>PicoCraft requires a secure context</h1><p>Open the installed PicoCraft Companion extension or use trusted HTTPS.</p></main>';
-  throw new Error("PicoCraft requires a secure context.");
+  document.body.innerHTML = '<main style="max-width:620px;margin:12vh auto;padding:28px;font:16px system-ui;color:#eaf4ff;background:#101b2b;border-radius:18px"><h1>BoxCraft requires a secure context</h1><p>Open the installed BoxCraft extension or use trusted HTTPS.</p></main>';
+  throw new Error("BoxCraft requires a secure context.");
 }
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ let currentScreen = "homeScreen";
 let selectedMode = "creative";
 let picoGame = null;
 let worldEngineReady = false;
-let worldName = "My PicoCraft World";
+let worldName = "My BoxCraft World";
 let paused = false;
 let inGameSettingsReturn = false;
 let activeMinigame = null;
@@ -69,7 +69,7 @@ function findSavedWorld(seed) { return readSavedWorlds().find(w=>String(w.seed)=
 function applySavedWorldToSingleplayer(seed) {
   const w=findSavedWorld(seed);
   if (!w) { $("singleSaveHint").textContent="Create a new world, or refresh to find saved worlds on this device."; return; }
-  $("worldName").value=w.name || "My PicoCraft World";
+  $("worldName").value=w.name || "My BoxCraft World";
   $("worldSeed").value=String(w.seed);
   selectedMode=w.mode === "creative" ? "creative" : "survival";
   updateModeCards();
@@ -79,6 +79,48 @@ $("singleSavedWorld").addEventListener("change",()=>{ if ($("singleSavedWorld").
 $("refreshSingleSaves").addEventListener("click",refreshSavedWorldLists);
 $("refreshMultiSaves").addEventListener("click",refreshSavedWorldLists);
 refreshSavedWorldLists();
+
+// Stable, shareable numeric or text seeds. Existing saved-world seed values remain
+// unchanged; Random simply assigns a new seed before the next world is created.
+function makeRandomWorldSeed() {
+  const values = new Uint32Array(1);
+  if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+    window.crypto.getRandomValues(values);
+  } else {
+    values[0] = (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+  }
+  return String((values[0] % 2147483646) + 1);
+}
+async function copyWorldSeed(inputId) {
+  const input = $(inputId);
+  if (!input) return false;
+  const value = String(input.value || "").trim();
+  if (!value) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+    } else {
+      input.focus();
+      input.select();
+      if (!document.execCommand("copy")) throw new Error("Copy command rejected.");
+    }
+    showToast("World seed copied.");
+    return true;
+  } catch (_) {
+    input.focus();
+    input.select();
+    showToast("Select the seed and copy it manually.");
+    return false;
+  }
+}
+$("worldSeedRandom").addEventListener("click", () => {
+  $("worldSeed").value = makeRandomWorldSeed();
+});
+$("worldSeedCopy").addEventListener("click", () => copyWorldSeed("worldSeed"));
+$("worldRoomSeedRandom").addEventListener("click", () => {
+  if (!$("worldRoomSeed").disabled) $("worldRoomSeed").value = makeRandomWorldSeed();
+});
+$("worldRoomSeedCopy").addEventListener("click", () => copyWorldSeed("worldRoomSeed"));
 
 // =====================================================
 // SCREEN NAVIGATION
@@ -211,7 +253,7 @@ function refreshGraphicsInfo() {
   }
   if (!info.webgpu) {
     $("graphicsRendererLabel").textContent = "WebGPU unsupported";
-    status.textContent = info.message || "This browser or GPU does not expose WebGPU. PicoCraft has no WebGL fallback.";
+    status.textContent = info.message || "This browser or GPU does not expose WebGPU. BoxCraft has no WebGL fallback.";
     return;
   }
   $("graphicsRendererLabel").textContent = "WebGPU ready";
@@ -296,9 +338,9 @@ function startGame(gameOptions = null) {
   if (joiningOnlineWorld) {
     selectedMode = worldRoomMode;
     updateModeCards();
-    worldName = worldRoomName || "My PicoCraft World";
+    worldName = worldRoomName || "My BoxCraft World";
   } else {
-    worldName = $("worldName").value.trim() || "My PicoCraft World";
+    worldName = $("worldName").value.trim() || "My BoxCraft World";
   }
 
   // Every player in an online minigame receives the same seed from the room host.
@@ -1759,7 +1801,7 @@ let worldRoomReady = false;
 let worldRoomStarted = false;
 let worldRoomRole = "";
 let worldRoomMode = "survival";
-let worldRoomName = "My PicoCraft World";
+let worldRoomName = "My BoxCraft World";
 let worldRoomPlayers = [];
 let remoteWorldPlayers = [];
 let remoteWorldBlocks = [];
@@ -1867,6 +1909,7 @@ function renderWorldRoom(data) {
   $("worldRoomCode").disabled = joined;
   $("worldRoomName").disabled = joined;
   $("worldRoomSeed").disabled = joined;
+  $("worldRoomSeedRandom").disabled = joined;
   $("worldRoomMode").disabled = joined;
   $("readyWorldRoom").disabled = !joined || worldRoomStarted;
   $("readyWorldRoom").textContent = worldRoomReady ? "Cancel ready" : "Ready up";
@@ -1892,13 +1935,13 @@ function createWorldRoom() {
   const selectedSavedWorld = selectedSavedSeed ? findSavedWorld(selectedSavedSeed) : null;
   if (selectedSavedWorld) {
     worldRoomMode = selectedSavedWorld.mode === "creative" ? "creative" : "survival";
-    worldRoomName = String(selectedSavedWorld.name || "My PicoCraft World").slice(0,24);
+    worldRoomName = String(selectedSavedWorld.name || "My BoxCraft World").slice(0,24);
     $("worldRoomName").value = worldRoomName;
     $("worldRoomSeed").value = String(selectedSavedWorld.seed);
     $("worldRoomMode").value = worldRoomMode;
   } else {
     worldRoomMode = $("worldRoomMode").value === "creative" ? "creative" : "survival";
-    worldRoomName = $("worldRoomName").value.trim().slice(0,24) || "My PicoCraft World";
+    worldRoomName = $("worldRoomName").value.trim().slice(0,24) || "My BoxCraft World";
   }
   let savedBlocks = [];
   if (selectedSavedWorld) {
@@ -2071,7 +2114,7 @@ function handleRoomMessage(data) {
     worldRoomCode = data.code || worldRoomCode;
     worldRoomSeed = String(data.seed || worldRoomSeed || "12345");
     worldRoomMode = data.mode === "creative" ? "creative" : "survival";
-    worldRoomName = String(data.world_name || worldRoomName || "My PicoCraft World").slice(0,24);
+    worldRoomName = String(data.world_name || worldRoomName || "My BoxCraft World").slice(0,24);
     worldRoomTime = Number.isFinite(Number(data.time)) ? Number(data.time) : 0.25;
     worldRoomStarted = true;
     worldRoomPlayers = Array.isArray(data.players) ? data.players : worldRoomPlayers;
