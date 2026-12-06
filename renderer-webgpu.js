@@ -619,30 +619,27 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
       const bodyLean=Number(actor.bodyLean)||0;
       const actionSwing=Number(actor.actionSwing)||0;
-      // The rig faces along Z; rotate around Z to swing limbs across the
-      // player's left/right sides rather than pitching them forward/back.
-      // This Blockbench rig is laid out with its shoulder/hip width on Z,
-      // so X rotation swings arms and legs laterally. Z rotation tips them
-      // along the forward/back axis and makes the walk look corkscrewed.
-      rig.leftLeg.rotation.x=0;
-      rig.rightLeg.rotation.x=0;
-      rig.leftArm.rotation.x=0;
-      rig.rightArm.rotation.x=0;
-      // Smooth small frame-to-frame movement changes instead of snapping each
-      // limb directly to a noisy position-derived animation sample.
+      // The character faces along local +Z. Limb swing must therefore use
+      // the X axis (the Y/Z plane); rotating around Z makes arms and legs
+      // fan sideways and gives the avatar the awkward corkscrew gait.
+      // Keep the other axes neutral so every animation uses the same pivots.
       const animNow=performance.now();
       const lastAnim=Number(group.userData.lastAnimUpdate)||0;
       const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
       const animBlend=lastAnim?1-Math.exp(-animDt*22):1;
-      const setLimbRotation=(limb,target)=>{
-        limb.rotation.z += (target-limb.rotation.z)*animBlend;
+      const setPivotRotation=(limb,target)=>{
+        limb.rotation.x += (target-limb.rotation.x)*animBlend;
+        limb.rotation.y *= 1-animBlend;
+        limb.rotation.z *= 1-animBlend;
       };
-      setLimbRotation(rig.leftLeg,stride + jump*.12);
-      setLimbRotation(rig.rightLeg,-stride + jump*.12);
-      setLimbRotation(rig.leftArm,armSwing + actionSwing*.16);
-      setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72);
-      setLimbRotation(rig.torso,bodyLean + jump*.035);
-      setLimbRotation(rig.head,-bodyLean*.32 - jump*.05);
+      // Opposing legs and arms form a compact, natural walk cycle. The torso
+      // and head counter-rotate slightly to keep the upper body composed.
+      setPivotRotation(rig.leftLeg, stride + jump*.06);
+      setPivotRotation(rig.rightLeg, -stride + jump*.06);
+      setPivotRotation(rig.leftArm, armSwing + actionSwing*.12);
+      setPivotRotation(rig.rightArm, -armSwing + actionSwing*.48);
+      setPivotRotation(rig.torso, bodyLean + jump*.018);
+      setPivotRotation(rig.head, -bodyLean*.24 - jump*.025);
       // A tiny idle breath keeps a stationary avatar from looking frozen.
       rig.torso.scale.y=1 + Math.sin(animNow*.0022)*.006;
       group.userData.lastAnimUpdate=animNow;
