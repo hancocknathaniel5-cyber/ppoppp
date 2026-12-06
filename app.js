@@ -303,6 +303,42 @@ $("survivalCard").addEventListener("click", () => {
 // GAME START
 // =====================================================
 
+function setWorldLoading(title, detail, stage = 1, hide = false) {
+  const overlay = $("worldLoading");
+  if (!overlay) return;
+  if (hide) {
+    overlay.classList.add("is-leaving");
+    overlay.setAttribute("aria-hidden", "true");
+    window.setTimeout(() => { overlay.style.display = "none"; }, 320);
+    return;
+  }
+  overlay.style.display = "flex";
+  overlay.classList.remove("is-leaving");
+  overlay.setAttribute("aria-hidden", "false");
+  $("worldLoadingTitle").textContent = title;
+  $("worldLoadingDetail").textContent = detail;
+  $("worldLoadingStep").textContent = "Stage " + stage + " of 4";
+  $("worldLoadingFill").style.width = (Math.max(1, Math.min(4, stage)) * 25) + "%";
+}
+
+function yieldToBrowser() {
+  return new Promise(resolve => requestAnimationFrame(() => resolve()));
+}
+
+async function waitForNearbyChunks(game) {
+  // The engine already generates chunks incrementally. Keep the loading layer up
+  // until the first local area is present, but never wait on the whole render distance.
+  if (!game || typeof game.getStats !== "function") return;
+  const started = performance.now();
+  while (performance.now() - started < 1500) {
+    await yieldToBrowser();
+    const stats = game.getStats();
+    if (stats && Number(stats.loadedChunks) > 0 &&
+        Number(stats.pendingGeneration || 0) <= 12 &&
+        Number(stats.pendingMeshes || 0) <= 12) return;
+  }
+}
+
 function startGame(gameOptions = null) {
   // Only a registered minigame definition may activate the minigame HUD.
   if (!gameOptions || typeof gameOptions !== "object" || !gameOptions.type || !gameOptions.name) {
@@ -372,12 +408,15 @@ function startGame(gameOptions = null) {
       : "WASD Move · Mouse Look · C / F5 Camera · F3 Debug · E Inventory · Space Jump");
 
   setScreen("gameScreen");
+  setWorldLoading("Preparing your world", "Starting BoxCraft systems…", 1);
 
   $("pauseOverlay").classList.remove("open");
   paused = false;
 
   requestAnimationFrame(async () => {
     try {
+      await yieldToBrowser();
+      setWorldLoading("Loading content", "Preparing enabled mods and world settings…", 1);
       let savedGameSettings = {};
       try { savedGameSettings = JSON.parse(localStorage.getItem("pico_gui_settings") || "{}"); } catch (_) {}
       const contentLoadout = gameOptions ? {enabledMods:[],pack:"classic"} : readContentLoadout();
@@ -386,14 +425,19 @@ function startGame(gameOptions = null) {
         // their allocated custom block IDs remain consistent even when a mod
         // is unchecked for this particular world.
         const alreadyLoaded = new Set((window.PicoCraft.getMods ? window.PicoCraft.getMods() : []).map(mod=>mod.id));
-        for (const modId of Object.keys(MOD_ENTRYPOINTS).sort()) {
+        const modIds = Object.keys(MOD_ENTRYPOINTS).sort();
+        for (let index = 0; index < modIds.length; index++) {
+          const modId = modIds[index];
           if (!alreadyLoaded.has(modId)) await window.PicoCraft.loadMod(MOD_ENTRYPOINTS[modId]);
+          await yieldToBrowser();
         }
         if (!worldRoomCode && window.PicoCraftModRuntime) {
           const wasmModIds = await window.PicoCraftModRuntime.loadEnabled();
           contentLoadout.enabledMods = Array.from(new Set(contentLoadout.enabledMods.concat(wasmModIds)));
         }
       }
+      setWorldLoading("Starting the renderer", "Initialising Three.js and WebGPU…", 2);
+      await yieldToBrowser();
       picoGame = window.PicoCraft.create({
         canvas: $("gv"),
         seed,
@@ -456,8 +500,11 @@ function startGame(gameOptions = null) {
           }
         }
       });
+      setWorldLoading("Building your world", "Generating terrain and preparing nearby chunks…", 3);
       await picoGame.ready;
       worldEngineReady = true;
+      setWorldLoading("Finishing world setup", "Waiting for the first nearby chunks…", 4);
+      await waitForNearbyChunks(picoGame);
       if (!gameOptions && contentLoadout.pack !== "classic") {
         try {
           const loadedPack = await applyBundledContentPack(picoGame,contentLoadout.pack);
@@ -505,7 +552,9 @@ function startGame(gameOptions = null) {
           showToast("Could not prepare minigame.");
         });
       }
+      setWorldLoading("", "", 4, true);
     } catch (error) {
+      setWorldLoading("", "", 4, true);
       if (picoGame) {
         try { picoGame.stop(); } catch (_) {}
         picoGame = null;
