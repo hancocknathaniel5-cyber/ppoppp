@@ -537,8 +537,9 @@ function startGame(gameOptions = null) {
       }
       if (gameOptions) {
         const gameAtLoad = picoGame;
-        gameAtLoad.ready.then(() => {
-          if (picoGame !== gameAtLoad || activeMinigame !== gameOptions) return;
+        if (gameAtLoad && activeMinigame === gameOptions) {
+          setWorldLoading("Building the arena", "Assembling the minigame course…", 4);
+          await yieldToBrowser();
           setupMinigame(gameOptions);
           minigameWorldReady = true;
           if (pendingMatchBlockEdits.length && gameAtLoad.applyRemoteBlock) {
@@ -547,10 +548,7 @@ function startGame(gameOptions = null) {
             }
           }
           applyMatchRemotePlayers();
-        }).catch(error => {
-          console.error("Minigame setup failed:", error);
-          showToast("Could not prepare minigame.");
-        });
+        }
       }
       setWorldLoading("", "", 4, true);
     } catch (error) {
