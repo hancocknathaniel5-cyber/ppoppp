@@ -207,7 +207,7 @@
     for (const source of (Array.isArray(definition.blocks)?definition.blocks:[])) {
       if (!source || typeof source!=='object' || !String(source.name||'').trim()) continue;
       while(nextModBlockId<=255 && BLOCKS[nextModBlockId]) nextModBlockId++;
-      if(nextModBlockId>255) throw new Error('PicoCraft mod block limit reached (56 custom blocks).');
+      if(nextModBlockId>255) throw new Error('BoxCraft mod block limit reached (56 custom blocks).');
       const blockId=nextModBlockId++, name=String(source.name).slice(0,40);
       BLOCKS[blockId]={
         name, solid:source.solid!==false, transparent:source.transparent===true,
@@ -565,7 +565,7 @@
     sourceCanvas.width = cols * tile;
     sourceCanvas.height = rows * tile;
     const ctx = sourceCanvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Could not create the PicoCraft block texture atlas.');
+    if (!ctx) throw new Error('Could not create the BoxCraft block texture atlas.');
     ctx.imageSmoothingEnabled = false;
 
     const base = {
@@ -1255,7 +1255,7 @@
     atlas.width = 384;
     atlas.height = 64;
     const ctx = atlas.getContext('2d');
-    if (!ctx) throw new Error('Could not create the PicoCraft animal sprite canvas.');
+    if (!ctx) throw new Error('Could not create the BoxCraft animal sprite canvas.');
     ctx.imageSmoothingEnabled = false;
 
     function rect(x, y, w, h, color) {
@@ -1375,7 +1375,7 @@
     }
 
     if (typeof global.isSecureContext === 'boolean' && !global.isSecureContext) {
-      throw new Error('PicoCraft requires a secure context for WebGPU. Open it using trusted HTTPS on this device.');
+      throw new Error('BoxCraft requires a secure context for WebGPU. Open it using trusted HTTPS on this device.');
     }
     if (!global.navigator || !global.navigator.gpu) {
       throw new Error('WebGPU is unavailable in this browser. Use a current browser and device with WebGPU support.');
@@ -1415,7 +1415,7 @@
       }
     }
     function subscribeModEvent(name, callback) {
-      if (!MOD_EVENT_NAMES.includes(name)) throw new Error('Unsupported PicoCraft mod event: ' + name);
+      if (!MOD_EVENT_NAMES.includes(name)) throw new Error('Unsupported BoxCraft mod event: ' + name);
       if (typeof callback !== 'function') throw new TypeError('Mod event listener must be a function.');
       let listeners = modEventListeners.get(name);
       if (!listeners) { listeners = new Set(); modEventListeners.set(name, listeners); }
@@ -1788,7 +1788,7 @@
       if (manifestFile.size > 256 * 1024) throw new Error('Resource-pack manifest is too large.');
       const manifest = JSON.parse(await manifestFile.text());
       if (manifest.format !== 'picocraft-resource-pack' || Number(manifest.version) !== 1) {
-        throw new Error('Unsupported resource-pack format. Expected PicoCraft pack version 1.');
+        throw new Error('Unsupported resource-pack format. Expected BoxCraft pack version 1.');
       }
       const textureMap = manifest.textures && typeof manifest.textures === 'object' ? manifest.textures : {};
       const entries = Object.entries(textureMap);
@@ -1863,7 +1863,7 @@
         onDeviceLost: error => {
           threeRendererActive = false;
           reportEngineError('webgpu-device-lost', error);
-          showMessage('WebGPU device lost. Reload PicoCraft to continue.');
+          showMessage('WebGPU device lost. Reload BoxCraft to continue.');
         }
       })
     ).then(async renderer => {
