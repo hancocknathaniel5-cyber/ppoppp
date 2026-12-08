@@ -1770,6 +1770,38 @@ body[data-theme="sunset"] {
   #pc-hotbar .pc-slot { width:8.1vw !important;height:8.1vw !important;flex-basis:8.1vw !important; }
 }
 </style>
+ 
+<style>
+/* BoxCraft responsive polish: keep menus and game controls inside safe areas. */
+:root { --boxcraft-accent: #9cdb70; --boxcraft-accent-soft: #d3f4b4; }
+.screen:not(.game-screen) { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.game-screen .game-actions { top:max(12px,env(safe-area-inset-top)) !important; right:max(12px,env(safe-area-inset-right)) !important; }
+#pc-hotbar { max-width:calc(100vw - 20px) !important; bottom:max(10px,env(safe-area-inset-bottom)) !important; }
+#pc-vitals { bottom:calc(72px + env(safe-area-inset-bottom)) !important; }
+#pc-inventory {
+  padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right))
+    max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)) !important;
+}
+#pc-inventory-panel {
+  max-height:calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  overflow-y:auto !important; overscroll-behavior:contain;
+}
+@media(max-width:650px){
+  .wrap { width:min(100% - 24px,1160px); }
+  .topbar { gap:8px; }
+  .brand { min-width:0; }
+  .nav { gap:3px; }
+  .nav button { padding:8px 9px; font-size:11px; }
+  .game-actions { gap:5px !important; }
+  #pc-hotbar .pc-slot { width:min(10vw,46px) !important; height:min(10vw,46px) !important; flex-basis:min(10vw,46px) !important; }
+}
+@media(orientation:landscape) and (max-height:520px){
+  .screen:not(.game-screen) { min-height:100dvh; }
+  #pc-hotbar .pc-slot { width:38px !important; height:38px !important; flex-basis:38px !important; }
+  #pc-vitals { bottom:calc(52px + env(safe-area-inset-bottom)) !important; }
+  #pc-inventory-panel { margin-top:0 !important; }
+}
+</style>
 </head>
 
 <body data-theme="forest">
@@ -1823,7 +1855,7 @@ body[data-theme="sunset"] {
     <div id="rustModList" style="display:grid;gap:8px"></div>
   </div>
 </section>
-<section class="home-v2-features"><article><span>◈</span><div><b>One world, endless builds</b><small>Mine, place, craft and shape the landscape.</small></div></article><article><span>✦</span><div><b>Explore further</b><small>Discover forests, mountains, caves and more.</small></div></article><article><span>⌘</span><div><b>Bring your friends</b><small>Connect to a shared world or minigame.</small></div></article></section><footer>PICOCRAFT · BUILT FOR EXPLORATION</footer></div></section>
+<section class="home-v2-features"><article><span>◈</span><div><b>One world, endless builds</b><small>Mine, place, craft and shape the landscape.</small></div></article><article><span>✦</span><div><b>Explore further</b><small>Discover forests, mountains, caves and more.</small></div></article><article><span>⌘</span><div><b>Bring your friends</b><small>Connect to a shared world or minigame.</small></div></article></section><footer>BOXCRAFT · BUILT FOR EXPLORATION</footer></div></section>
 
 <!-- ===================================================== -->
 <!-- WORLD SELECTION -->
@@ -2057,7 +2089,7 @@ body[data-theme="sunset"] {
 
     <div class="mini-hero">
       <div class="mini-hero-copy">
-        <div class="eyebrow">PICOCRAFT ARCADE · 7 GAME MODES</div>
+        <div class="eyebrow">BOXCRAFT ARCADE · 7 GAME MODES</div>
         <h1>Choose your challenge.</h1>
         <p>Race above the clouds, defend your bed, build a sky island or outlast the arena. Every mode starts in its own world.</p>
         <div class="mini-hero-stats"><span>7 MODES</span><span>VOID ARENAS</span><span>SOLO + ONLINE</span></div>
