@@ -3061,14 +3061,18 @@
       for (let cz = minCrystalZ; cz <= maxCrystalZ; cz++) {
         for (let cx = minCrystalX; cx <= maxCrystalX; cx++) {
           const roll = hash2(cx, cz, seed ^ 0x9ca8);
-          if (roll < 0.76) continue;
+          if (roll < 0.66) continue;
           const anchorX = cx * crystalGrid + 8 + Math.floor(hash2(cx, cz, seed ^ 0x9ca9) * 32);
           const anchorZ = cz * crystalGrid + 8 + Math.floor(hash2(cz, cx, seed ^ 0x9caa) * 32);
           const surfaceTop = heightAt(anchorX, anchorZ);
           if (caveBiomeAt(anchorX, anchorZ) !== 'crystal_caves' || surfaceTop < WORLD_MIN_Y + 24) continue;
-          const depthRange = Math.max(1, surfaceTop - (WORLD_MIN_Y + 20));
-          const sampleY = WORLD_MIN_Y + 10 + Math.floor(hash2(anchorX, anchorZ, seed ^ 0x9cab) * depthRange);
-          if (!isCaveVoxel(anchorX, sampleY, anchorZ, surfaceTop)) continue;
+          const depthRange = Math.max(1, surfaceTop - (WORLD_MIN_Y + 22));
+          let sampleY = null;
+          for (let sample = 0; sample < 16; sample++) {
+            const candidateY = WORLD_MIN_Y + 12 + Math.floor(depthRange * (sample + 0.5) / 16);
+            if (isCaveVoxel(anchorX, candidateY, anchorZ, surfaceTop)) { sampleY = candidateY; break; }
+          }
+          if (sampleY === null) continue;
           const crystalId = roll > 0.965 ? 86 : roll > 0.89 ? 85 : 84;
           for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
             if (dx * dx + dz * dz > 5 || hash2(anchorX + dx, anchorZ + dz, seed ^ 0x9cac) < 0.48) continue;
