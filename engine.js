@@ -1162,6 +1162,51 @@
       }
     }
 
+    // Transparent pixel-art inventory tiles: shaped icons for tools, food and equipment.
+    const drawItemTile = id => {
+      const col=(id-1)%cols,row=Math.floor((id-1)/cols),ox=col*tile,oy=row*tile;
+      ctx.clearRect(ox,oy,tile,tile);
+      const p=(x,y,w,h,color)=>rect(ox+x,oy+y,w,h,color);
+      const line=(x0,y0,x1,y1,color,width=1)=>{
+        const steps=Math.max(Math.abs(x1-x0),Math.abs(y1-y0));
+        for(let i=0;i<=steps;i++){const t=steps?i/steps:0;p(Math.round(x0+(x1-x0)*t),Math.round(y0+(y1-y0)*t),width,width,color);}
+      };
+      const woodHi='#c99a5c',woodDark='#52351f';
+      const metals={wood:['#b17b42','#e2bd78','#714724'],stone:['#777d83','#c2c7ca','#42484f'],iron:['#aeb9c4','#f3f6f7','#64717c'],diamond:['#33bec7','#b8fff6','#176f86']};
+      const materialFor=id=>[19,25,58,61].includes(id)?'wood':[20,26,59,62].includes(id)?'stone':[21,27,60,63].includes(id)?'iron':'diamond';
+      if(id===18){line(4,13,11,3,woodDark,3);line(5,12,12,2,woodHi,1);p(4,11,2,2,'#986438');p(10,3,2,2,woodDark);}
+      else if([19,20,21,25,26,27,58,59,60,61,62,63,146,147,148,149].includes(id)){
+        const kind=(id===25||id===26||id===27||id===147)?'sword':(id===19||id===20||id===21||id===146)?'pickaxe':(id===58||id===59||id===60||id===148)?'axe':'shovel',m=metals[materialFor(id)];
+        line(4,14,12,4,woodDark,3);line(5,13,11,5,woodHi,1);
+        if(kind==='pickaxe'){line(3,4,13,3,m[2],3);line(4,3,13,2,m[0],2);p(11,3,3,2,m[1]);}
+        else if(kind==='sword'){line(5,11,12,3,m[2],3);line(7,9,13,2,m[1],1);line(3,11,8,6,m[0],2);p(3,12,2,2,woodDark);}
+        else if(kind==='axe'){p(8,3,5,6,m[2]);p(7,4,6,4,m[0]);p(8,3,3,2,m[1]);p(11,8,2,2,m[2]);}
+        else{p(8,3,6,5,m[2]);p(9,3,5,3,m[0]);p(10,3,3,1,m[1]);}
+      }else if([22,23,24,38,39,40].includes(id)){
+        const cooked=id>=38,meat=id===22?'#c86d79':id===23?'#9c4b42':id===24?'#c27b70':id===38?'#a95338':id===39?'#783d2c':'#a65b43';
+        p(3,6,9,6,meat);p(5,4,7,3,meat);p(2,8,2,3,meat);p(11,7,3,4,meat);
+        p(4,11,7,2,cooked?'#603423':'#873d45');p(5,5,3,2,cooked?'#e7b17a':'#f2c5bd');p(9,7,2,2,cooked?'#d18a53':'#f0aaa3');p(4,7,2,2,'#432d29');
+      }else if(id===35||id===36||id===37){
+        const m=id===35?['#84939e','#f2f5f5','#53616c']:id===36?['#bd8b20','#ffdf61','#78510b']:['#a75e3b','#f4ac76','#663d2c'];
+        p(2,7,12,5,m[2]);p(3,5,10,6,m[0]);p(5,4,6,2,m[1]);p(4,10,8,1,m[1]);p(3,11,10,1,m[2]);
+      }else if(id===69||id===145){
+        const g=id===69?['#087a50','#47e7a0','#b6ffce']:['#087f98','#35d4df','#c1fff8'];
+        p(5,2,6,2,g[1]);p(3,4,10,5,g[0]);p(4,9,8,3,g[0]);p(6,12,4,2,g[0]);p(6,4,3,3,g[2]);p(9,7,2,2,g[1]);
+      }else if(id>=41&&id<=44){
+        const m=['#788792','#dce5eb','#4b5864'];
+        if(id===41){p(3,6,10,5,m[0]);p(4,4,8,3,m[1]);p(4,9,8,2,m[2]);p(3,4,2,4,m[0]);p(11,4,2,4,m[0]);}
+        if(id===42){p(3,3,10,10,m[0]);p(5,2,6,3,m[1]);p(6,6,4,4,m[1]);p(4,12,8,2,m[2]);}
+        if(id===43){p(3,2,10,5,m[0]);p(4,6,4,8,m[1]);p(9,6,4,8,m[1]);p(4,13,3,1,m[2]);p(9,13,3,1,m[2]);}
+        if(id===44){p(3,7,4,7,m[0]);p(9,7,4,7,m[0]);p(2,12,6,2,m[2]);p(8,12,6,2,m[2]);p(4,8,2,3,m[1]);p(10,8,2,3,m[1]);}
+      }else if(id===134||id===135){
+        p(2,3,12,2,'#65727a');p(3,5,2,7,'#87949d');p(11,5,2,7,'#87949d');p(4,11,8,2,'#65727a');
+        p(4,6,8,5,id===135?'#3589bf':'#aebbc3');p(5,7,6,1,id===135?'#85d5f1':'#e7edf0');p(5,13,6,1,'#3b454d');
+      }else if(id===12){line(6,14,9,5,woodDark,2);line(7,13,10,4,woodHi,1);p(7,2,4,4,'#ffb32f');p(8,1,2,3,'#fff09a');p(6,4,1,2,'#f46b24');}
+      else if(id===102||id===124){p(5,3,6,3,id===102?'#e3ac43':'#e9b33f');p(6,6,4,7,id===102?'#a4c8b3':'#e49c2b');p(4,5,2,7,'#76532f');p(10,5,2,7,'#76532f');p(5,13,6,1,'#65452a');}
+    };
+    const itemIconIds=[12,18,19,20,21,22,23,24,25,26,27,35,36,37,38,39,40,41,42,43,44,58,59,60,61,62,63,69,102,124,134,135,145,146,147,148,149];
+    for(const id of itemIconIds)drawItemTile(id);
+
     // 8-pixel extruded gutters keep neighbouring block tiles from bleeding into
     // one another when atlas filtering is applied by the WebGPU sampler.
     const canvas = document.createElement('canvas');
@@ -2354,6 +2399,8 @@
     }
 
     function caveBiomeAt(x, z) {
+      const crystalField = valueNoise((x - 311) * 0.0105, (z + 127) * 0.0105, seed ^ 0x9ca7);
+      if (crystalField > 0.79) return 'crystal_caves';
       const moisture = valueNoise((x + 173) * 0.0040, (z - 91) * 0.0040, seed ^ 0x7ab3);
       return moisture > 0.53 ? 'lush_caves' : 'dripstone_caves';
     }
@@ -2385,7 +2432,7 @@
         meadow: 'Meadow', flower_forest: 'Flower Forest', dark_forest: 'Dark Forest',
         old_growth_taiga: 'Old Growth Taiga', grove: 'Grove', mangrove_swamp: 'Mangrove Swamp',
         redwood_forest: 'Redwood Forest', volcanic: 'Volcanic Highlands',
-        lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves'
+        lush_caves: 'Lush Caves', dripstone_caves: 'Dripstone Caves', crystal_caves: 'Crystal Caverns'
       })[biome] || activeModBiomes.find(item=>item.id===biome)?.name || (voidWorld ? 'Void Arena' : 'Plains');
     }
 
@@ -3002,6 +3049,43 @@
           if (roll>0.91) plant=137; else if (roll>0.84) plant=136;
         } else if (roll>0.94) plant=136;
         if (plant) putLocalGenerated(chunk,wx,top+1,wz,plant);
+        }
+        yield;
+      }
+
+      // Rare crystal-cave clusters grow from cave floors. Anchors are region-seeded
+      // and each chunk writes only its own slice, so formations stay seamless.
+      const crystalGrid = 48;
+      const minCrystalX = floorDiv(baseX - 3, crystalGrid), maxCrystalX = floorDiv(baseX + CHUNK_SIZE - 1 + 3, crystalGrid);
+      const minCrystalZ = floorDiv(baseZ - 3, crystalGrid), maxCrystalZ = floorDiv(baseZ + CHUNK_SIZE - 1 + 3, crystalGrid);
+      for (let cz = minCrystalZ; cz <= maxCrystalZ; cz++) {
+        for (let cx = minCrystalX; cx <= maxCrystalX; cx++) {
+          const roll = hash2(cx, cz, seed ^ 0x9ca8);
+          if (roll < 0.76) continue;
+          const anchorX = cx * crystalGrid + 8 + Math.floor(hash2(cx, cz, seed ^ 0x9ca9) * 32);
+          const anchorZ = cz * crystalGrid + 8 + Math.floor(hash2(cz, cx, seed ^ 0x9caa) * 32);
+          const surfaceTop = heightAt(anchorX, anchorZ);
+          if (caveBiomeAt(anchorX, anchorZ) !== 'crystal_caves' || surfaceTop < WORLD_MIN_Y + 24) continue;
+          const depthRange = Math.max(1, surfaceTop - (WORLD_MIN_Y + 20));
+          const sampleY = WORLD_MIN_Y + 10 + Math.floor(hash2(anchorX, anchorZ, seed ^ 0x9cab) * depthRange);
+          if (!isCaveVoxel(anchorX, sampleY, anchorZ, surfaceTop)) continue;
+          const crystalId = roll > 0.965 ? 86 : roll > 0.89 ? 85 : 84;
+          for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dz * dz > 5 || hash2(anchorX + dx, anchorZ + dz, seed ^ 0x9cac) < 0.48) continue;
+            const wx = anchorX + dx, wz = anchorZ + dz, lx = wx - baseX, lz = wz - baseZ;
+            if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE) continue;
+            const columnTop = heightAt(wx, wz);
+            let floorY = null;
+            for (let candidateY = sampleY - 3; candidateY <= sampleY + 3; candidateY++) {
+              if (candidateY <= WORLD_MIN_Y + 1 || candidateY >= columnTop - 8 || !isCaveVoxel(wx,candidateY,wz,columnTop)) continue;
+              const current = chunk.blocks[chunkIndex(lx,candidateY,lz)];
+              const below = chunk.blocks[chunkIndex(lx,candidateY-1,lz)];
+              if (current === 0 && below !== 0 && BLOCKS[below] && BLOCKS[below].solid) { floorY = candidateY; break; }
+            }
+            if (floorY === null) continue;
+            const height = 1 + Math.floor(hash2(wx,wz,seed ^ 0x9cad) * (dx === 0 && dz === 0 ? 3 : 2));
+            for (let h=0;h<height;h++) putLocalGenerated(chunk,wx,floorY+h,wz,crystalId);
+          }
         }
         yield;
       }
@@ -6856,6 +6940,32 @@
       remotePlayers.delete(String(id));
     }
 
+    function itemTileUV(id) {
+      const tile=Math.max(0,Math.min(254,Number(id)-1)),col=tile%8,row=Math.floor(tile/8);
+      return {u0:(col*32+8.5)/256,u1:(col*32+23.5)/256,
+        v0:1-(row*32+23.5)/1024,v1:1-(row*32+8.5)/1024};
+    }
+    function appendDropBlockBox(pos,id,outP,outC,outUV) {
+      const [cx,cy,cz,sx,sy,sz,angle]=pos,hx=sx*.5,hy=sy*.5,hz=sz*.5,tile=itemTileUV(id);
+      const faces=[
+        [[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz],[hx,-hy,hz],.84],
+        [[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz],[-hx,-hy,-hz],.74],
+        [[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz],1],
+        [[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz],.56],
+        [[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz],[-hx,-hy,hz],.90],
+        [[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz],[hx,-hy,-hz],.78]
+      ];
+      const uv=[[tile.u0,tile.v0],[tile.u0,tile.v1],[tile.u1,tile.v1],[tile.u1,tile.v0]],tri=[0,1,2,0,2,3],ca=Math.cos(angle),sa=Math.sin(angle);
+      for(const face of faces)for(const vi of tri){const v=face[vi],t=uv[vi];outP.push(cx+v[0]*ca+v[2]*sa,cy+v[1],cz-v[0]*sa+v[2]*ca);outC.push(face[4],face[4],face[4]);outUV.push(t[0],t[1]);}
+    }
+    function appendDropSprite(x,y,z,id,angle,outP,outC,outUV) {
+      const tile=itemTileUV(id),w=.17,h=.28,uv=[[tile.u0,tile.v0],[tile.u0,tile.v1],[tile.u1,tile.v1],[tile.u1,tile.v0]],tri=[0,1,2,0,2,3];
+      for(const a of [angle,angle+Math.PI*.5]){
+        const dx=Math.cos(a)*w,dz=Math.sin(a)*w,v=[[x-dx,y+.015,z-dz],[x-dx,y+h,z-dz],[x+dx,y+h,z+dz],[x+dx,y+.015,z+dz]];
+        for(const i of tri){outP.push(...v[i]);outC.push(.96,.96,.96);outUV.push(...uv[i]);}
+      }
+    }
+
     function appendRemoteBox(pos, color, outP, outC, outUV) {
       const [cx,cy,cz,sx,sy,sz,angle] = pos;
       const hx=sx*.5, hy=sy*.5, hz=sz*.5;
@@ -7022,15 +7132,16 @@
         if (threeRenderer) {
           threeRenderer.setGeometryLayer('remotePlayers', [], [], []);
           threeRenderer.setPlayerActorLayer('remote', []);
+          threeRenderer.setItemDropLayer([], [], []);
         }
         return;
       }
       nameTagLayer.style.display=remotePlayers.size ? 'block' : 'none';
-      const positions=[], colors=[], uvs=[], actors=[];
-      for (const d of itemDrops) {
-        const b=BLOCKS[d.id], c=b && b.color ? b.color : [.85,.78,.45];
-        const bob=Math.sin(performance.now()*.006 + d.age*3)*.045;
-        appendRemoteBox([d.x,d.y+bob,d.z,.24,.24,.24,d.age*1.3],c,positions,colors,uvs);
+      const positions=[],colors=[],uvs=[],actors=[],itemPositions=[],itemColors=[],itemUVs=[];
+      for(const d of itemDrops){
+        const bob=Math.sin(performance.now()*.006+d.age*3)*.045,definition=BLOCKS[d.id],angle=d.age*1.3;
+        if(definition&&definition.solid)appendDropBlockBox([d.x,d.y+bob,d.z,.24,.24,.24,angle],d.id,itemPositions,itemColors,itemUVs);
+        else appendDropSprite(d.x,d.y+bob-.10,d.z,d.id,angle,itemPositions,itemColors,itemUVs);
       }
       const now = performance.now() * .001;
       for (const [playerKey,entry] of remotePlayers.entries()) {
@@ -7072,6 +7183,7 @@
       if (threeRenderer) {
         threeRenderer.setGeometryLayer('remotePlayers',positions,colors,uvs);
         threeRenderer.setPlayerActorLayer('remote',actors);
+        threeRenderer.setItemDropLayer(itemPositions,itemColors,itemUVs);
       }
     }
     let localAvatarLastPosition = null;
