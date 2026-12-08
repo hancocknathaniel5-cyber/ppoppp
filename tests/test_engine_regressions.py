@@ -435,7 +435,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("return 'crystal_caves';", ENGINE)
         self.assertIn("crystal_caves: 'Crystal Caverns'", ENGINE)
         self.assertIn("const crystalGrid = 48;", ENGINE)
-        self.assertIn("isCaveVoxel(anchorX, sampleY, anchorZ, surfaceTop)", ENGINE)
+        self.assertIn("isCaveVoxel(anchorX, candidateY, anchorZ, surfaceTop)", ENGINE)
         self.assertIn("putLocalGenerated(chunk,wx,floorY+h,wz,crystalId)", ENGINE)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
