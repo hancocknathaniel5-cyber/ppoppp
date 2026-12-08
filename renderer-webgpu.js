@@ -388,6 +388,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     metalness: 0.02
   });
   const actorMaterial = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+  const itemDropMaterial = new THREE.MeshBasicNodeMaterial({
+    map: atlas, vertexColors: true, side: THREE.DoubleSide,
+    alphaTest: 0.18, toneMapped: false
+  });
 
   // Camera-attached first-person view model: both arms and both held items are
   // true WebGPU meshes using the same atlas as the world blocks.
@@ -528,6 +532,18 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     parent.add(pivot);
     return pivot;
   }
+
+  // Attach small details to an existing animated pivot in Blockbench units.
+  function addPlayerBoxToPivot(parent, bounds, parentPivotUnits, material) {
+    const size = [(bounds[3]-bounds[0])/19,(bounds[4]-bounds[1])/19,(bounds[5]-bounds[2])/19];
+    const center = [(bounds[0]+bounds[3])/38,(bounds[1]+bounds[4])/38,(bounds[2]+bounds[5])/38];
+    const mesh = new THREE.Mesh(new CORE.BoxGeometry(...size), material);
+    mesh.position.set(center[0]-parentPivotUnits[0]/19,center[1]-parentPivotUnits[1]/19,center[2]-parentPivotUnits[2]/19);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function createBlockbenchPlayerActor(actor) {
     const group = new THREE.Group();
     const materialColor = (value, fallback) => Array.isArray(value)
@@ -556,14 +572,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         : makePlayerPart(group,fallbackBounds,fallbackPivot,material);
     };
     const rig = {
-      leftLeg:addPart('right_leg',[-2,0,-5,3,14,0],[0,0,-4],pants),
-      rightLeg:addPart('left_leg',[-2,0,0,3,14,5],[0,0,2],pants),
+      leftLeg:addPart('right_leg',[-2,0,-5,3,14,0],[0,14,-4],pants),
+      rightLeg:addPart('left_leg',[-2,0,0,3,14,5],[0,14,2],pants),
       torso:addPart('torso',[-2,14,-5,3,28,5],[0,14,-4],shirt),
-      leftArm:addPart('right_arm',[-2,14,-10,3,28,-5],[0,14,-9],shirt),
-      rightArm:addPart('left_arm',[-2,14,5,3,28,10],[0,14,6],shirt),
+      leftArm:addPart('right_arm',[-2,14,-10,3,28,-5],[0,28,-9],shirt),
+      rightArm:addPart('left_arm',[-2,14,5,3,28,10],[0,28,6],shirt),
       head:addPart('head',[-5,28,-5,6,38,5],[0,28,-4],skin)
     };
-    makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
+    addPlayerBoxToPivot(rig.head,[-5,37,-5,6,39,5],[0,28,-4],hair);
     const attachHeldItem = (arm, itemId, materialName, isBlock) => {
       const id=Number(itemId)||0;
       if (!id) return;
@@ -583,8 +599,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     attachHeldItem(rig.rightArm,actor.held,actor.mainMaterial,actor.mainIsBlock);
     attachHeldItem(rig.leftArm,actor.offhand,actor.offhandMaterial,actor.offhandIsBlock);
     const bootMaterial = new THREE.MeshStandardNodeMaterial({color:0x28231f,roughness:.98});
-    makePlayerPart(group,[-2,0,-5,3,3,0],[0,0,-4],bootMaterial);
-    makePlayerPart(group,[-2,0,0,3,3,5],[0,0,2],bootMaterial);
+    addPlayerBoxToPivot(rig.leftLeg,[-2,0,-5,3,3,0],[0,14,-4],bootMaterial);
+    addPlayerBoxToPivot(rig.rightLeg,[-2,0,0,3,3,5],[0,14,2],bootMaterial);
     group.userData.rig=rig;
     group.userData.materials=[skin,shirt,pants,hair,detail,bootMaterial];
     group.userData.skinKey=String(actor.skin||'classic');
@@ -619,18 +635,17 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
       const bodyLean=Number(actor.bodyLean)||0;
       const actionSwing=Number(actor.actionSwing)||0;
-      // The character faces along local +Z. Limb swing must therefore use
-      // the X axis (the Y/Z plane); rotating around Z makes arms and legs
-      // fan sideways and gives the avatar the awkward corkscrew gait.
-      // Keep the other axes neutral so every animation uses the same pivots.
+      // The Blockbench rig faces local +X; arms and legs are separated along
+      // local Z. Forward/backward limb swing is therefore a rotation around Z.
+      // Hips and shoulders are the pivots, not the feet and hands.
       const animNow=performance.now();
       const lastAnim=Number(group.userData.lastAnimUpdate)||0;
       const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
-      const animBlend=lastAnim?1-Math.exp(-animDt*22):1;
+      const animBlend=lastAnim?1-Math.exp(-animDt*18):1;
       const setPivotRotation=(limb,target)=>{
-        limb.rotation.x += (target-limb.rotation.x)*animBlend;
+        limb.rotation.z += (target-limb.rotation.z)*animBlend;
+        limb.rotation.x *= 1-animBlend;
         limb.rotation.y *= 1-animBlend;
-        limb.rotation.z *= 1-animBlend;
       };
       // Opposing legs and arms form a compact, natural walk cycle. The torso
       // and head counter-rotate slightly to keep the upper body composed.
@@ -1464,6 +1479,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
     waterMaterial.dispose();
     actorMaterial.dispose();
+    itemDropMaterial.dispose();
     animalMaterial.dispose();
     crackMaterial.dispose();
     for (const material of shaderMaterials.values()) material.dispose();
@@ -1497,6 +1513,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     syncChunkMesh: syncChunkMeshWithKeys,
     removeChunk,
     setGeometryLayer: (name, positions, colors, uvs) => setDynamicLayer(name, positions, colors, uvs, actorMaterial, 20),
+    setItemDropLayer: (positions, colors, uvs) => setDynamicLayer('itemDrops', positions, colors, uvs, itemDropMaterial, 18),
     setAnimalLayer,
     setAnimalModels,
     setPlayerActorLayer,
