@@ -54,18 +54,18 @@ function updateDynamicGeometry(geometry, positions, colors, uvs) {
 
 export async function createPicoCraftWebGPURenderer(options = {}) {
   const { canvas, atlasCanvas, animalAtlasCanvas } = options;
-  if (!canvas) throw new Error('PicoCraft WebGPU renderer requires a canvas.');
+  if (!canvas) throw new Error('BoxCraft WebGPU renderer requires a canvas.');
   if (typeof globalThis.isSecureContext === 'boolean' && !globalThis.isSecureContext) {
-    throw new Error('WebGPU requires a secure context. Open PicoCraft over trusted HTTPS on this device.');
+    throw new Error('WebGPU requires a secure context. Open BoxCraft over trusted HTTPS on this device.');
   }
   if (!globalThis.navigator || !globalThis.navigator.gpu) {
     throw new Error('This browser does not expose WebGPU. Use a current browser/device with WebGPU support.');
   }
   if (!atlasCanvas || !animalAtlasCanvas) {
-    throw new Error('PicoCraft texture atlases were not created.');
+    throw new Error('BoxCraft texture atlases were not created.');
   }
   if (THREE.REVISION !== '187') {
-    throw new Error('PicoCraft expects Three.js r187; found r' + THREE.REVISION + '.');
+    throw new Error('BoxCraft expects Three.js r187; found r' + THREE.REVISION + '.');
   }
 
   const renderer = new THREE.WebGPURenderer({
@@ -101,7 +101,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
   } catch (error) {
     try { renderer.dispose(); } catch (_) {}
-    throw new Error('PicoCraft could not initialize WebGPU: ' + (error && error.message ? error.message : String(error)));
+    throw new Error('BoxCraft could not initialize WebGPU: ' + (error && error.message ? error.message : String(error)));
   }
 
   const device = renderer.backend.device;
@@ -123,7 +123,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const message = info && info.message
         ? info.message
         : 'The WebGPU device was lost.';
-      const error = new Error(message + ' Reload PicoCraft to create a new WebGPU device.');
+      const error = new Error(message + ' Reload BoxCraft to create a new WebGPU device.');
       if (typeof options.onDeviceLost === 'function') options.onDeviceLost(error);
     }).catch(error => {
       if (disposed) return;
