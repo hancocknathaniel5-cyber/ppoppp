@@ -1,6 +1,8 @@
-# PicoCraft Rust Mod SDK
+# BoxCraft Rust Mod SDK
 
-An allocation-free, `no_std` Rust wrapper around the stable host imports in PicoCraft Rust Mod ABI v1.
+A small, allocation-free `no_std` Rust SDK for BoxCraft's WebAssembly mod ABI.
+The 0.2.x SDK targets ABI v3; existing v1 and v2 mods remain supported by the
+host when they declare their original manifest ABI.
 
 ## Add it to a mod
 
@@ -9,7 +11,7 @@ An allocation-free, `no_std` Rust wrapper around the stable host imports in Pico
 picocraft-mod-sdk = { path = "../rust-sdk" }
 ```
 
-For published mods, use the SDK version/tag matching the PicoCraft ABI version rather than copying the development path dependency.
+The crate name is retained for compatibility with existing Rust projects.
 
 ## Available API
 
@@ -18,9 +20,36 @@ For published mods, use the SDK version/tag matching the PicoCraft ABI version r
 - `register_block(name, [r, g, b], solid, BlockModel)`
 - `register_recipe_json(&str)`
 - `register_world_feature_json(&str)`
+- `register_entity_json(&str)`
+- `register_structure_json(&str)`
+- `register_biome_json(&str)`
+- `register_terrain_modifier_json(&str)`
 
-All helpers are allocation-free and return `Result` where host registration can fail. The crate has no third-party dependencies and uses only `core`. ABI v2 entity types use engine-owned behaviours (`wander`, `follow_player`, `avoid_player`, `guard` or `stationary`); structure templates are bounded to 64 block offsets and deterministic region anchors.
+All helpers are allocation-free and use `core` only. There are no third-party
+dependencies. Registration returns a `Result` when the host can reject a
+descriptor.
 
-## Important limitations
+## ABI v3 world generation
 
-ABI v1 registers static content during `pc_mod_init`. It does not keep a Rust runtime ticking after initialization. Entity callbacks and more advanced world-generation contexts are planned for ABI v2 (4.21.0). Shader integration is separate and planned for 4.22.0.
+Custom biome descriptors select a temperature/moisture range, an elevation
+range, surface and filler blocks, and one of the engine-owned terrain profiles:
+`rolling`, `dunes`, `ridges`, `mesa` or `flat`.
+
+Terrain modifiers apply the same bounded profiles to climate/elevation bands.
+The engine—not the mod—owns terrain sampling, chunk scheduling and block writes.
+The worker limits each mod to eight biome registrations and eight terrain
+modifiers, with an aggregate per-world cap.
+
+## Compatibility and sandbox
+
+- ABI v1: static blocks, recipes and world features.
+- ABI v2: declarative entities and bounded surface structures.
+- ABI v3: bounded custom biomes and declarative terrain profiles.
+- WebAssembly modules use the documented `picocraft` imports only.
+- No WASI filesystem, networking, browser APIs or arbitrary frame callbacks.
+- The worker retains its memory limit and validates descriptors before passing
+  them to the engine.
+
+Keep a mod's `abiVersion` and requested `capabilities` aligned with the API
+it uses. The crate's package name remains `picocraft-mod-sdk` so existing path
+dependencies and imports do not need to be renamed.

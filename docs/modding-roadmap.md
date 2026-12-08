@@ -1,4 +1,4 @@
-# PicoCraft modding roadmap
+# BoxCraft modding roadmap
 
 This document separates implemented preview groundwork from future milestones.
 
@@ -117,3 +117,24 @@ Not yet implemented:
 ## QA dummy
 
 The white QA dummy remains a development-only test actor. Its suite now checks ABI v2 runtime availability, world entity/structure summaries and the entity lifecycle event surface. Visual entity-spawn and chunk-edge structure scenarios still need interactive browser QA.
+
+## 5.0.0 — World generation and ABI v3
+
+Implemented preview on `release/boxcraft-5.0.0-world-reforged`:
+- ABI v3 adds bounded `biomes.register` and `worldgen.terrain_profiles` descriptors.
+- Custom biome descriptors define climate ranges, elevation band, surface/filler blocks
+  and an engine-owned terrain profile.
+- Terrain modifiers apply seeded profiles inside bounded climate and elevation ranges.
+- Worker registration remains allowlisted, size-limited and isolated from the render loop.
+- The Rust SDK and starter crate register a Crystal Highlands biome and ridge profile.
+- ABI v1/v2 modules remain accepted by the worker and engine registry.
+- Biome terrain quality now directly affects hills, dunes, mesas, mountain ridges,
+  tropical relief and wetland flattening. Redwood and volcanic biomes receive distinct
+  vegetation and rock features.
+
+Before stable release:
+- Run full Python/JavaScript/Rust CI.
+- Browser-test several seeds and inspect coastline/river/chunk-boundary joins.
+- Run desktop and mobile WebGPU visual QA.
+- Confirm modded biome placement and Rust installation through the live manager.
+

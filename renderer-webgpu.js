@@ -1,5 +1,5 @@
 /*
- * UPDATE ID: 4.26.0-arena-refresh — keep aligned with index.html <title> and script cache keys.
+ * UPDATE ID: 5.0.0-boxcraft-world-reforged — keep aligned with index.html <title> and script cache keys.
  * PicoCraft WebGPU renderer
  * Three.js r187 native NodeMaterials. This renderer is intentionally WebGPU-only.
  * No WebGL fallback is permitted.
@@ -54,18 +54,18 @@ function updateDynamicGeometry(geometry, positions, colors, uvs) {
 
 export async function createPicoCraftWebGPURenderer(options = {}) {
   const { canvas, atlasCanvas, animalAtlasCanvas } = options;
-  if (!canvas) throw new Error('PicoCraft WebGPU renderer requires a canvas.');
+  if (!canvas) throw new Error('BoxCraft WebGPU renderer requires a canvas.');
   if (typeof globalThis.isSecureContext === 'boolean' && !globalThis.isSecureContext) {
-    throw new Error('WebGPU requires a secure context. Open PicoCraft over trusted HTTPS on this device.');
+    throw new Error('WebGPU requires a secure context. Open BoxCraft over trusted HTTPS on this device.');
   }
   if (!globalThis.navigator || !globalThis.navigator.gpu) {
     throw new Error('This browser does not expose WebGPU. Use a current browser/device with WebGPU support.');
   }
   if (!atlasCanvas || !animalAtlasCanvas) {
-    throw new Error('PicoCraft texture atlases were not created.');
+    throw new Error('BoxCraft texture atlases were not created.');
   }
   if (THREE.REVISION !== '187') {
-    throw new Error('PicoCraft expects Three.js r187; found r' + THREE.REVISION + '.');
+    throw new Error('BoxCraft expects Three.js r187; found r' + THREE.REVISION + '.');
   }
 
   const renderer = new THREE.WebGPURenderer({
@@ -101,7 +101,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
   } catch (error) {
     try { renderer.dispose(); } catch (_) {}
-    throw new Error('PicoCraft could not initialize WebGPU: ' + (error && error.message ? error.message : String(error)));
+    throw new Error('BoxCraft could not initialize WebGPU: ' + (error && error.message ? error.message : String(error)));
   }
 
   const device = renderer.backend.device;
@@ -123,7 +123,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const message = info && info.message
         ? info.message
         : 'The WebGPU device was lost.';
-      const error = new Error(message + ' Reload PicoCraft to create a new WebGPU device.');
+      const error = new Error(message + ' Reload BoxCraft to create a new WebGPU device.');
       if (typeof options.onDeviceLost === 'function') options.onDeviceLost(error);
     }).catch(error => {
       if (disposed) return;
@@ -388,6 +388,10 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     metalness: 0.02
   });
   const actorMaterial = new THREE.MeshBasicNodeMaterial({ vertexColors: true });
+  const itemDropMaterial = new THREE.MeshBasicNodeMaterial({
+    map: atlas, vertexColors: true, side: THREE.DoubleSide,
+    alphaTest: 0.18, toneMapped: false
+  });
 
   // Camera-attached first-person view model: both arms and both held items are
   // true WebGPU meshes using the same atlas as the world blocks.
@@ -528,6 +532,18 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     parent.add(pivot);
     return pivot;
   }
+
+  // Attach small details to an existing animated pivot in Blockbench units.
+  function addPlayerBoxToPivot(parent, bounds, parentPivotUnits, material) {
+    const size = [(bounds[3]-bounds[0])/19,(bounds[4]-bounds[1])/19,(bounds[5]-bounds[2])/19];
+    const center = [(bounds[0]+bounds[3])/38,(bounds[1]+bounds[4])/38,(bounds[2]+bounds[5])/38];
+    const mesh = new THREE.Mesh(new CORE.BoxGeometry(...size), material);
+    mesh.position.set(center[0]-parentPivotUnits[0]/19,center[1]-parentPivotUnits[1]/19,center[2]-parentPivotUnits[2]/19);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
   function createBlockbenchPlayerActor(actor) {
     const group = new THREE.Group();
     const materialColor = (value, fallback) => Array.isArray(value)
@@ -556,14 +572,14 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         : makePlayerPart(group,fallbackBounds,fallbackPivot,material);
     };
     const rig = {
-      leftLeg:addPart('right_leg',[-2,0,-5,3,14,0],[0,0,-4],pants),
-      rightLeg:addPart('left_leg',[-2,0,0,3,14,5],[0,0,2],pants),
+      leftLeg:addPart('right_leg',[-2,0,-5,3,14,0],[0,14,-4],pants),
+      rightLeg:addPart('left_leg',[-2,0,0,3,14,5],[0,14,2],pants),
       torso:addPart('torso',[-2,14,-5,3,28,5],[0,14,-4],shirt),
-      leftArm:addPart('right_arm',[-2,14,-10,3,28,-5],[0,14,-9],shirt),
-      rightArm:addPart('left_arm',[-2,14,5,3,28,10],[0,14,6],shirt),
+      leftArm:addPart('right_arm',[-2,14,-10,3,28,-5],[0,28,-9],shirt),
+      rightArm:addPart('left_arm',[-2,14,5,3,28,10],[0,28,6],shirt),
       head:addPart('head',[-5,28,-5,6,38,5],[0,28,-4],skin)
     };
-    makePlayerPart(group,[-5,37,-5,6,39,5],[0,28,-4],hair);
+    addPlayerBoxToPivot(rig.head,[-5,37,-5,6,39,5],[0,28,-4],hair);
     const attachHeldItem = (arm, itemId, materialName, isBlock) => {
       const id=Number(itemId)||0;
       if (!id) return;
@@ -574,7 +590,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         // Match the Blockbench grip offset for tools, and anchor other
         // inventory models lower in the palm instead of near the shoulder.
         if (isTool) itemModel.position.set(0,0,0);
-        heldRoot.position.set(0,isTool?-.10:-.62,.08);
+        heldRoot.position.set(0,(isTool?-.10:-.62)-14/19,.08);
         heldRoot.scale.setScalar(19/16);
         heldRoot.rotation.set(.18,0,-.18);
         arm.add(heldRoot);
@@ -583,8 +599,8 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     attachHeldItem(rig.rightArm,actor.held,actor.mainMaterial,actor.mainIsBlock);
     attachHeldItem(rig.leftArm,actor.offhand,actor.offhandMaterial,actor.offhandIsBlock);
     const bootMaterial = new THREE.MeshStandardNodeMaterial({color:0x28231f,roughness:.98});
-    makePlayerPart(group,[-2,0,-5,3,3,0],[0,0,-4],bootMaterial);
-    makePlayerPart(group,[-2,0,0,3,3,5],[0,0,2],bootMaterial);
+    addPlayerBoxToPivot(rig.leftLeg,[-2,0,-5,3,3,0],[0,14,-4],bootMaterial);
+    addPlayerBoxToPivot(rig.rightLeg,[-2,0,0,3,3,5],[0,14,2],bootMaterial);
     group.userData.rig=rig;
     group.userData.materials=[skin,shirt,pants,hair,detail,bootMaterial];
     group.userData.skinKey=String(actor.skin||'classic');
@@ -619,30 +635,26 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
       const stride=Number(actor.stride)||0, armSwing=Number(actor.armSwing)||0;
       const bodyLean=Number(actor.bodyLean)||0;
       const actionSwing=Number(actor.actionSwing)||0;
-      // The rig faces along Z; rotate around Z to swing limbs across the
-      // player's left/right sides rather than pitching them forward/back.
-      // This Blockbench rig is laid out with its shoulder/hip width on Z,
-      // so X rotation swings arms and legs laterally. Z rotation tips them
-      // along the forward/back axis and makes the walk look corkscrewed.
-      rig.leftLeg.rotation.x=0;
-      rig.rightLeg.rotation.x=0;
-      rig.leftArm.rotation.x=0;
-      rig.rightArm.rotation.x=0;
-      // Smooth small frame-to-frame movement changes instead of snapping each
-      // limb directly to a noisy position-derived animation sample.
+      // The Blockbench rig faces local +X; arms and legs are separated along
+      // local Z. Forward/backward limb swing is therefore a rotation around Z.
+      // Hips and shoulders are the pivots, not the feet and hands.
       const animNow=performance.now();
       const lastAnim=Number(group.userData.lastAnimUpdate)||0;
       const animDt=lastAnim?Math.max(0,Math.min(.05,(animNow-lastAnim)*.001)):1;
-      const animBlend=lastAnim?1-Math.exp(-animDt*22):1;
-      const setLimbRotation=(limb,target)=>{
+      const animBlend=lastAnim?1-Math.exp(-animDt*18):1;
+      const setPivotRotation=(limb,target)=>{
         limb.rotation.z += (target-limb.rotation.z)*animBlend;
+        limb.rotation.x *= 1-animBlend;
+        limb.rotation.y *= 1-animBlend;
       };
-      setLimbRotation(rig.leftLeg,stride + jump*.12);
-      setLimbRotation(rig.rightLeg,-stride + jump*.12);
-      setLimbRotation(rig.leftArm,armSwing + actionSwing*.16);
-      setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72);
-      setLimbRotation(rig.torso,bodyLean + jump*.035);
-      setLimbRotation(rig.head,-bodyLean*.32 - jump*.05);
+      // Opposing legs and arms form a compact, natural walk cycle. The torso
+      // and head counter-rotate slightly to keep the upper body composed.
+      setPivotRotation(rig.leftLeg, stride + jump*.06);
+      setPivotRotation(rig.rightLeg, -stride + jump*.06);
+      setPivotRotation(rig.leftArm, armSwing + actionSwing*.12);
+      setPivotRotation(rig.rightArm, -armSwing + actionSwing*.48);
+      setPivotRotation(rig.torso, bodyLean + jump*.018);
+      setPivotRotation(rig.head, -bodyLean*.24 - jump*.025);
       // A tiny idle breath keeps a stationary avatar from looking frozen.
       rig.torso.scale.y=1 + Math.sin(animNow*.0022)*.006;
       group.userData.lastAnimUpdate=animNow;
@@ -1467,6 +1479,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     }
     waterMaterial.dispose();
     actorMaterial.dispose();
+    itemDropMaterial.dispose();
     animalMaterial.dispose();
     crackMaterial.dispose();
     for (const material of shaderMaterials.values()) material.dispose();
@@ -1500,6 +1513,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
     syncChunkMesh: syncChunkMeshWithKeys,
     removeChunk,
     setGeometryLayer: (name, positions, colors, uvs) => setDynamicLayer(name, positions, colors, uvs, actorMaterial, 20),
+    setItemDropLayer: (positions, colors, uvs) => setDynamicLayer('itemDrops', positions, colors, uvs, itemDropMaterial, 18),
     setAnimalLayer,
     setAnimalModels,
     setPlayerActorLayer,

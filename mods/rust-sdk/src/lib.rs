@@ -1,7 +1,7 @@
 #![no_std]
 
-//! Allocation-free helpers for PicoCraft Rust mods compiled to WebAssembly.
-//! The v2 host keeps the v1 functions and adds static entity and structure descriptors.
+//! Allocation-free helpers for BoxCraft Rust mods compiled to WebAssembly.
+//! ABI v3 adds declarative custom biome and terrain-profile descriptors; v1/v2 remain supported.
 
 #[link(wasm_import_module = "picocraft")]
 extern "C" {
@@ -12,9 +12,11 @@ extern "C" {
     fn pico_register_world_feature_json(pointer: *const u8, length: u32) -> i32;
     fn pico_register_entity_json(pointer: *const u8, length: u32) -> i32;
     fn pico_register_structure_json(pointer: *const u8, length: u32) -> i32;
+    fn pico_register_biome_json(pointer: *const u8, length: u32) -> i32;
+    fn pico_register_terrain_modifier_json(pointer: *const u8, length: u32) -> i32;
 }
 
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BlockModel { Cube = 0, CrossedPlant = 1 }
@@ -68,5 +70,19 @@ pub fn register_entity_json(json: &str) -> Result<u32, ModError> {
 pub fn register_structure_json(json: &str) -> Result<u32, ModError> {
     let length=checked_length(json.len())?;
     let result=unsafe { pico_register_structure_json(json.as_ptr(),length) };
+    if result<0 {Err(ModError::HostRejected)} else {Ok(result as u32)}
+}
+
+/// Register a biome with bounded temperature/moisture ranges and engine-owned surface blocks.
+pub fn register_biome_json(json: &str) -> Result<u32, ModError> {
+    let length=checked_length(json.len())?;
+    let result=unsafe { pico_register_biome_json(json.as_ptr(),length) };
+    if result<0 {Err(ModError::HostRejected)} else {Ok(result as u32)}
+}
+
+/// Register an engine-owned deterministic terrain profile for a climate/elevation range.
+pub fn register_terrain_modifier_json(json: &str) -> Result<u32, ModError> {
+    let length=checked_length(json.len())?;
+    let result=unsafe { pico_register_terrain_modifier_json(json.as_ptr(),length) };
     if result<0 {Err(ModError::HostRejected)} else {Ok(result as u32)}
 }

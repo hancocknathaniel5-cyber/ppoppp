@@ -1,4 +1,4 @@
-# PicoCraft HTTP origin for Cloudflare Tunnel - v4.7.2
+# BoxCraft HTTP origin for Cloudflare Tunnel - v5.0.0
 # Keep win.py, index.html and engine.js in the same folder.
 # main_pico.py remains the separate Raspberry Pi Pico firmware.
 
@@ -77,7 +77,7 @@ def snapshot(room):
                            "ready": p.get("ready", False), "host": pid == room["host"]})
     return {"t": "room_update", "code": room["code"], "game": room["game"],
             "seed": room.get("seed", "12345"), "mode": room.get("mode", "survival"),
-            "world_name": room.get("world_name", "My PicoCraft World"),
+            "world_name": room.get("world_name", "My BoxCraft World"),
             "started": bool(room.get("started")), "players": people,
             "status": "World running" if room["started"] and room["game"] == "world" else ("Match running" if room["started"] else "Waiting for players")}
 
@@ -87,7 +87,7 @@ def world_start_payload(room):
         "t": "world_start", "code": room["code"], "game": "world",
         "seed": room.get("seed", "12345"),
         "mode": room.get("mode", "survival"),
-        "world_name": room.get("world_name", "My PicoCraft World"),
+        "world_name": room.get("world_name", "My BoxCraft World"),
         "time": room.get("world_time", 0.25),
         "players": snapshot(room)["players"],
         "avatars": room_players(room),
@@ -222,8 +222,8 @@ def safe_name(value):
 
 
 def safe_world_name(value):
-    name = str(value or "My PicoCraft World").replace("<", "").replace(">", "").strip()
-    return name[:24] or "My PicoCraft World"
+    name = str(value or "My BoxCraft World").replace("<", "").replace(">", "").strip()
+    return name[:24] or "My BoxCraft World"
 
 
 def process_message(pid, data):
@@ -267,7 +267,7 @@ def process_message(pid, data):
             mode = data.get("mode", "survival")
             if mode not in ("creative", "survival"):
                 mode = "survival"
-            world_name = safe_world_name(data.get("world_name", "My PicoCraft World"))
+            world_name = safe_world_name(data.get("world_name", "My BoxCraft World"))
             saved_blocks = {}
             if game == "world" and isinstance(data.get("saved_blocks"), list):
                 for entry in data.get("saved_blocks", [])[:2500]:
@@ -703,7 +703,7 @@ def websocket_loop(sock, pid):
                 pass
 
 
-class PicoCraftHandler(BaseHTTPRequestHandler):
+class BoxCraftHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -718,7 +718,7 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/status":
             with lock:
                 body = json.dumps({"online": True, "players": len(clients), "rooms": len(rooms),
-                                   "game": "PicoCraft", "version": "4.7.0-webgpu-preview",
+                                   "game": "BoxCraft", "version": "5.0.0-world-reforged",
                                    "api_version": 3, "protocol": "picocraft-realtime-3",
                                    "max_players": MAX_CLIENTS, "room_limit": ROOM_LIMIT,
                                    "max_world_edits": MAX_WORLD_EDITS, "max_block_id": 130, "min_world_y": -100, "max_world_y": 60,
@@ -805,13 +805,13 @@ class PicoCraftHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("PicoCraft HTTP Origin v4.7.2")
+    print("BoxCraft HTTP Origin v5.0.0")
     print("Game files folder:", os.path.abspath(os.path.dirname(__file__)))
     print("Bind address:", HOST)
     print("Port:", PORT)
     server = None
     try:
-        server = ThreadingHTTPServer((HOST, PORT), PicoCraftHandler)
+        server = ThreadingHTTPServer((HOST, PORT), BoxCraftHandler)
         server.daemon_threads = True
         print("Local game URL: http://127.0.0.1:%d" % PORT)
         print("API status: http://127.0.0.1:%d/api/status" % PORT)
@@ -823,9 +823,9 @@ if __name__ == "__main__":
         print("Set PICOCRAFT_MAX_CLIENTS to adjust the host limit.")
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\\nStopping PicoCraft...")
+        print("\\nStopping BoxCraft...")
     except OSError as error:
-        print("[FATAL] PicoCraft could not start or lost its socket:", error)
+        print("[FATAL] BoxCraft could not start or lost its socket:", error)
     finally:
         if server is not None:
             server.server_close()

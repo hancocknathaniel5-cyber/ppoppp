@@ -13,13 +13,15 @@ SCHEMA = json.loads((ROOT / "mods" / "abi" / "manifest.schema.json").read_text(e
 class ModdingAbiChecks(unittest.TestCase):
     def test_manifest_schema_is_versioned(self):
         self.assertEqual(SCHEMA["properties"]["format"]["const"], "picocraft-wasm-mod")
-        self.assertEqual(SCHEMA["properties"]["abiVersion"]["enum"], [1, 2])
+        self.assertEqual(SCHEMA["properties"]["abiVersion"]["enum"], [1, 2, 3])
 
     def test_wasm_worker_uses_a_narrow_import_allowlist(self):
         self.assertIn("item.module !== 'picocraft'", WORKER)
         self.assertIn("item.kind !== 'function'", WORKER)
         self.assertIn("ABI_V1_IMPORTS", WORKER)
         self.assertIn("ABI_V2_IMPORTS", WORKER)
+        self.assertIn("ABI_V3_IMPORTS", WORKER)
+        self.assertIn("ABI_V3_CAPABILITIES", WORKER)
         self.assertIn("SUPPORTED_ABI_VERSIONS", WORKER)
         self.assertNotIn("wasi_snapshot_preview1", WORKER)
 
@@ -66,6 +68,20 @@ class ModdingAbiChecks(unittest.TestCase):
         self.assertIn("pico_register_block", sdk)
         self.assertIn('picocraft-mod-sdk = { path = "../rust-sdk" }', cargo)
         self.assertTrue((ROOT / "mods" / "rust-template" / "Cargo.toml").is_file())
+
+
+    def test_abi_v3_registers_bounded_biomes_and_terrain_profiles(self):
+        self.assertIn("pico_register_biome_json", WORKER)
+        self.assertIn("pico_register_terrain_modifier_json", WORKER)
+        self.assertIn("MAX_BIOMES = 8", WORKER)
+        self.assertIn("MAX_TERRAIN_MODIFIERS = 8", WORKER)
+        self.assertIn("biomes.register", WORKER)
+        self.assertIn("worldgen.terrain_profiles", WORKER)
+        self.assertIn("activeModBiomes", ENGINE)
+        self.assertIn("activeModTerrainModifiers", ENGINE)
+        self.assertIn("terrainPlan.customBiome", ENGINE)
+        sdk = (ROOT / "mods" / "rust-sdk" / "src" / "lib.rs").read_text(encoding="utf-8")
+        self.assertIn("pub const ABI_VERSION: u32 = 3;", sdk)
 
 
 if __name__ == "__main__":

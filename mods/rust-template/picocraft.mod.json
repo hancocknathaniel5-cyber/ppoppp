@@ -1,10 +1,10 @@
 {
   "format": "picocraft-wasm-mod",
-  "abiVersion": 2,
+  "abiVersion": 3,
   "id": "example.rust-starter",
   "name": "Rust Starter",
-  "version": "2.0.0",
-  "author": "PicoCraft",
-  "description": "Registers a block, a small wandering entity and a deterministic world structure.",
-  "capabilities": ["logging", "content.blocks", "entities.register", "worldgen.structures"]
+  "version": "3.0.0",
+  "author": "BoxCraft",
+  "description": "Registers a block, entity, structure, custom biome and deterministic terrain profile.",
+  "capabilities": ["logging", "content.blocks", "entities.register", "worldgen.structures", "biomes.register", "worldgen.terrain_profiles"]
 }

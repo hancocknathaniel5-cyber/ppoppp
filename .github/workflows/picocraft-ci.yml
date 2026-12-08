@@ -1,4 +1,4 @@
-name: PicoCraft CI
+name: BoxCraft CI
 
 on:
   push:
@@ -6,10 +6,12 @@ on:
       - main
       - "fix/**"
       - "feature/**"
+      - "release/**"
   pull_request:
     branches:
       - main
       - "fix/**"
+      - "feature/**"
   workflow_dispatch:
 
 jobs:
@@ -59,11 +61,11 @@ jobs:
         if: success()
         run: |
           mkdir -p dist
-          zip -r dist/PicoCraft-4.21.0-rust-entity-worldgen-preview.zip index.html app.js engine.js renderer-webgpu.js mod-runtime.js mod-worker.js qa-bot.js assets/models mods three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/modding-roadmap.md
+          zip -r dist/BoxCraft-5.0.0-world-reforged.zip index.html app.js engine.js renderer-webgpu.js mod-runtime.js mod-worker.js qa-bot.js assets/models mods three/three.webgpu.js three/three.tsl.js three/three.core.js THREE-LICENSE.txt win.py docs/modding-roadmap.md docs/5.0.0-world-reforged.md
       - name: Upload test build
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: PicoCraft-4.21.0-rust-entity-worldgen-preview
-          path: dist/PicoCraft-4.21.0-rust-entity-worldgen-preview.zip
+          name: BoxCraft-5.0.0-world-reforged
+          path: dist/BoxCraft-5.0.0-world-reforged.zip
           if-no-files-found: error

@@ -1,27 +1,72 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://picocraft.example/schemas/wasm-mod-v2.json",
-  "title": "PicoCraft WebAssembly Mod Manifest ABI v1-v2",
+  "$id": "https://github.com/hancocknathaniel5-cyber/ppoppp/blob/release/boxcraft-5.0.0-world-reforged/mods/abi/manifest.schema.json",
+  "title": "BoxCraft WebAssembly Mod Manifest ABI v1-v3",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "abiVersion", "id", "name", "version"],
+  "required": [
+    "format",
+    "abiVersion",
+    "id",
+    "name",
+    "version"
+  ],
   "properties": {
-    "format": { "const": "picocraft-wasm-mod" },
-    "abiVersion": { "enum": [1, 2] },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,47}$" },
-    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
-    "version": { "type": "string", "minLength": 1, "maxLength": 24 },
-    "author": { "type": "string", "maxLength": 80 },
-    "description": { "type": "string", "maxLength": 500 },
+    "format": {
+      "const": "picocraft-wasm-mod"
+    },
+    "abiVersion": {
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 24
+    },
+    "author": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
     "capabilities": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "enum": ["logging", "content.blocks", "content.recipes", "worldgen.features", "entities.register", "worldgen.structures"] }
+      "items": {
+        "enum": [
+          "logging",
+          "content.blocks",
+          "content.recipes",
+          "worldgen.features",
+          "entities.register",
+          "worldgen.structures",
+          "biomes.register",
+          "worldgen.terrain_profiles"
+        ]
+      }
     },
     "dependencies": {
       "type": "array",
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,47}$" }
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]{1,47}$"
+      }
     }
   }
 }

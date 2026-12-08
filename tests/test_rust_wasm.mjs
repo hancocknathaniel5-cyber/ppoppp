@@ -52,7 +52,9 @@ const allowedImports = new Set([
   'pico_register_recipe_json',
   'pico_register_world_feature_json',
   'pico_register_entity_json',
-  'pico_register_structure_json'
+  'pico_register_structure_json',
+  'pico_register_biome_json',
+  'pico_register_terrain_modifier_json'
 ]);
 const imports = WebAssembly.Module.imports(module);
 for (const item of imports) {
@@ -68,10 +70,12 @@ let memory = null;
 const registeredBlocks = [];
 const registeredEntities = [];
 const registeredStructures = [];
+const registeredBiomes = [];
+const registeredTerrainModifiers = [];
 const logMessages = [];
 const decode = (pointer, length) => new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(memory.buffer, pointer, length));
 const host = {
-  pico_api_version: () => 2,
+  pico_api_version: () => 3,
   pico_log: (pointer, length) => logMessages.push(decode(pointer, length)),
   pico_register_block: (pointer, length, red, green, blue, solid, model) => {
     registeredBlocks.push({ name:decode(pointer,length), color:[red,green,blue], solid:solid!==0, model });
@@ -86,13 +90,21 @@ const host = {
   pico_register_structure_json: (pointer,length) => {
     registeredStructures.push(JSON.parse(decode(pointer,length)));
     return registeredStructures.length;
+  },
+  pico_register_biome_json: (pointer,length) => {
+    registeredBiomes.push(JSON.parse(decode(pointer,length)));
+    return registeredBiomes.length;
+  },
+  pico_register_terrain_modifier_json: (pointer,length) => {
+    registeredTerrainModifiers.push(JSON.parse(decode(pointer,length)));
+    return registeredTerrainModifiers.length;
   }
 };
 const instance = await WebAssembly.instantiate(module, { picocraft: host });
 memory = instance.exports.memory;
 assert.ok(memory instanceof WebAssembly.Memory, 'Exported memory is a WebAssembly.Memory');
 assert.ok(memory.buffer.byteLength <= 16 * 1024 * 1024, 'Runtime memory starts within ABI limit');
-assert.equal(instance.exports.pc_mod_init(2), 0, 'Rust mod initialization succeeds');
+assert.equal(instance.exports.pc_mod_init(3), 0, 'Rust mod initialization succeeds');
 assert.equal(registeredBlocks.length, 1, 'Starter registers exactly one block');
 assert.equal(registeredEntities.length, 1, 'Starter registers one custom entity');
 assert.equal(registeredEntities[0].id, 'glow_wisp');
@@ -101,13 +113,18 @@ assert.equal(registeredEntities[0].behaviour, 'wander');
 assert.equal(registeredStructures.length, 1, 'Starter registers one deterministic structure');
 assert.equal(registeredStructures[0].id, 'mossy_shrine');
 assert.equal(registeredStructures[0].blocks.length, 7);
+assert.equal(registeredBiomes.length, 1, 'Starter registers one custom biome');
+assert.equal(registeredBiomes[0].id, 'crystal_highlands');
+assert.equal(registeredBiomes[0].terrainProfile, 'ridges');
+assert.equal(registeredTerrainModifiers.length, 1, 'Starter registers one terrain profile modifier');
+assert.equal(registeredTerrainModifiers[0].profile, 'ridges');
 assert.equal(registeredBlocks[0].name, 'Rust Crystal');
 for (const [index, expected] of [0.25, 0.72, 0.88].entries()) {
   assert.ok(Math.abs(registeredBlocks[0].color[index] - expected) < 1e-6, 'Registered RGB component matches the Rust source');
 }
 assert.equal(registeredBlocks[0].solid, true);
 assert.equal(registeredBlocks[0].model, 0);
-assert.deepEqual(logMessages, ['Rust Crystal, Glow Wisp and Mossy Shrine registered.']);
+assert.deepEqual(logMessages, ['Rust Crystal, Glow Wisp, Mossy Shrine and Crystal Highlands registered.']);
 assert.ok(memory.buffer.byteLength <= 16 * 1024 * 1024, 'Runtime memory remains within ABI limit after initialization');
 
 console.log('Rust/WASM ABI v2 integration test passed (memory maximum: ' + memoryMaximum + ' pages).');

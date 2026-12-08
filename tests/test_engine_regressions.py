@@ -93,11 +93,11 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("Math.floor(MESH_Y_LAYERS_PER_FRAME * 1.5)", ENGINE)
 
     def test_engine_version_reflects_chunk_performance_release(self):
-        self.assertIn("4.25.3-terrain-actors-hitboxes", ENGINE)
+        self.assertIn("5.0.0-boxcraft-world-reforged", ENGINE)
 
     def test_renderer_is_strict_webgpu_and_integrated_into_engine(self):
         self.assertIn("import(WEBGPU_RENDERER_URL)", ENGINE)
-        self.assertIn("new URL('./renderer-webgpu.js?v=4.25.3-terrain-actors-hitboxes', ENGINE_SCRIPT_URL).href", ENGINE)
+        self.assertIn("new URL('./renderer-webgpu.js?v=5.0.0-boxcraft-world-reforged', ENGINE_SCRIPT_URL).href", ENGINE)
         self.assertIn("createPicoCraftWebGPURenderer(", ENGINE)
         self.assertIn("threeRenderer.syncChunkMesh(", ENGINE)
         self.assertIn("threeRenderer.renderFrame(", ENGINE)
@@ -124,7 +124,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("if (disposed || deviceLost) return;", RENDERER)
         self.assertIn("onDeviceLost: error =>", ENGINE)
         self.assertIn("webgpu-device-lost", ENGINE)
-        self.assertIn("Reload PicoCraft to continue.", ENGINE)
+        self.assertIn("Reload BoxCraft to continue.", ENGINE)
 
     def test_webgpu_startup_requires_secure_context_and_navigator_gpu(self):
         self.assertIn("global.isSecureContext", ENGINE)
@@ -157,7 +157,7 @@ class EngineRegressionChecks(unittest.TestCase):
         page = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("three-bridge.js", page)
         self.assertNotIn("PicoCraftThreeReady", page)
-        self.assertIn('<script src="engine.js?v=4.25.3-terrain-actors-hitboxes-20261205"></script>', page)
+        self.assertIn('<script src="engine.js?v=5.0.0-boxcraft-world-reforged"></script>', page)
 
 
     def test_block_raycast_uses_face_normal_for_placement(self):
@@ -273,10 +273,10 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("global.requestAnimationFrame(frame)", body)
 
     def test_water_biome_height_limits_match_their_water_surfaces(self):
-        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 11, mangrove_swamp: 12 });", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.river", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.lake", ENGINE)
-        self.assertIn("elevation < WATER_BIOME_LEVELS.ocean", ENGINE)
+        self.assertIn("const WATER_BIOME_LEVELS = Object.freeze({ ocean: 13, river: 10, lake: 10, mangrove_swamp: 10 });", ENGINE)
+        self.assertIn("waterLevel: waterAgreement ? waterAgreement.waterLevel : null", ENGINE)
+        self.assertIn("height < proposal.waterLevel - 1", ENGINE)
+        self.assertIn("waterY < waterSurfaceY", ENGINE)
 
     def test_water_frontier_prioritises_nearby_cells_and_rescans_loaded_chunks(self):
         self.assertIn("function queueWaterCell(", ENGINE)
@@ -301,7 +301,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn('$("debugButton").addEventListener("click"', APP)
 
     def test_host_uses_local_http_origin_behind_cloudflare_tunnel(self):
-        self.assertIn("PicoCraft HTTP Origin v4.7.2", HOST)
+        self.assertIn("BoxCraft HTTP Origin v5.0.0", HOST)
+        self.assertIn('"game": "BoxCraft", "version": "5.0.0-world-reforged"', HOST)
         self.assertIn('PICOCRAFT_HOST', HOST)
         self.assertIn('PORT', HOST)
         self.assertIn('Cache-Control', HOST)
@@ -311,7 +312,7 @@ class EngineRegressionChecks(unittest.TestCase):
 
     def test_stability_build_packages_current_mod_preview(self):
         workflow = (ROOT / ".github" / "workflows" / "picocraft-ci.yml").read_text(encoding="utf-8")
-        self.assertIn("PicoCraft-4.21.0-rust-entity-worldgen-preview.zip", workflow)
+        self.assertIn("BoxCraft-5.0.0-world-reforged.zip", workflow)
         for required_file in ["index.html", "app.js", "engine.js", "mod-runtime.js", "mod-worker.js", "qa-bot.js", "mods", "docs/modding-roadmap.md"]:
             self.assertIn(required_file, workflow)
 
@@ -332,8 +333,8 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("lightSourcesByChunk.delete(key)", ENGINE)
         self.assertIn("localLights,", ENGINE)
 
-    def test_webgpu_renderer_uses_eight_real_point_lights_without_shadow_maps(self):
-        self.assertIn("const MAX_LOCAL_LIGHTS = 8;", RENDERER)
+    def test_webgpu_renderer_uses_ten_real_point_lights_without_shadow_maps(self):
+        self.assertIn("const MAX_LOCAL_LIGHTS = 10;", RENDERER)
         self.assertIn("new THREE.PointLight(0xffb45c, 0, 12, 2)", RENDERER)
         self.assertIn("light.castShadow = false;", RENDERER)
         self.assertIn("const activeLights = Array.isArray(frame.localLights) ? frame.localLights : [];", RENDERER)
@@ -402,16 +403,40 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("isWaterBlock(id) || isLeafBlock(id)", ENGINE)
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
-    def test_player_walk_animation_uses_forward_axis_and_stable_gait(self):
+    def test_player_walk_animation_uses_model_facing_axis_and_joint_pivots(self):
         self.assertIn("group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;", RENDERER)
-        self.assertIn("rig.leftLeg.rotation.x=0", RENDERER)
-        self.assertIn("rig.rightLeg.rotation.x=0", RENDERER)
+        self.assertIn("The Blockbench rig faces local +X", RENDERER)
         self.assertIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftLeg,stride + jump*.12)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightLeg,-stride + jump*.12)", RENDERER)
-        self.assertIn("setLimbRotation(rig.leftArm,armSwing + actionSwing*.16)", RENDERER)
-        self.assertIn("setLimbRotation(rig.rightArm,-armSwing + actionSwing*.72)", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.head", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.leftLeg", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.rightLeg", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftLeg, stride + jump*.06);", RENDERER)
+        self.assertIn("setPivotRotation(rig.rightLeg, -stride + jump*.06);", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftArm, armSwing + actionSwing*.12);", RENDERER)
+        self.assertIn("setPivotRotation(rig.rightArm, -armSwing + actionSwing*.48);", RENDERER)
+        rig = json.loads((ROOT / "assets" / "models" / "player-rig.json").read_text(encoding="utf-8"))
+        pivots = {part["name"]: part["pivot"] for part in rig["parts"]}
+        self.assertEqual(pivots["right_leg"], [0, 14, -4])
+        self.assertEqual(pivots["left_leg"], [0, 14, 2])
+        self.assertEqual(pivots["right_arm"], [0, 28, -9])
+        self.assertEqual(pivots["left_arm"], [0, 28, 6])
         self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
+
+    def test_dropped_items_use_atlas_uvs_and_their_own_render_layer(self):
+        self.assertIn("function itemTileUV(id)", ENGINE)
+        self.assertIn("function appendDropBlockBox", ENGINE)
+        self.assertIn("function appendDropSprite", ENGINE)
+        self.assertIn("threeRenderer.setItemDropLayer(itemPositions,itemColors,itemUVs)", ENGINE)
+        self.assertIn("setItemDropLayer: (positions, colors, uvs) => setDynamicLayer('itemDrops'", RENDERER)
+        self.assertIn("const itemIconIds=", ENGINE)
+        self.assertIn("drawItemTile(id)", ENGINE)
+
+    def test_crystal_caves_have_seeded_biome_and_floor_clusters(self):
+        self.assertIn("return 'crystal_caves';", ENGINE)
+        self.assertIn("crystal_caves: 'Crystal Caverns'", ENGINE)
+        self.assertIn("const crystalGrid = 48;", ENGINE)
+        self.assertIn("isCaveVoxel(anchorX, candidateY, anchorZ, surfaceTop)", ENGINE)
+        self.assertIn("putLocalGenerated(chunk,wx,floorY+h,wz,crystalId)", ENGINE)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
         for block_id in [145,146,147,148,149]:
@@ -466,7 +491,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("localAvatarSpeed += (measuredSpeed - localAvatarSpeed) * (1 - Math.exp(-animDt * 9));", ENGINE)
         self.assertIn("localAvatarWalkPhase += localAvatarSpeed * animDt * 1.45;", ENGINE)
         self.assertIn("localAvatarMovementBlend", ENGINE)
-        self.assertIn("(.30 + .07 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
+        self.assertIn("(.23 + .05 * localAvatarSprintBlend) * localAvatarMovementBlend", ENGINE)
         self.assertNotIn("movedDistance * 10.5", ENGINE)
         self.assertNotIn("const moving = keys.has('w') || keys.has('a')", ENGINE)
 
@@ -490,21 +515,22 @@ class EngineRegressionChecks(unittest.TestCase):
     def test_kelp_and_seagrass_use_dedicated_aquatic_models(self):
         self.assertIn("if (id === 94)", ENGINE)
         self.assertIn("if (id === 95)", ENGINE)
-        self.assertIn("const waterDepth = waterLevel - top;", ENGINE)
+        self.assertIn("const waterDepth = waterSurfaceY - top - 1;", ENGINE)
         self.assertIn("const kelpHeight = Math.min(", ENGINE)
         self.assertIn("Math.max(1, waterDepth - 1)", ENGINE)
         self.assertIn("if (isWaterBlock(chunk.blocks[kelpIndex]))", ENGINE)
         self.assertIn("const ribbonA = [", ENGINE)
         self.assertIn("const fronds = [", ENGINE)
 
-    def test_rendered_chunks_seed_surface_water_into_the_nearby_simulation(self):
+    def test_rendered_chunks_do_not_seed_natural_surface_water_into_simulation(self):
         self.assertIn("waterSimulationSeeded: false", ENGINE)
         self.assertIn("function seedRenderedChunkWater(", ENGINE)
         self.assertIn("function seedNearbyRenderedChunkWater(", ENGINE)
         self.assertIn("seedRenderedChunkWater(chunk);", ENGINE)
         self.assertIn("seedNearbyRenderedChunkWater();", ENGINE)
         self.assertIn("chunk.threeSynced && !chunk.waterSimulationSeeded", ENGINE)
-        self.assertIn("queueWaterCell(wx, y, wz);", ENGINE)
+        self.assertIn("Generated oceans, rivers and lakes are static terrain", ENGINE)
+        self.assertNotIn("queueWaterCell(wx, y, wz);", ENGINE)
 
     def test_grass_top_uses_a_smooth_local_climate_gradient(self):
         start = ENGINE.index("function faceColor(")
@@ -565,7 +591,12 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("entry.walkBlend", ENGINE)
         self.assertIn("Math.min(7,entry.animSpeed)*animDt*1.7", ENGINE)
         self.assertIn("Math.exp(-animDt * 8)", ENGINE)
-        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*22):1", RENDERER)
+        self.assertIn("const animBlend=lastAnim?1-Math.exp(-animDt*18):1", RENDERER)
+        self.assertIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
+        self.assertIn("setPivotRotation(rig.leftLeg, stride + jump*.06);", RENDERER)
+        self.assertNotIn("limb.rotation.x += (target-limb.rotation.x)*animBlend;", RENDERER)
+        self.assertIn("const stride = Math.sin(localAvatarWalkPhase) * (.29 + .05 * localAvatarSprintBlend)", ENGINE)
+        self.assertIn("const armSwing = Math.sin(localAvatarWalkPhase + Math.PI) * (.23 + .05 * localAvatarSprintBlend)", ENGINE)
 
 
 
@@ -583,11 +614,16 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("x * 0.0058", ENGINE)
         self.assertIn("x * 0.012", ENGINE)
         self.assertIn("islandField - 0.57", ENGINE)
-        self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 4, -24 - Math.floor(", ENGINE)
+        self.assertIn("const oceanBed = Math.max(WORLD_MIN_Y + 10, -18 - Math.floor(", ENGINE)
         self.assertIn("function oceanShelfBlendAt(", ENGINE)
         self.assertIn("const islandShoreFade = 1 - smooth(", ENGINE)
         self.assertIn("const islandLift = Math.round(smooth(islandStrength) * (12 + islandVariation * 7))", ENGINE)
-        self.assertIn("oceanSupportAt(x, z)", ENGINE)
+        self.assertIn("oceanBlend = oceanShelfBlendAt(x, z, islandStrength) * offshoreFade", ENGINE)
+        self.assertIn("const oceanExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverWaterLevel = oceanBlend > 0.08", ENGINE)
+        self.assertIn("function oceanPotentialAt(x, z)", ENGINE)
+        self.assertNotIn("Math.hypot(x, z) <= 42", ENGINE)
 
     def test_mega_caves_use_two_fields_for_large_connected_chambers(self):
         start = ENGINE.index("function isCaveVoxel(")
@@ -598,13 +634,29 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("megaField > 0.53 && tunnelField > 0.72", body)
 
     def test_rivers_use_wider_continuous_channels_and_deep_beds(self):
-        self.assertIn("const width = 0.048 + widthNoise * 0.027;", ENGINE)
-        self.assertIn("const riverBed = 4 + Math.floor(", ENGINE)
+        self.assertIn("const width = 0.062 + widthNoise * 0.032;", ENGINE)
+        self.assertIn("const riverBed = 6 + Math.floor(", ENGINE)
         self.assertIn("const riverStrength = riverStrengthAt(x, z);", ENGINE)
-        self.assertIn("(riverStrength - 0.16) / 0.68", ENGINE)
+        self.assertIn("(riverStrength - 0.10) / 0.78", ENGINE)
         self.assertIn("const riverDistanceFade = smooth(", ENGINE)
         self.assertIn("const riverClimateFade =", ENGINE)
-        self.assertNotIn("distanceFromSpawn > 35 && riverStrength", ENGINE)
+        self.assertNotIn("distanceFromSpawn > 35", ENGINE)
+        self.assertNotIn("distanceFromSpawn > 32", ENGINE)
+
+    def test_water_bodies_have_exclusive_ownership_at_ocean_and_river_overlaps(self):
+        self.assertIn("const oceanExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("const riverExclusion = 1 - smooth(", ENGINE)
+        self.assertIn("riverWaterLevel = oceanBlend > 0.08", ENGINE)
+        self.assertIn("// LAKES are independent inland basins", ENGINE)
+
+    def test_natural_water_does_not_enter_dynamic_water_simulation(self):
+        start = ENGINE.index("function seedRenderedChunkWater(")
+        end = ENGINE.index("function seedNearbyRenderedChunkWater(", start)
+        body = ENGINE[start:end]
+        self.assertIn("Generated oceans, rivers and lakes are static terrain", body)
+        self.assertIn("chunk.waterSimulationSeeded = true;", body)
+        self.assertNotIn("queueWaterCell(", body)
+        self.assertIn("Only player-placed water in edits", body)
 
     def test_lake_and_mangrove_edges_use_gradual_banks(self):
         self.assertIn("(lakeStrength - 0.12) / 0.78", ENGINE)
@@ -614,7 +666,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("temperature > 0.68 && moisture > 0.52 && landSurface < 24", ENGINE)
 
     def test_dry_low_columns_are_filled_and_beaches_have_a_real_width(self):
-        self.assertIn("return Math.max(14, landSurface);", ENGINE)
+        self.assertIn(": Math.max(14, landSurface);", ENGINE)
         self.assertIn("for (let dz = -2; dz <= 2; dz++)", ENGINE)
         self.assertIn("if (distanceSquared > 5) continue;", ENGINE)
         self.assertIn("elevation > shorelineLevel + 5", ENGINE)
@@ -657,7 +709,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("y >= top - 16 && isCaveEntrance(x, y, z, top)", ENGINE)
 
     def test_surface_lava_springs_are_limited_to_rocky_biomes(self):
-        self.assertIn("const volcanicSurfaceBiome = biome === 'badlands' || biome === 'mountains' || biome === 'desert';", ENGINE)
+        self.assertIn("const volcanicSurfaceBiome = biome === 'volcanic' || biome === 'badlands' || biome === 'mountains' || biome === 'desert';", ENGINE)
         self.assertIn("surfaceLava && volcanicSurfaceBiome", ENGINE)
 
     def test_sprint_can_be_toggled_or_held_and_persists_as_a_setting(self):
@@ -720,17 +772,18 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertNotIn("Math.abs(dx) === 2 || Math.abs(dz) === 2", ENGINE)
 
     def test_water_terrain_has_no_hard_spawn_or_climate_height_rims(self):
-        start = ENGINE.index("function rawHeightAtUncached(")
-        end = ENGINE.index("// Temperature is a world climate field", start)
+        start = ENGINE.index("function terrainPlanAt(")
+        end = ENGINE.index("function rawHeightAtUncached", start)
         terrain = ENGINE[start:end]
         for gate in ["distanceFromSpawn > 42", "distanceFromSpawn > 35", "distanceFromSpawn > 32",
                      "temperature < 0.42 && moisture > 0.48",
                      "temperature < 0.78 && moisture > 0.18",
                      "temperature < 0.80 && moisture > 0.22"]:
             self.assertNotIn(gate, terrain)
-        for fade in ["offshoreFade", "coldTaigaFade", "riverDistanceFade", "riverClimateFade",
+        for fade in ["offshoreFade", "riverDistanceFade", "riverClimateFade",
                      "lakeDistanceFade", "lakeClimateFade", "mangroveBlend"]:
             self.assertIn(fade, terrain)
+        self.assertIn("waterCandidates = proposals.filter(proposal => height < proposal.waterLevel - 1)", terrain)
         # Keep generation scheduling untouched: all changes above are in height sampling.
         self.assertIn("function* generateChunkContent(chunk)", ENGINE)
 
@@ -753,6 +806,27 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("object.receiveShadow = true;", RENDERER)
         self.assertIn("emissive:0x000000,emissiveIntensity:0", RENDERER)
         self.assertIn("(1 - daylightFactor) * 0.085 * brightnessScale", RENDERER)
+
+    def test_water_uses_one_coordinator_surface_plane_without_overfill(self):
+        self.assertIn("waterSurfaceY = Number.isFinite(terrainPlan.waterLevel)", ENGINE)
+        self.assertIn("waterY < waterSurfaceY", ENGINE)
+        self.assertIn("proposal => height < proposal.waterLevel - 1", ENGINE)
+        self.assertIn("ocean: 13, river: 10, lake: 10, mangrove_swamp: 10", ENGINE)
+
+    def test_biome_generation_shapes_terrain_and_adds_distinct_features(self):
+        for marker in ["dunes", "mesas", "alpineRelief", "tropicalHills", "wetlandRelief",
+                       "redwood_forest", "volcanic", "spireHeight", "hoodooHeight"]:
+            self.assertIn(marker, ENGINE)
+
+    def test_mobile_seed_controls_are_present(self):
+        for marker in ['id="worldSeedRandom"', 'id="worldSeedCopy"',
+                       'id="worldRoomSeedRandom"', 'id="worldRoomSeedCopy"']:
+            self.assertIn(marker, PAGE)
+        self.assertIn("makeRandomWorldSeed()", APP)
+        self.assertIn('id="gameWorldSeed"', PAGE)
+        self.assertIn("seed: seedDisplay", ENGINE)
+        self.assertIn("5.0.0-boxcraft-world-reforged", PAGE)
+
 
 if __name__ == "__main__":
     unittest.main()
