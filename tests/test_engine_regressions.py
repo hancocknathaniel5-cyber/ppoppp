@@ -124,7 +124,7 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("if (disposed || deviceLost) return;", RENDERER)
         self.assertIn("onDeviceLost: error =>", ENGINE)
         self.assertIn("webgpu-device-lost", ENGINE)
-        self.assertIn("Reload PicoCraft to continue.", ENGINE)
+        self.assertIn("Reload BoxCraft to continue.", ENGINE)
 
     def test_webgpu_startup_requires_secure_context_and_navigator_gpu(self):
         self.assertIn("global.isSecureContext", ENGINE)
