@@ -557,11 +557,11 @@ function startGame(gameOptions = null) {
         try { picoGame.stop(); } catch (_) {}
         picoGame = null;
       }
-      console.error("PicoCraft startup error:", error);
+      console.error("BoxCraft startup error:", error);
 
       setScreen("playScreen");
 
-      alert("Could not start PicoCraft: " + error.message);
+      alert("Could not start BoxCraft: " + error.message);
     }
   });
 }
@@ -1581,7 +1581,7 @@ $("resourcePackInput").addEventListener("change", async event => {
     const result = await picoGame.loadResourcePack(files);
     showToast("Loaded " + result.name + " · " + result.textures + " textures");
   } catch (error) {
-    console.error("[PicoCraft] Resource pack failed:", error);
+    console.error("[BoxCraft] Resource pack failed:", error);
     showToast(error && error.message ? error.message : "Could not load resource pack.");
   }
 });
@@ -1833,7 +1833,7 @@ function clearMatchRemotePlayers() {
 
 function sendRoom(message) {
   if (!socket || socket.readyState !== 1) {
-    showToast("Connect to the PicoCraft server first.");
+    showToast("Connect to the BoxCraft server first.");
     return false;
   }
   socket.send(JSON.stringify(message));
@@ -2345,7 +2345,7 @@ async function connectMultiplayer() {
   const isCompanionExtension = !!(globalThis.chrome && chrome.runtime && chrome.runtime.id);
 
   if (isCompanionExtension && !address) {
-    $("multiStatus").textContent = "Enter your PicoCraft server address, for example 192.168.4.1:8000.";
+    $("multiStatus").textContent = "Enter your BoxCraft server address, for example 192.168.4.1:8000.";
     $("serverAddress").focus();
     return;
   }
@@ -2366,7 +2366,7 @@ async function connectMultiplayer() {
       const requiredOrigin = "https://" + wsTarget.host + "/*";
       const granted = await chrome.permissions.request({ origins: [requiredOrigin] });
       if (!granted) {
-        $("multiStatus").textContent = "Permission was not granted for this PicoCraft server.";
+        $("multiStatus").textContent = "Permission was not granted for this BoxCraft server.";
         return;
       }
     } catch (permissionError) {
@@ -2384,7 +2384,7 @@ async function connectMultiplayer() {
 
     connection.onopen = () => {
       if (socket === connection) {
-        $("multiStatus").textContent = "Connected to PicoCraft";
+        $("multiStatus").textContent = "Connected to BoxCraft";
         connection.send(JSON.stringify({t:"hello", n:name, skin:getPlayerSkin()}));
       }
     };
