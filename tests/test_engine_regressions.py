@@ -403,15 +403,40 @@ class EngineRegressionChecks(unittest.TestCase):
         self.assertIn("isWaterBlock(id) || isLeafBlock(id)", ENGINE)
         self.assertIn("(isLeafBlock(id) && isLeafBlock(neighbor))", ENGINE)
 
-    def test_player_walk_animation_uses_forward_axis_and_stable_gait(self):
+    def test_player_walk_animation_uses_model_facing_axis_and_joint_pivots(self):
         self.assertIn("group.rotation.y=(Number(actor.yaw)||0)+Math.PI/2;", RENDERER)
-        self.assertIn("the character faces along local +Z", RENDERER)
-        self.assertIn("limb.rotation.x += (target-limb.rotation.x)*animBlend;", RENDERER)
+        self.assertIn("The Blockbench rig faces local +X", RENDERER)
+        self.assertIn("limb.rotation.z += (target-limb.rotation.z)*animBlend;", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.head", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.leftLeg", RENDERER)
+        self.assertIn("addPlayerBoxToPivot(rig.rightLeg", RENDERER)
         self.assertIn("setPivotRotation(rig.leftLeg, stride + jump*.06);", RENDERER)
         self.assertIn("setPivotRotation(rig.rightLeg, -stride + jump*.06);", RENDERER)
         self.assertIn("setPivotRotation(rig.leftArm, armSwing + actionSwing*.12);", RENDERER)
         self.assertIn("setPivotRotation(rig.rightArm, -armSwing + actionSwing*.48);", RENDERER)
+        rig = json.loads((ROOT / "assets" / "models" / "player-rig.json").read_text(encoding="utf-8"))
+        pivots = {part["name"]: part["pivot"] for part in rig["parts"]}
+        self.assertEqual(pivots["right_leg"], [0, 14, -4])
+        self.assertEqual(pivots["left_leg"], [0, 14, 2])
+        self.assertEqual(pivots["right_arm"], [0, 28, -9])
+        self.assertEqual(pivots["left_arm"], [0, 28, 6])
         self.assertIn("group.userData.lastAnimUpdate=animNow", RENDERER)
+
+    def test_dropped_items_use_atlas_uvs_and_their_own_render_layer(self):
+        self.assertIn("function itemTileUV(id)", ENGINE)
+        self.assertIn("function appendDropBlockBox", ENGINE)
+        self.assertIn("function appendDropSprite", ENGINE)
+        self.assertIn("threeRenderer.setItemDropLayer(itemPositions,itemColors,itemUVs)", ENGINE)
+        self.assertIn("setItemDropLayer: (positions, colors, uvs) => setDynamicLayer('itemDrops'", RENDERER)
+        self.assertIn("const itemIconIds=", ENGINE)
+        self.assertIn("drawItemTile(id)", ENGINE)
+
+    def test_crystal_caves_have_seeded_biome_and_floor_clusters(self):
+        self.assertIn("return 'crystal_caves';", ENGINE)
+        self.assertIn("crystal_caves: 'Crystal Caverns'", ENGINE)
+        self.assertIn("const crystalGrid = 48;", ENGINE)
+        self.assertIn("isCaveVoxel(anchorX, sampleY, anchorZ, surfaceTop)", ENGINE)
+        self.assertIn("putLocalGenerated(chunk,wx,floorY+h,wz,crystalId)", ENGINE)
 
     def test_diamond_tools_are_craftable_and_have_tier_four_support(self):
         for block_id in [145,146,147,148,149]:
