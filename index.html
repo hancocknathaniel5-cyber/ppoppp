@@ -883,7 +883,7 @@ footer {
   border-radius: 7px !important;
 }
 
-#pc-vitals {
+#gameScreen .pc-status {
   bottom: 72px !important;
   color: #fff !important;
   text-shadow: 0 2px 4px #000 !important;
@@ -899,7 +899,7 @@ footer {
   backdrop-filter: blur(7px);
 }
 
-#pc-inventory-panel {
+#pc-inventory {
   margin-top: 7vh !important;
   padding: 19px !important;
   background: #1b2b20 !important;
@@ -1777,12 +1777,12 @@ body[data-theme="sunset"] {
 .screen:not(.game-screen) { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .game-screen .game-actions { top:max(12px,env(safe-area-inset-top)) !important; right:max(12px,env(safe-area-inset-right)) !important; }
 #pc-hotbar { max-width:calc(100vw - 20px) !important; bottom:max(10px,env(safe-area-inset-bottom)) !important; }
-#pc-vitals { bottom:calc(72px + env(safe-area-inset-bottom)) !important; }
+#gameScreen .pc-status { top:max(14px,env(safe-area-inset-top)) !important; }
 #pc-inventory {
   padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right))
     max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)) !important;
 }
-#pc-inventory-panel {
+#pc-inventory {
   max-height:calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
   overflow-y:auto !important; overscroll-behavior:contain;
 }
@@ -1798,8 +1798,8 @@ body[data-theme="sunset"] {
 @media(orientation:landscape) and (max-height:520px){
   .screen:not(.game-screen) { min-height:100dvh; }
   #pc-hotbar .pc-slot { width:38px !important; height:38px !important; flex-basis:38px !important; }
-  #pc-vitals { bottom:calc(52px + env(safe-area-inset-bottom)) !important; }
-  #pc-inventory-panel { margin-top:0 !important; }
+  #gameScreen .pc-status { top:max(6px,env(safe-area-inset-top)) !important; }
+  #pc-inventory { margin-top:0 !important; }
 }
 </style>
 </head>
