@@ -590,7 +590,7 @@ export async function createPicoCraftWebGPURenderer(options = {}) {
         // Match the Blockbench grip offset for tools, and anchor other
         // inventory models lower in the palm instead of near the shoulder.
         if (isTool) itemModel.position.set(0,0,0);
-        heldRoot.position.set(0,isTool?-.10:-.62,.08);
+        heldRoot.position.set(0,(isTool?-.10:-.62)-14/19,.08);
         heldRoot.scale.setScalar(19/16);
         heldRoot.rotation.set(.18,0,-.18);
         arm.add(heldRoot);
